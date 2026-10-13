@@ -1,0 +1,20 @@
+2026-10-13T19:16:58 [ingestion] INFO snapshot_id=20261013T191658Z-eb705d mode=auto data_root=/app/data
+2026-10-13T19:16:58 [ingestion] INFO Reddit: REDDIT_CLIENT_ID/SECRET not set -> skipped
+2026-10-13T19:16:58 [ingestion] INFO X: X_BEARER_TOKEN not set -> skipped
+2026-10-13T19:17:01 [ingestion] INFO HN query 'LLM': 300 hits
+2026-10-13T19:17:03 [ingestion] INFO HN query 'language model': 300 hits
+2026-10-13T19:17:04 [ingestion] INFO HN query 'diffusion model': 125 hits
+2026-10-13T19:17:05 [ingestion] INFO HN query 'reinforcement learning': 161 hits
+2026-10-13T19:17:07 [ingestion] INFO HN query 'transformer': 300 hits
+2026-10-13T19:17:10 [ingestion] INFO HN query 'neural network': 300 hits
+2026-10-13T19:17:10 [ingestion] INFO HN query 'machine learning paper': 33 hits
+2026-10-13T19:17:12 [ingestion] INFO HN query 'arxiv': 300 hits
+2026-10-13T19:17:13 [ingestion] INFO HN query 'multimodal': 188 hits
+2026-10-13T19:17:15 [ingestion] INFO HN query 'AI agent': 300 hits
+2026-10-13T19:17:17 [ingestion] INFO HN query 'fine-tuning': 232 hits
+2026-10-13T19:17:19 [ingestion] INFO HN query 'inference': 300 hits
+2026-10-13T19:17:20 [ingestion] INFO HN query 'benchmark': 300 hits
+2026-10-13T19:17:21 [ingestion] INFO HN query 'mixture of experts': 47 hits
+2026-10-13T19:17:23 [ingestion] INFO HN query 'reasoning model': 300 hits
+2026-10-13T19:17:23 [ingestion] INFO hn: wrote 3304 rows
+2026-10-13T19:17:23 [ingestion] INFO done. raw snapshot 20261013T191658Z-eb705d sources={'hn': 'api'} -> /app/data/raw/20261013T191658Z-eb705d

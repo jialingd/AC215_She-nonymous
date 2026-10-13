@@ -1,0 +1,9 @@
+NAME                            IMAGE                               COMMAND                  SERVICE         CREATED       STATUS                   PORTS
+researchpulse-api-1             researchpulse/api:0.2.0             "rp-api"                 api             2 hours ago   Up 2 hours               0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+researchpulse-chromadb-1        chromadb/chroma:1.5.9               "dumb-init -- chroma…"   chromadb        2 hours ago   Up 2 hours               0.0.0.0:8001->8000/tcp, [::]:8001->8000/tcp
+researchpulse-frontend-1        researchpulse/frontend:0.2.0        "/docker-entrypoint.…"   frontend        2 hours ago   Up 2 hours               0.0.0.0:8080->80/tcp, [::]:8080->80/tcp
+researchpulse-ingestion-1       researchpulse/ingestion:0.2.0       "rp-ingestion"           ingestion       2 hours ago   Exited (0) 2 hours ago   
+researchpulse-preprocessing-1   researchpulse/preprocessing:0.2.0   "rp-preprocessing"       preprocessing   2 hours ago   Exited (0) 2 hours ago   
+researchpulse-rag-1             researchpulse/rag:0.2.0             "rp-rag"                 rag             2 hours ago   Exited (0) 2 hours ago   
+researchpulse-topic_model-1     researchpulse/topic_model:0.2.0     "rp-topic_model"         topic_model     2 hours ago   Exited (0) 2 hours ago   
+researchpulse-trends-1          researchpulse/trends:0.2.0          "rp-trends"              trends          2 hours ago   Exited (0) 2 hours ago   

@@ -1,0 +1,89 @@
+{
+  "snapshot_id": "20261013T191658Z-eb705d",
+  "stage": "raw",
+  "params": {
+    "mode": "auto",
+    "hackernews": {
+      "enabled": true,
+      "queries": [
+        "LLM",
+        "language model",
+        "diffusion model",
+        "reinforcement learning",
+        "transformer",
+        "neural network",
+        "machine learning paper",
+        "arxiv",
+        "multimodal",
+        "AI agent",
+        "fine-tuning",
+        "inference",
+        "benchmark",
+        "mixture of experts",
+        "reasoning model"
+      ],
+      "days_back": 35,
+      "max_hits_per_query": 300,
+      "include_comments": true
+    },
+    "reddit": {
+      "subreddits": [
+        "MachineLearning",
+        "LocalLLaMA",
+        "learnmachinelearning",
+        "computervision",
+        "reinforcementlearning",
+        "LanguageTechnology",
+        "deeplearning"
+      ],
+      "posts_per_subreddit": 200,
+      "comments_per_post": 5,
+      "search_queries": [
+        "test-time compute",
+        "diffusion language model",
+        "state space model",
+        "mixture of experts",
+        "agent benchmark"
+      ],
+      "search_limit": 50
+    },
+    "x": {
+      "accounts": [
+        "karpathy",
+        "ylecun",
+        "AndrewYNg",
+        "_akhaliq",
+        "iclr_conf",
+        "NeurIPSConf"
+      ],
+      "queries": [
+        "\"new paper\" (LLM OR diffusion OR \"vision transformer\") lang:en -is:retweet"
+      ],
+      "max_results": 100
+    },
+    "sample_files": {
+      "reddit": "data/sample/reddit_sample.jsonl",
+      "x": "data/sample/x_sample.jsonl"
+    },
+    "sources": {
+      "hn": "api"
+    }
+  },
+  "parents": [],
+  "files": [
+    {
+      "name": "hn.jsonl",
+      "sha256": "e73a94b1f983768084179db06d08758f582db9f59b7aa05df6b600d37a287b35",
+      "bytes": 3700315,
+      "rows": 3304
+    }
+  ],
+  "metrics": {
+    "hn.jsonl": 3304
+  },
+  "created_at": "2026-10-13T19:16:58.948077+00:00",
+  "code_version": {
+    "image_version": "0.2.0",
+    "git_commit": "82a809d"
+  }
+}

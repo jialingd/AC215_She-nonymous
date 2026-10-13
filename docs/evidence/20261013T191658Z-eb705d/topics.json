@@ -1,0 +1,1071 @@
+[
+  {
+    "topic_id": -1,
+    "label": "outliers",
+    "keywords": [
+      "ai",
+      "work",
+      "llm",
+      "llms",
+      "data",
+      "things",
+      "training",
+      "reasoning",
+      "human",
+      "language"
+    ],
+    "size": 1363,
+    "platforms": {
+      "hn": 1363
+    },
+    "communities": {
+      "hackernews": 1363
+    },
+    "arxiv_ids": {
+      "2503.23303": 2,
+      "2610.10064": 2,
+      "2502.02631": 2,
+      "2510.04950": 2,
+      "2601.18834": 1
+    },
+    "representative_post_ids": [
+      "hn:49696300",
+      "hn:50032663",
+      "hn:49823801",
+      "hn:49974509",
+      "hn:50051562"
+    ]
+  },
+  {
+    "topic_id": 0,
+    "label": "jev / decision / finetuning",
+    "keywords": [
+      "jev",
+      "decision",
+      "finetuning",
+      "classification",
+      "fine",
+      "tuning",
+      "fine tuning",
+      "laya",
+      "llm",
+      "classifier"
+    ],
+    "size": 151,
+    "platforms": {
+      "hn": 151
+    },
+    "communities": {
+      "hackernews": 151
+    },
+    "arxiv_ids": {
+      "2512.14982": 1,
+      "1706.04599": 1
+    },
+    "representative_post_ids": [
+      "hn:50025393",
+      "hn:49935505",
+      "hn:49854437",
+      "hn:50036986",
+      "hn:49819923"
+    ]
+  },
+  {
+    "topic_id": 1,
+    "label": "benchmark / benchmarks / set",
+    "keywords": [
+      "benchmark",
+      "benchmarks",
+      "set",
+      "tasks",
+      "performance",
+      "task",
+      "training",
+      "benchmarking",
+      "price",
+      "data"
+    ],
+    "size": 135,
+    "platforms": {
+      "hn": 135
+    },
+    "communities": {
+      "hackernews": 135
+    },
+    "arxiv_ids": {
+      "2310.05986": 1,
+      "2609.37315": 1,
+      "2609.29681": 1
+    },
+    "representative_post_ids": [
+      "hn:50037721",
+      "hn:50003060",
+      "hn:50043658",
+      "hn:50003592",
+      "hn:50048467"
+    ]
+  },
+  {
+    "topic_id": 2,
+    "label": "neural / networks / network",
+    "keywords": [
+      "neural",
+      "networks",
+      "network",
+      "neural networks",
+      "neural network",
+      "neurons",
+      "consciousness",
+      "brain",
+      "neuron",
+      "conscious"
+    ],
+    "size": 128,
+    "platforms": {
+      "hn": 128
+    },
+    "communities": {
+      "hackernews": 128
+    },
+    "arxiv_ids": {
+      "2509.23912": 1,
+      "2605.04325": 1,
+      "2208.04790": 1,
+      "2202.00817": 1,
+      "2607.13335": 1
+    },
+    "representative_post_ids": [
+      "hn:49776449",
+      "hn:49936419",
+      "hn:50067022",
+      "hn:49949933",
+      "hn:49776290"
+    ]
+  },
+  {
+    "topic_id": 3,
+    "label": "ai / human / lot",
+    "keywords": [
+      "ai",
+      "human",
+      "lot",
+      "understand",
+      "humans",
+      "coding",
+      "doing",
+      "things",
+      "say",
+      "language"
+    ],
+    "size": 121,
+    "platforms": {
+      "hn": 121
+    },
+    "communities": {
+      "hackernews": 121
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:50076143",
+      "hn:50049560",
+      "hn:49991452",
+      "hn:49931043",
+      "hn:49624768"
+    ]
+  },
+  {
+    "topic_id": 4,
+    "label": "math / openai / proof",
+    "keywords": [
+      "math",
+      "openai",
+      "proof",
+      "mathematics",
+      "mathematicians",
+      "proofs",
+      "problems",
+      "lean",
+      "floating",
+      "statement"
+    ],
+    "size": 109,
+    "platforms": {
+      "hn": 109
+    },
+    "communities": {
+      "hackernews": 109
+    },
+    "arxiv_ids": {
+      "2610.08144": 3,
+      "1402.0290": 1,
+      "2610.06785": 1,
+      "2610.10072": 1,
+      "2504.08009": 1
+    },
+    "representative_post_ids": [
+      "hn:50000170",
+      "hn:50002166",
+      "hn:49989013",
+      "hn:49971446",
+      "hn:49687904"
+    ]
+  },
+  {
+    "topic_id": 5,
+    "label": "llms / llm / language",
+    "keywords": [
+      "llms",
+      "llm",
+      "language",
+      "training",
+      "human",
+      "things",
+      "understanding",
+      "text",
+      "neural",
+      "set"
+    ],
+    "size": 104,
+    "platforms": {
+      "hn": 104
+    },
+    "communities": {
+      "hackernews": 104
+    },
+    "arxiv_ids": {
+      "2601.02671": 1,
+      "2511.05963": 1
+    },
+    "representative_post_ids": [
+      "hn:49995525",
+      "hn:49685386",
+      "hn:50059908",
+      "hn:50038260",
+      "hn:50066819"
+    ]
+  },
+  {
+    "topic_id": 6,
+    "label": "agents / agent / ai",
+    "keywords": [
+      "agents",
+      "agent",
+      "ai",
+      "hn",
+      "git",
+      "ai agents",
+      "agentic",
+      "coding",
+      "memory",
+      "cli"
+    ],
+    "size": 95,
+    "platforms": {
+      "hn": 95
+    },
+    "communities": {
+      "hackernews": 95
+    },
+    "arxiv_ids": {
+      "2609.21341": 1,
+      "2604.04721": 1,
+      "2602.11988": 1,
+      "2610.07625": 1,
+      "2610.07447": 1
+    },
+    "representative_post_ids": [
+      "hn:50062619",
+      "hn:50058270",
+      "hn:50063723",
+      "hn:50061655",
+      "hn:50062070"
+    ]
+  },
+  {
+    "topic_id": 7,
+    "label": "apple / device / siri",
+    "keywords": [
+      "apple",
+      "device",
+      "siri",
+      "tv",
+      "price",
+      "devices",
+      "apple tv",
+      "phone",
+      "passkeys",
+      "camera"
+    ],
+    "size": 94,
+    "platforms": {
+      "hn": 94
+    },
+    "communities": {
+      "hackernews": 94
+    },
+    "arxiv_ids": {
+      "2610.08699": 1,
+      "2610.09559": 1,
+      "2610.08737": 1
+    },
+    "representative_post_ids": [
+      "hn:50072381",
+      "hn:50073524",
+      "hn:49641055",
+      "hn:50072685",
+      "hn:50074028"
+    ]
+  },
+  {
+    "topic_id": 8,
+    "label": "engineer / ai / remote",
+    "keywords": [
+      "engineer",
+      "ai",
+      "remote",
+      "email",
+      "systems",
+      "data",
+      "yes",
+      "willing relocate",
+      "relocate",
+      "technologies"
+    ],
+    "size": 71,
+    "platforms": {
+      "hn": 71
+    },
+    "communities": {
+      "hackernews": 71
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:49969731",
+      "hn:49984371",
+      "hn:50059069",
+      "hn:49924488",
+      "hn:49922708"
+    ]
+  },
+  {
+    "topic_id": 9,
+    "label": "google / web / url",
+    "keywords": [
+      "google",
+      "web",
+      "url",
+      "run",
+      "server",
+      "app",
+      "duckdb",
+      "built",
+      "macos",
+      "trama"
+    ],
+    "size": 67,
+    "platforms": {
+      "hn": 67
+    },
+    "communities": {
+      "hackernews": 67
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:50072969",
+      "hn:49928454",
+      "hn:50050106",
+      "hn:50068234",
+      "hn:50076978"
+    ]
+  },
+  {
+    "topic_id": 10,
+    "label": "rust / language / reference",
+    "keywords": [
+      "rust",
+      "language",
+      "reference",
+      "compiler",
+      "assembly",
+      "languages",
+      "bugs",
+      "string",
+      "memory",
+      "programming"
+    ],
+    "size": 66,
+    "platforms": {
+      "hn": 66
+    },
+    "communities": {
+      "hackernews": 66
+    },
+    "arxiv_ids": {
+      "2311.11472": 1,
+      "2609.26758": 1
+    },
+    "representative_post_ids": [
+      "hn:50072670",
+      "hn:50074438",
+      "hn:50069241",
+      "hn:50033969",
+      "hn:50076016"
+    ]
+  },
+  {
+    "topic_id": 11,
+    "label": "transformer / transformers / architecture",
+    "keywords": [
+      "transformer",
+      "transformers",
+      "architecture",
+      "transformer architecture",
+      "brute",
+      "architectures",
+      "better",
+      "brute force",
+      "compression",
+      "token"
+    ],
+    "size": 59,
+    "platforms": {
+      "hn": 59
+    },
+    "communities": {
+      "hackernews": 59
+    },
+    "arxiv_ids": {
+      "2503.00392": 1,
+      "2610.02185": 1,
+      "2610.09051": 1,
+      "2506.22696": 1
+    },
+    "representative_post_ids": [
+      "hn:49924007",
+      "hn:49884519",
+      "hn:50028553",
+      "hn:49903273",
+      "hn:49993724"
+    ]
+  },
+  {
+    "topic_id": 12,
+    "label": "diffusion / autoregressive / discrete",
+    "keywords": [
+      "diffusion",
+      "autoregressive",
+      "discrete",
+      "diffusiongemma",
+      "image",
+      "continuous",
+      "water",
+      "imagine",
+      "stable",
+      "autoregressive diffusion"
+    ],
+    "size": 59,
+    "platforms": {
+      "hn": 59
+    },
+    "communities": {
+      "hackernews": 59
+    },
+    "arxiv_ids": {
+      "2609.08253": 1,
+      "2406.11838": 1,
+      "2609.26392": 1,
+      "2305.03486": 1
+    },
+    "representative_post_ids": [
+      "hn:49824229",
+      "hn:49936521",
+      "hn:49758512",
+      "hn:49782592",
+      "hn:49936432"
+    ]
+  },
+  {
+    "topic_id": 13,
+    "label": "china / market / chinese",
+    "keywords": [
+      "china",
+      "market",
+      "chinese",
+      "frontier",
+      "bell",
+      "labs",
+      "companies",
+      "public",
+      "said",
+      "cops"
+    ],
+    "size": 54,
+    "platforms": {
+      "hn": 54
+    },
+    "communities": {
+      "hackernews": 54
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:49738970",
+      "hn:49978648",
+      "hn:49694970",
+      "hn:49680513",
+      "hn:49911857"
+    ]
+  },
+  {
+    "topic_id": 14,
+    "label": "multimodal / audio / embedding",
+    "keywords": [
+      "multimodal",
+      "audio",
+      "embedding",
+      "text",
+      "image",
+      "embeddings",
+      "video",
+      "input",
+      "vision",
+      "support"
+    ],
+    "size": 48,
+    "platforms": {
+      "hn": 48
+    },
+    "communities": {
+      "hackernews": 48
+    },
+    "arxiv_ids": {
+      "2609.01657": 1
+    },
+    "representative_post_ids": [
+      "hn:49799099",
+      "hn:50070815",
+      "hn:49980487",
+      "hn:50001634",
+      "hn:49639420"
+    ]
+  },
+  {
+    "topic_id": 15,
+    "label": "software / ai / agents",
+    "keywords": [
+      "software",
+      "ai",
+      "agents",
+      "human",
+      "clone",
+      "vibe",
+      "vibecoded",
+      "years",
+      "care",
+      "app"
+    ],
+    "size": 47,
+    "platforms": {
+      "hn": 47
+    },
+    "communities": {
+      "hackernews": 47
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:50065819",
+      "hn:50058566",
+      "hn:50067745",
+      "hn:50061499",
+      "hn:50060123"
+    ]
+  },
+  {
+    "topic_id": 16,
+    "label": "power / solar / grid",
+    "keywords": [
+      "power",
+      "solar",
+      "grid",
+      "transformer",
+      "flywheel",
+      "electricity",
+      "voltage",
+      "circuit",
+      "neutral",
+      "current"
+    ],
+    "size": 46,
+    "platforms": {
+      "hn": 46
+    },
+    "communities": {
+      "hackernews": 46
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:50076948",
+      "hn:50076647",
+      "hn:49902845",
+      "hn:50066949",
+      "hn:50076266"
+    ]
+  },
+  {
+    "topic_id": 17,
+    "label": "reasoning / tokens / reason",
+    "keywords": [
+      "reasoning",
+      "tokens",
+      "reason",
+      "traces",
+      "humans",
+      "choose",
+      "output",
+      "claim",
+      "human reasoning",
+      "believe"
+    ],
+    "size": 46,
+    "platforms": {
+      "hn": 46
+    },
+    "communities": {
+      "hackernews": 46
+    },
+    "arxiv_ids": {
+      "2606.00206": 1
+    },
+    "representative_post_ids": [
+      "hn:49991794",
+      "hn:49882462",
+      "hn:49965401",
+      "hn:49934022",
+      "hn:49934877"
+    ]
+  },
+  {
+    "topic_id": 18,
+    "label": "language / languages / large language",
+    "keywords": [
+      "language",
+      "languages",
+      "large language",
+      "language play",
+      "large",
+      "meanings",
+      "written",
+      "things",
+      "play chess",
+      "abstractions"
+    ],
+    "size": 44,
+    "platforms": {
+      "hn": 44
+    },
+    "communities": {
+      "hackernews": 44
+    },
+    "arxiv_ids": {
+      "2303.07103": 1,
+      "2610.03695": 1,
+      "2610.08501": 1,
+      "2610.05978": 1
+    },
+    "representative_post_ids": [
+      "hn:49974583",
+      "hn:50012434",
+      "hn:50035871",
+      "hn:50058976",
+      "hn:49998616"
+    ]
+  },
+  {
+    "topic_id": 19,
+    "label": "flash / deepseek / qwen",
+    "keywords": [
+      "flash",
+      "deepseek",
+      "qwen",
+      "glm",
+      "deepseek flash",
+      "quant",
+      "qwen38flashnext",
+      "benchmarks",
+      "run",
+      "tokens"
+    ],
+    "size": 43,
+    "platforms": {
+      "hn": 43
+    },
+    "communities": {
+      "hackernews": 43
+    },
+    "arxiv_ids": {
+      "2508.02324": 1,
+      "2609.19969": 1
+    },
+    "representative_post_ids": [
+      "hn:50020028",
+      "hn:50011845",
+      "hn:49955352",
+      "hn:50034153",
+      "hn:49878207"
+    ]
+  },
+  {
+    "topic_id": 20,
+    "label": "reinforcement / rl / calibrated",
+    "keywords": [
+      "reinforcement",
+      "rl",
+      "calibrated",
+      "training",
+      "reinforcement calibrated",
+      "calibrated decisions",
+      "humans",
+      "things",
+      "decisions",
+      "better"
+    ],
+    "size": 41,
+    "platforms": {
+      "hn": 41
+    },
+    "communities": {
+      "hackernews": 41
+    },
+    "arxiv_ids": {
+      "2609.20807": 1,
+      "2609.29429": 1,
+      "2206.15378": 1,
+      "2604.22618": 1,
+      "2609.33848": 1
+    },
+    "representative_post_ids": [
+      "hn:49691541",
+      "hn:49937262",
+      "hn:49805417",
+      "hn:49825214",
+      "hn:49832490"
+    ]
+  },
+  {
+    "topic_id": 21,
+    "label": "ai / jobs / machines",
+    "keywords": [
+      "ai",
+      "jobs",
+      "machines",
+      "furniture",
+      "human",
+      "society",
+      "value",
+      "job",
+      "humans",
+      "economic"
+    ],
+    "size": 40,
+    "platforms": {
+      "hn": 40
+    },
+    "communities": {
+      "hackernews": 40
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:50059776",
+      "hn:49990512",
+      "hn:50060369",
+      "hn:50050142",
+      "hn:49900853"
+    ]
+  },
+  {
+    "topic_id": 22,
+    "label": "gpu / memory / cpu",
+    "keywords": [
+      "gpu",
+      "memory",
+      "cpu",
+      "gpus",
+      "ram",
+      "compute",
+      "nvidia",
+      "rewind",
+      "vm",
+      "operations"
+    ],
+    "size": 37,
+    "platforms": {
+      "hn": 37
+    },
+    "communities": {
+      "hackernews": 37
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:49912798",
+      "hn:49928501",
+      "hn:50005160",
+      "hn:49635607",
+      "hn:50064754"
+    ]
+  },
+  {
+    "topic_id": 23,
+    "label": "anthropic / law / dod",
+    "keywords": [
+      "anthropic",
+      "law",
+      "dod",
+      "hacking",
+      "systems",
+      "liability",
+      "legal",
+      "supply chain",
+      "supply",
+      "agents"
+    ],
+    "size": 36,
+    "platforms": {
+      "hn": 36
+    },
+    "communities": {
+      "hackernews": 36
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:49955386",
+      "hn:50057543",
+      "hn:50057530",
+      "hn:50058731",
+      "hn:49689369"
+    ]
+  },
+  {
+    "topic_id": 24,
+    "label": "abusive / pain / language",
+    "keywords": [
+      "abusive",
+      "pain",
+      "language",
+      "personal",
+      "grief",
+      "person",
+      "death",
+      "abusive language",
+      "free speech",
+      "social"
+    ],
+    "size": 34,
+    "platforms": {
+      "hn": 34
+    },
+    "communities": {
+      "hackernews": 34
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:50038579",
+      "hn:50057679",
+      "hn:50012445",
+      "hn:50040491",
+      "hn:50008854"
+    ]
+  },
+  {
+    "topic_id": 25,
+    "label": "attack / thurston / shitty",
+    "keywords": [
+      "attack",
+      "thurston",
+      "shitty",
+      "submitted",
+      "proof",
+      "journal",
+      "cited",
+      "physics",
+      "work",
+      "published"
+    ],
+    "size": 23,
+    "platforms": {
+      "hn": 23
+    },
+    "communities": {
+      "hackernews": 23
+    },
+    "arxiv_ids": {
+      "2606.16721": 1,
+      "2610.10072": 1,
+      "2503.23303": 1,
+      "2510.01237": 1,
+      "2603.20617": 1
+    },
+    "representative_post_ids": [
+      "hn:50030125",
+      "hn:50025399",
+      "hn:50042062",
+      "hn:50025453",
+      "hn:50071890"
+    ]
+  },
+  {
+    "topic_id": 26,
+    "label": "opus / step / selfharm",
+    "keywords": [
+      "opus",
+      "step",
+      "selfharm",
+      "benchmarks",
+      "sonnet",
+      "fable",
+      "step step",
+      "reasoning",
+      "claude",
+      "cheaper"
+    ],
+    "size": 22,
+    "platforms": {
+      "hn": 22
+    },
+    "communities": {
+      "hackernews": 22
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:50074299",
+      "hn:50017218",
+      "hn:50010919",
+      "hn:50075332",
+      "hn:50075049"
+    ]
+  },
+  {
+    "topic_id": 27,
+    "label": "ukraine / russia / russian",
+    "keywords": [
+      "ukraine",
+      "russia",
+      "russian",
+      "military",
+      "influence",
+      "nato",
+      "russians",
+      "ukrainian",
+      "fight",
+      "elections"
+    ],
+    "size": 20,
+    "platforms": {
+      "hn": 20
+    },
+    "communities": {
+      "hackernews": 20
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:50076881",
+      "hn:50045734",
+      "hn:50075602",
+      "hn:50077006",
+      "hn:50045962"
+    ]
+  },
+  {
+    "topic_id": 28,
+    "label": "car / difference / suv",
+    "keywords": [
+      "car",
+      "difference",
+      "suv",
+      "yaris",
+      "miles",
+      "cars",
+      "vehicles",
+      "buy",
+      "vehicle",
+      "size"
+    ],
+    "size": 19,
+    "platforms": {
+      "hn": 19
+    },
+    "communities": {
+      "hackernews": 19
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:50064749",
+      "hn:50065000",
+      "hn:50066187",
+      "hn:50070238",
+      "hn:50065820"
+    ]
+  },
+  {
+    "topic_id": 29,
+    "label": "gemini / argon / gemini flash",
+    "keywords": [
+      "gemini",
+      "argon",
+      "gemini flash",
+      "gemini argon",
+      "flash",
+      "google",
+      "benchmarks",
+      "noble",
+      "naming",
+      "look"
+    ],
+    "size": 18,
+    "platforms": {
+      "hn": 18
+    },
+    "communities": {
+      "hackernews": 18
+    },
+    "arxiv_ids": {},
+    "representative_post_ids": [
+      "hn:50062739",
+      "hn:49919810",
+      "hn:50074141",
+      "hn:50074348",
+      "hn:50074710"
+    ]
+  },
+  {
+    "topic_id": 30,
+    "label": "speech / voice / bytes",
+    "keywords": [
+      "speech",
+      "voice",
+      "bytes",
+      "audio",
+      "speaker",
+      "sound waves",
+      "tts",
+      "diarization",
+      "transcription",
+      "recordings"
+    ],
+    "size": 17,
+    "platforms": {
+      "hn": 17
+    },
+    "communities": {
+      "hackernews": 17
+    },
+    "arxiv_ids": {
+      "2610.13447": 1
+    },
+    "representative_post_ids": [
+      "hn:49699267",
+      "hn:50034097",
+      "hn:49661536",
+      "hn:49820470",
+      "hn:50033737"
+    ]
+  }
+]

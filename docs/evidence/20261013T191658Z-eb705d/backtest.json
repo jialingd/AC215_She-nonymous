@@ -1,0 +1,29 @@
+{
+  "n_asof_dates": 8,
+  "train_dates": [
+    "2026-09-29",
+    "2026-10-02"
+  ],
+  "test_dates": [
+    "2026-10-03",
+    "2026-10-06"
+  ],
+  "positive_rate_test": 0.7419,
+  "precision_at_5": {
+    "popularity": 0.25,
+    "wow_growth": 0.5,
+    "ma_zscore": 0.35,
+    "rule_score": 0.5,
+    "logreg": 0.8
+  },
+  "logreg_coefficients": {
+    "log_volume": 0.681,
+    "log_growth": 0.047,
+    "acceleration": 0.13,
+    "ma_zscore": -0.42,
+    "author_growth": -0.131,
+    "n_communities": 0.368,
+    "cross_platform": 0.0,
+    "share": -1.037
+  }
+}

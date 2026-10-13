@@ -1,0 +1,54 @@
+{
+  "snapshot_id": "20261013T191658Z-eb705d",
+  "stage": "rag",
+  "params": {
+    "embedding_backend": "fastembed",
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "chunk_words": 120,
+    "chunk_overlap": 30,
+    "collection": "researchpulse_posts",
+    "example_queries": [
+      "Which new methods are people using to scale inference-time reasoning?",
+      "What are researchers saying about diffusion models for text generation?"
+    ],
+    "top_k": 5,
+    "embedding": "sentence-transformers/all-MiniLM-L6-v2",
+    "collection_name": "researchpulse_posts__fastembed"
+  },
+  "parents": [
+    {
+      "stage": "topics",
+      "snapshot_id": "20261013T191658Z-eb705d",
+      "files": {
+        "doc_topics.parquet": "a8bd12b2a4ebeb68122cb488d9cbfdf5d8866bdb0ef59363b373bf291566f566",
+        "topics.json": "20f085e0afbaf755ea4220ec1f8892a9e3942360318738b98fbe243350f44a4f",
+        "embeddings.npy": "a881c3d7f35b2718e79b1e068bbdcb6511bc65cecc744f4576b1b967cd008847"
+      }
+    }
+  ],
+  "files": [
+    {
+      "name": "chunks.parquet",
+      "sha256": "8d27e2236145ce044a03ea6d70136af6c502adf06a202efddc6f007364a51e2a",
+      "bytes": 1595956,
+      "rows": 5244
+    },
+    {
+      "name": "retrieval_examples.json",
+      "sha256": "6695093477b8b8bb81277ca9c2b375cf756b8bd641bf3b9a66b55c7dc3907442",
+      "bytes": 6994,
+      "rows": 2
+    }
+  ],
+  "metrics": {
+    "n_posts": 3257,
+    "n_chunks": 5244,
+    "collection_count": 5244,
+    "embedding_dim": 384
+  },
+  "created_at": "2026-10-13T19:39:07.043734+00:00",
+  "code_version": {
+    "image_version": "0.2.0",
+    "git_commit": "82a809d"
+  }
+}

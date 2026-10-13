@@ -1,0 +1,7 @@
+2026-10-13T19:28:14 [trends] INFO snapshot_id=20261013T191658Z-eb705d 3257 posts, 32 topics
+2026-10-13T19:28:21 [trends] INFO backtest: {"n_asof_dates": 8, "train_dates": ["2026-09-29", "2026-10-02"], "test_dates": ["2026-10-03", "2026-10-06"], "positive_rate_test": 0.7419, "precision_at_5": {"popularity": 0.25, "wow_growth": 0.5, "ma_zscore": 0.35, "rule_score": 0.5, "logreg": 0.8}, "logreg_coefficients": {"log_volume": 0.681, "log_growth": 0.047, "acceleration": 0.13, "ma_zscore": -0.42, "author_growth": -0.131, "n_communities": 0.368, "cross_platform": 0.0, "share": -1.037}}
+2026-10-13T19:28:21 [trends] INFO #1 car / difference / suv                        score=  3.45 vol7d= 19 wow=+1900% authors=15 xplat=False
+2026-10-13T19:28:21 [trends] INFO #2 ukraine / russia / russian                    score=  3.23 vol7d= 19 wow=+1900% authors=18 xplat=False
+2026-10-13T19:28:21 [trends] INFO #3 apple / device / siri                         score=  2.76 vol7d= 83 wow=+1580% authors=81 xplat=False
+2026-10-13T19:28:21 [trends] INFO #4 attack / thurston / shitty                    score=  1.99 vol7d= 21 wow=+2100% authors=21 xplat=False
+2026-10-13T19:28:21 [trends] INFO #5 google / web / url                            score=  1.94 vol7d= 55 wow=+1020% authors=55 xplat=False

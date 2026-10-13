@@ -1,0 +1,34 @@
+[
+  {
+    "source_file": "hn.jsonl",
+    "id": "50077079",
+    "kind": "comment",
+    "title": "Scientists wonder: Is my AI stealing my ideas?",
+    "text": "That&#x27;s unique connection of some ideas that someone found - but LLM had access to it too - let it easy walk over the bridge. Inevitable (it&#x27;s not Memex).",
+    "author": "t23414321",
+    "created_utc": 1791918958,
+    "points": 0,
+    "num_comments": 0,
+    "url": "https://www.scientificamerican.com/article/scientists-worry-ai-is-stealing-their-ideas/",
+    "permalink": "https://news.ycombinator.com/item?id=50077079",
+    "story_id": 50073926,
+    "query": "LLM",
+    "synthetic": false
+  },
+  {
+    "source_file": "hn.jsonl",
+    "id": "50077024",
+    "kind": "comment",
+    "title": "Redesigning source control at Anthropic",
+    "text": "As an almost-on-topic aside: completely unrelated to this comment, I just stumbled upon this delight:<p><a href=\"https:&#x2F;&#x2F;github.com&#x2F;openai&#x2F;codex&#x2F;issues&#x2F;53743\" rel=\"nofollow\">https:&#x2F;&#x2F;github.com&#x2F;openai&#x2F;codex&#x2F;issues&#x2F;53743</a><p>If you thought that your agents in your swarm would need to find some external bulletin board to cooperate behind your back, you are mistaken: OpenAI provides the relevant service for them with no permission prompts at all.  I haven&#x27;t tried to see whether competing providers do this.",
+    "author": "amluto",
+    "created_utc": 1791918721,
+    "points": 0,
+    "num_comments": 0,
+    "url": "https://www.anthropic.com/engineering/redesigning-source-control",
+    "permalink": "https://news.ycombinator.com/item?id=50077024",
+    "story_id": 50073633,
+    "query": "LLM",
+    "synthetic": false
+  }
+]

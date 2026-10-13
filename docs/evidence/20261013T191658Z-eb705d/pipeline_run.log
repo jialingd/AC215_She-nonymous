@@ -1,0 +1,116 @@
+frontend-1  | 2026-10-13T19:39:08.750708198Z /docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration
+frontend-1  | 2026-10-13T19:39:08.750994863Z /docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/
+frontend-1  | 2026-10-13T19:39:08.755839816Z /docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh
+frontend-1  | 2026-10-13T19:39:08.771612100Z 10-listen-on-ipv6-by-default.sh: info: Getting the checksum of /etc/nginx/conf.d/default.conf
+frontend-1  | 2026-10-13T19:39:08.918529844Z 10-listen-on-ipv6-by-default.sh: info: /etc/nginx/conf.d/default.conf differs from the packaged version
+frontend-1  | 2026-10-13T19:39:08.919033931Z /docker-entrypoint.sh: Sourcing /docker-entrypoint.d/15-local-resolvers.envsh
+frontend-1  | 2026-10-13T19:39:08.920358980Z /docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh
+frontend-1  | 2026-10-13T19:39:08.936059912Z /docker-entrypoint.sh: Launching /docker-entrypoint.d/30-tune-worker-processes.sh
+frontend-1  | 2026-10-13T19:39:08.942811146Z /docker-entrypoint.sh: Configuration complete; ready for start up
+frontend-1  | 2026-10-13T19:39:08.993961348Z 2026/10/13 19:39:08 [notice] 1#1: using the "epoll" event method
+frontend-1  | 2026-10-13T19:39:08.994261289Z 2026/10/13 19:39:08 [notice] 1#1: nginx/1.27.5
+frontend-1  | 2026-10-13T19:39:08.994448724Z 2026/10/13 19:39:08 [notice] 1#1: built by gcc 14.2.0 (Alpine 14.2.0) 
+frontend-1  | 2026-10-13T19:39:08.994635383Z 2026/10/13 19:39:08 [notice] 1#1: OS: Linux 7.0.0-1014-gcp
+frontend-1  | 2026-10-13T19:39:08.994774040Z 2026/10/13 19:39:08 [notice] 1#1: getrlimit(RLIMIT_NOFILE): 1024:524288
+frontend-1  | 2026-10-13T19:39:08.995375744Z 2026/10/13 19:39:08 [notice] 1#1: start worker processes
+frontend-1  | 2026-10-13T19:39:08.996177775Z 2026/10/13 19:39:08 [notice] 1#1: start worker process 30
+frontend-1  | 2026-10-13T19:39:08.996845646Z 2026/10/13 19:39:08 [notice] 1#1: start worker process 31
+trends-1    | 2026-10-13T19:28:14.452770834Z 2026-10-13T19:28:14 [trends] INFO snapshot_id=20261013T191658Z-eb705d 3257 posts, 32 topics
+trends-1    | 2026-10-13T19:28:21.307354903Z 2026-10-13T19:28:21 [trends] INFO backtest: {"n_asof_dates": 8, "train_dates": ["2026-09-29", "2026-10-02"], "test_dates": ["2026-10-03", "2026-10-06"], "positive_rate_test": 0.7419, "precision_at_5": {"popularity": 0.25, "wow_growth": 0.5, "ma_zscore": 0.35, "rule_score": 0.5, "logreg": 0.8}, "logreg_coefficients": {"log_volume": 0.681, "log_growth": 0.047, "acceleration": 0.13, "ma_zscore": -0.42, "author_growth": -0.131, "n_communities": 0.368, "cross_platform": 0.0, "share": -1.037}}
+trends-1    | 2026-10-13T19:28:21.552453742Z 2026-10-13T19:28:21 [trends] INFO #1 car / difference / suv                        score=  3.45 vol7d= 19 wow=+1900% authors=15 xplat=False
+trends-1    | 2026-10-13T19:28:21.552485109Z 2026-10-13T19:28:21 [trends] INFO #2 ukraine / russia / russian                    score=  3.23 vol7d= 19 wow=+1900% authors=18 xplat=False
+trends-1    | 2026-10-13T19:28:21.552491603Z 2026-10-13T19:28:21 [trends] INFO #3 apple / device / siri                         score=  2.76 vol7d= 83 wow=+1580% authors=81 xplat=False
+trends-1    | 2026-10-13T19:28:21.554298294Z 2026-10-13T19:28:21 [trends] INFO #4 attack / thurston / shitty                    score=  1.99 vol7d= 21 wow=+2100% authors=21 xplat=False
+trends-1    | 2026-10-13T19:28:21.554326355Z 2026-10-13T19:28:21 [trends] INFO #5 google / web / url                            score=  1.94 vol7d= 55 wow=+1020% authors=55 xplat=False
+rag-1       | 2026-10-13T19:28:15.450666416Z 2026-10-13T19:28:15 [rag] INFO snapshot_id=20261013T191658Z-eb705d chunked 3257 posts -> 5244 chunks (chunk_words=120 overlap=30)
+rag-1       | 2026-10-13T19:38:54.946332002Z 2026-10-13T19:38:54 [rag] INFO embedded 5244 chunks with sentence-transformers/all-MiniLM-L6-v2 dim=384 in 639.5s
+rag-1       | 2026-10-13T19:38:56.871037366Z 2026-10-13T19:38:56 [rag] INFO connected to ChromaDB server chromadb:8000
+rag-1       | 2026-10-13T19:39:06.934293947Z 2026-10-13T19:39:06 [rag] INFO upserted 5244 chunks into collection 'researchpulse_posts__fastembed' (count=5244)
+rag-1       | 2026-10-13T19:39:07.022378740Z 2026-10-13T19:39:07 [rag] INFO QUERY: Which new methods are people using to scale inference-time reasoning?
+rag-1       | 2026-10-13T19:39:07.022578896Z 2026-10-13T19:39:07 [rag] INFO   1. sim=0.560 [hn hackernews 2026-09-27] Reasoning models can do math on their own without external tools.
+rag-1       | 2026-10-13T19:39:07.022673651Z 2026-10-13T19:39:07 [rag] INFO   2. sim=0.539 [hn hackernews 2026-10-13] I guess for companies this can be nice? Run some inference in the off-hours on the machines that you already h
+rag-1       | 2026-10-13T19:39:07.022766651Z 2026-10-13T19:39:07 [rag] INFO   3. sim=0.523 [hn hackernews 2026-09-27] Quantized Reasoning Models Think They Need to Think Longer, but They Do Not https://arxiv.org/abs/2606.00206
+rag-1       | 2026-10-13T19:39:07.022874482Z 2026-10-13T19:39:07 [rag] INFO   4. sim=0.513 [hn hackernews 2026-10-02] The gains have proved real, above all in mathematics and coding. But unlike AlphaGo’s search, this does not in
+rag-1       | 2026-10-13T19:39:07.022955742Z 2026-10-13T19:39:07 [rag] INFO   5. sim=0.508 [hn hackernews 2026-10-01] This is great in principle but in practice I don't have enough resources to maintain a stable normalization la
+rag-1       | 2026-10-13T19:39:07.042080644Z 2026-10-13T19:39:07 [rag] INFO QUERY: What are researchers saying about diffusion models for text generation?
+rag-1       | 2026-10-13T19:39:07.042379542Z 2026-10-13T19:39:07 [rag] INFO   1. sim=0.560 [hn hackernews 2026-10-10] The real story here is this wonderful exposition in applying diffusion models to a time series data that is ne
+rag-1       | 2026-10-13T19:39:07.042505619Z 2026-10-13T19:39:07 [rag] INFO   2. sim=0.558 [hn hackernews 2026-10-06] ALoDLM: Adaptively Looped Diffusion Language Models https://alo-dlm.github.io/
+rag-1       | 2026-10-13T19:39:07.042690604Z 2026-10-13T19:39:07 [rag] INFO   3. sim=0.557 [hn hackernews 2026-09-09] The idea of getting a speed up in language models from using diffusion is compelling, but it just doesn’t seem
+rag-1       | 2026-10-13T19:39:07.042813684Z 2026-10-13T19:39:07 [rag] INFO   4. sim=0.557 [hn hackernews 2026-09-08] This is an embarrassingly idiotic article. They're comparing against the least intensive text model, ie some m
+rag-1       | 2026-10-13T19:39:07.042950876Z 2026-10-13T19:39:07 [rag] INFO   5. sim=0.545 [hn hackernews 2026-09-09] volunteer processing power but it seems to me we live in a world now where the best models keep their stuff cl
+rag-1       | 2026-10-13T19:39:07.056583079Z 2026-10-13T19:39:07 [rag] INFO done.
+preprocessing-1  | 2026-10-13T19:17:25.850924681Z 2026-10-13T19:17:25 [preprocessing] INFO snapshot_id=20261013T191658Z-eb705d reading /app/data/raw/20261013T191658Z-eb705d
+preprocessing-1  | 2026-10-13T19:17:26.080040032Z 2026-10-13T19:17:26 [preprocessing] INFO loaded 3304 raw rows ({'hn': 3304})
+preprocessing-1  | 2026-10-13T19:17:26.389881192Z 2026-10-13T19:17:26 [preprocessing] INFO drop too_short                 17 rows
+preprocessing-1  | 2026-10-13T19:17:43.743434181Z 2026-10-13T19:17:43 [preprocessing] INFO drop non_english               21 rows
+preprocessing-1  | 2026-10-13T19:17:43.765007838Z 2026-10-13T19:17:43 [preprocessing] INFO drop exact_duplicate_text       8 rows
+preprocessing-1  | 2026-10-13T19:17:44.360861512Z 2026-10-13T19:17:44 [preprocessing] INFO drop near_duplicate_text        1 rows
+preprocessing-1  | 2026-10-13T19:17:44.591368763Z 2026-10-13T19:17:44 [preprocessing] INFO warehouse now 3257 posts spanning 2026-09-08 19:18:18+00:00 .. 2026-10-13 19:15:58+00:00
+preprocessing-1  | 2026-10-13T19:17:44.601801154Z 2026-10-13T19:17:44 [preprocessing] INFO done. 3304 -> 3257 rows. metrics={"rows_in": 3304, "rows_out": 3257, "rows_rejected": 47, "reject_reasons": {"non_english": 21, "too_short": 17, "exact_duplicate_text": 8, "near_duplicate_text": 1}, "by_platform": {"hn": 3257}, "warehouse_rows": 3257, "date_range": ["2026-09-08 19:18:18+00:00", "2026-10-13 19:15:58+00:00"]}
+topic_model-1    | 2026-10-13T19:17:48.041398627Z 2026-10-13T19:17:48 [topic_model] INFO snapshot_id=20261013T191658Z-eb705d fitting on 3257 warehouse posts (2026-09-08 19:18:18+00:00 .. 2026-10-13 19:15:58+00:00)
+topic_model-1    | 2026-10-13T19:17:50.067758845Z Fetching 5 files:   0%|          | 0/5 [00:00<?, ?it/s]Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+topic_model-1    | 2026-10-13T19:17:52.024972930Z Fetching 5 files:  40%|████      | 2/5 [00:00<00:00, 10.01it/s]Fetching 5 files: 100%|██████████| 5/5 [00:01<00:00,  2.27it/s]Fetching 5 files: 100%|██████████| 5/5 [00:01<00:00,  2.50it/s]
+topic_model-1    | 2026-10-13T19:25:24.546649996Z 2026-10-13T19:25:24 [topic_model] INFO embedded 3257 docs with fastembed (sentence-transformers/all-MiniLM-L6-v2) dim=384 in 456.5s
+topic_model-1    | 2026-10-13T19:26:47.615732478Z 2026-10-13 19:26:47,614 - BERTopic - WARNING: Using a custom list of topic assignments may lead to errors if topic reduction techniques are used afterwards. Make sure that manually assigning topics is the last step in the pipeline.Note that topic embeddings will also be created through weightedc-TF-IDF embeddings instead of centroid embeddings.
+topic_model-1    | 2026-10-13T19:26:49.433311177Z 2026-10-13T19:26:49 [topic_model] INFO variant bertopic_mts15               {'n_topics': 31, 'outlier_fraction': 0.4185, 'silhouette_cosine': 0.0827, 'topic_diversity': 0.8516, 'fit_seconds': 84.86}
+topic_model-1    | 2026-10-13T19:27:21.989998733Z 2026-10-13 19:27:21,989 - BERTopic - WARNING: Using a custom list of topic assignments may lead to errors if topic reduction techniques are used afterwards. Make sure that manually assigning topics is the last step in the pipeline.Note that topic embeddings will also be created through weightedc-TF-IDF embeddings instead of centroid embeddings.
+topic_model-1    | 2026-10-13T19:27:23.986390162Z 2026-10-13T19:27:23 [topic_model] INFO variant bertopic_mts5                {'n_topics': 114, 'outlier_fraction': 0.3835, 'silhouette_cosine': 0.0671, 'topic_diversity': 0.8658, 'fit_seconds': 34.55}
+topic_model-1    | 2026-10-13T19:27:53.622466283Z 2026-10-13 19:27:53,622 - BERTopic - WARNING: Using a custom list of topic assignments may lead to errors if topic reduction techniques are used afterwards. Make sure that manually assigning topics is the last step in the pipeline.Note that topic embeddings will also be created through weightedc-TF-IDF embeddings instead of centroid embeddings.
+topic_model-1    | 2026-10-13T19:27:55.435297092Z 2026-10-13T19:27:55 [topic_model] INFO variant bertopic_mts8                {'n_topics': 45, 'outlier_fraction': 0.2984, 'silhouette_cosine': 0.0623, 'topic_diversity': 0.8733, 'fit_seconds': 31.45}
+topic_model-1    | 2026-10-13T19:27:59.370513338Z 2026-10-13T19:27:59 [topic_model] INFO variant kmeans_k6                    {'n_topics': 6, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0422, 'topic_diversity': 0.7917, 'fit_seconds': 3.91}
+topic_model-1    | 2026-10-13T19:28:03.657631582Z 2026-10-13T19:28:03 [topic_model] INFO variant kmeans_k8                    {'n_topics': 8, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0416, 'topic_diversity': 0.8281, 'fit_seconds': 4.26}
+topic_model-1    | 2026-10-13T19:28:08.216817950Z 2026-10-13T19:28:08 [topic_model] INFO variant kmeans_k12                   {'n_topics': 12, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0434, 'topic_diversity': 0.9375, 'fit_seconds': 4.53}
+topic_model-1    | 2026-10-13T19:28:08.574787337Z 2026-10-13T19:28:08 [topic_model] INFO done. 31 topics. top: ['jev / decision / finetuning', 'benchmark / benchmarks / set', 'neural / networks / network', 'ai / human / lot', 'math / openai / proof', 'llms / llm / language', 'agents / agent / ai', 'apple / device / siri']
+api-1            | 2026-10-13T19:39:12.922518305Z INFO:     Started server process [1]
+api-1            | 2026-10-13T19:39:12.922830377Z INFO:     Waiting for application startup.
+api-1            | 2026-10-13T19:39:12.925281804Z INFO:     Application startup complete.
+api-1            | 2026-10-13T19:39:12.946037665Z INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+api-1            | 2026-10-13T21:34:04.040080134Z INFO:     172.18.0.1:34492 - "GET /health HTTP/1.1" 200 OK
+ingestion-1      | 2026-10-13T19:16:58.948187275Z 2026-10-13T19:16:58 [ingestion] INFO snapshot_id=20261013T191658Z-eb705d mode=auto data_root=/app/data
+ingestion-1      | 2026-10-13T19:16:58.948964381Z 2026-10-13T19:16:58 [ingestion] INFO Reddit: REDDIT_CLIENT_ID/SECRET not set -> skipped
+ingestion-1      | 2026-10-13T19:16:58.948982425Z 2026-10-13T19:16:58 [ingestion] INFO X: X_BEARER_TOKEN not set -> skipped
+ingestion-1      | 2026-10-13T19:17:01.116129413Z 2026-10-13T19:17:01 [ingestion] INFO HN query 'LLM': 300 hits
+ingestion-1      | 2026-10-13T19:17:03.876375742Z 2026-10-13T19:17:03 [ingestion] INFO HN query 'language model': 300 hits
+ingestion-1      | 2026-10-13T19:17:04.709406109Z 2026-10-13T19:17:04 [ingestion] INFO HN query 'diffusion model': 125 hits
+ingestion-1      | 2026-10-13T19:17:05.813079398Z 2026-10-13T19:17:05 [ingestion] INFO HN query 'reinforcement learning': 161 hits
+ingestion-1      | 2026-10-13T19:17:07.927750114Z 2026-10-13T19:17:07 [ingestion] INFO HN query 'transformer': 300 hits
+ingestion-1      | 2026-10-13T19:17:10.166749583Z 2026-10-13T19:17:10 [ingestion] INFO HN query 'neural network': 300 hits
+ingestion-1      | 2026-10-13T19:17:10.597432135Z 2026-10-13T19:17:10 [ingestion] INFO HN query 'machine learning paper': 33 hits
+ingestion-1      | 2026-10-13T19:17:12.337599152Z 2026-10-13T19:17:12 [ingestion] INFO HN query 'arxiv': 300 hits
+ingestion-1      | 2026-10-13T19:17:13.431439003Z 2026-10-13T19:17:13 [ingestion] INFO HN query 'multimodal': 188 hits
+ingestion-1      | 2026-10-13T19:17:15.412538217Z 2026-10-13T19:17:15 [ingestion] INFO HN query 'AI agent': 300 hits
+ingestion-1      | 2026-10-13T19:17:17.056976401Z 2026-10-13T19:17:17 [ingestion] INFO HN query 'fine-tuning': 232 hits
+ingestion-1      | 2026-10-13T19:17:19.035146461Z 2026-10-13T19:17:19 [ingestion] INFO HN query 'inference': 300 hits
+ingestion-1      | 2026-10-13T19:17:20.917536881Z 2026-10-13T19:17:20 [ingestion] INFO HN query 'benchmark': 300 hits
+ingestion-1      | 2026-10-13T19:17:21.253491458Z 2026-10-13T19:17:21 [ingestion] INFO HN query 'mixture of experts': 47 hits
+ingestion-1      | 2026-10-13T19:17:23.128374361Z 2026-10-13T19:17:23 [ingestion] INFO HN query 'reasoning model': 300 hits
+ingestion-1      | 2026-10-13T19:17:23.145023852Z 2026-10-13T19:17:23 [ingestion] INFO hn: wrote 3304 rows
+ingestion-1      | 2026-10-13T19:17:23.146038651Z 2026-10-13T19:17:23 [ingestion] INFO done. raw snapshot 20261013T191658Z-eb705d sources={'hn': 'api'} -> /app/data/raw/20261013T191658Z-eb705d
+chromadb-1       | 2026-10-13T19:16:58.208399277Z 
+chromadb-1       | 2026-10-13T19:16:58.218281006Z ==========
+chromadb-1       | 2026-10-13T19:16:58.218307705Z persist_path: "/data"
+chromadb-1       | 2026-10-13T19:16:58.218334854Z 
+chromadb-1       | 2026-10-13T19:16:58.218339903Z ==========
+chromadb-1       | 2026-10-13T19:16:58.218344583Z 
+chromadb-1       | 2026-10-13T19:16:58.267360704Z 
+chromadb-1       | 2026-10-13T19:16:58.267394069Z                 [38;5;069m(((((((((    [38;5;203m((((([38;5;220m####
+chromadb-1       | 2026-10-13T19:16:58.267399992Z              [38;5;069m((((((((((((([38;5;203m((((((((([38;5;220m#########
+chromadb-1       | 2026-10-13T19:16:58.267405695Z            [38;5;069m((((((((((((([38;5;203m((((((((((([38;5;220m###########
+chromadb-1       | 2026-10-13T19:16:58.267410563Z          [38;5;069m(((((((((((((([38;5;203m(((((((((((([38;5;220m############
+chromadb-1       | 2026-10-13T19:16:58.267415623Z         [38;5;069m((((((((((((([38;5;203m(((((((((((((([38;5;220m#############
+chromadb-1       | 2026-10-13T19:16:58.267420614Z         [38;5;069m((((((((((((([38;5;203m(((((((((((((([38;5;220m#############
+chromadb-1       | 2026-10-13T19:16:58.267426147Z          [38;5;069m(((((((((((([38;5;203m((((((((((((([38;5;220m##############
+chromadb-1       | 2026-10-13T19:16:58.267431454Z          [38;5;069m(((((((((((([38;5;203m(((((((((((([38;5;220m##############
+chromadb-1       | 2026-10-13T19:16:58.267436749Z            [38;5;069m(((((((((([38;5;203m((((((((((([38;5;220m#############
+chromadb-1       | 2026-10-13T19:16:58.267442332Z              [38;5;069m(((((((([38;5;203m(((((((([38;5;220m##############
+chromadb-1       | 2026-10-13T19:16:58.267447115Z                 [38;5;069m((((([38;5;203m((((    [38;5;220m#########[0m
+chromadb-1       | 2026-10-13T19:16:58.267452095Z 
+chromadb-1       | 2026-10-13T19:16:58.267456157Z Saving data to: /data
+chromadb-1       | 2026-10-13T19:16:58.267460497Z Connect to Chroma at: http://localhost:8000
+chromadb-1       | 2026-10-13T19:16:58.267465204Z Getting started guide: https://docs.trychroma.com/docs/overview/getting-started
+chromadb-1       | 2026-10-13T19:16:58.267469876Z 
+chromadb-1       | 2026-10-13T19:16:58.267474000Z ☁️ To deploy your DB - try Chroma Cloud!
+chromadb-1       | 2026-10-13T19:16:58.267479099Z - Sign up: https://trychroma.com/signup
+chromadb-1       | 2026-10-13T19:16:58.267483645Z - Copy your data to Cloud: chroma copy --to-cloud --all
+chromadb-1       | 2026-10-13T19:16:58.267488837Z 
+chromadb-1       | 2026-10-13T19:16:58.297525366Z No telemetry is configured.

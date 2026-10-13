@@ -1,0 +1,8 @@
+2026-10-13T19:17:25 [preprocessing] INFO snapshot_id=20261013T191658Z-eb705d reading /app/data/raw/20261013T191658Z-eb705d
+2026-10-13T19:17:26 [preprocessing] INFO loaded 3304 raw rows ({'hn': 3304})
+2026-10-13T19:17:26 [preprocessing] INFO drop too_short                 17 rows
+2026-10-13T19:17:43 [preprocessing] INFO drop non_english               21 rows
+2026-10-13T19:17:43 [preprocessing] INFO drop exact_duplicate_text       8 rows
+2026-10-13T19:17:44 [preprocessing] INFO drop near_duplicate_text        1 rows
+2026-10-13T19:17:44 [preprocessing] INFO warehouse now 3257 posts spanning 2026-09-08 19:18:18+00:00 .. 2026-10-13 19:15:58+00:00
+2026-10-13T19:17:44 [preprocessing] INFO done. 3304 -> 3257 rows. metrics={"rows_in": 3304, "rows_out": 3257, "rows_rejected": 47, "reject_reasons": {"non_english": 21, "too_short": 17, "exact_duplicate_text": 8, "near_duplicate_text": 1}, "by_platform": {"hn": 3257}, "warehouse_rows": 3257, "date_range": ["2026-09-08 19:18:18+00:00", "2026-10-13 19:15:58+00:00"]}

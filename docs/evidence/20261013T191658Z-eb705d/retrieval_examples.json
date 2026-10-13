@@ -1,0 +1,126 @@
+[
+  {
+    "query": "Which new methods are people using to scale inference-time reasoning?",
+    "top_k": 5,
+    "collection": "researchpulse_posts__fastembed",
+    "results": [
+      {
+        "rank": 1,
+        "similarity": 0.56,
+        "text": "Reasoning models can do math on their own without external tools.",
+        "post_id": "hn:49871698",
+        "platform": "hn",
+        "community": "hackernews",
+        "day": "2026-09-27",
+        "topic_id": 17,
+        "url": "https://news.ycombinator.com/item?id=49871698"
+      },
+      {
+        "rank": 2,
+        "similarity": 0.5387,
+        "text": "I guess for companies this can be nice? Run some inference in the off-hours on the machines that you already have. Could be useful for analytical tasks that don't require to be instant. On the technical side this doesn't seem that groundbreaking for me though.",
+        "post_id": "hn:50071413",
+        "platform": "hn",
+        "community": "hackernews",
+        "day": "2026-10-13",
+        "topic_id": 9,
+        "url": "https://news.ycombinator.com/item?id=50071413"
+      },
+      {
+        "rank": 3,
+        "similarity": 0.5231,
+        "text": "Quantized Reasoning Models Think They Need to Think Longer, but They Do Not https://arxiv.org/abs/2606.00206",
+        "post_id": "hn:49869861",
+        "platform": "hn",
+        "community": "hackernews",
+        "day": "2026-09-27",
+        "topic_id": 17,
+        "url": "https://news.ycombinator.com/item?id=49869861"
+      },
+      {
+        "rank": 4,
+        "similarity": 0.5129,
+        "text": "The gains have proved real, above all in mathematics and coding. But unlike AlphaGo’s search, this does not introduce a genuinely separate reasoning mechanism: The intermediate reasoning is still produced by the same next-token prediction process, iterated for longer before the model commits to an answer. But aren't external tools used, which implement hard reasoning? Like in the case of mathematics proof work, external theorem provers? The LLM is literally not doing \"thinking\"; it's just throwing shit at a theorem proving wall, until some of it sticks.",
+        "post_id": "hn:49934090",
+        "platform": "hn",
+        "community": "hackernews",
+        "day": "2026-10-02",
+        "topic_id": 17,
+        "url": "https://news.ycombinator.com/item?id=49934090"
+      },
+      {
+        "rank": 5,
+        "similarity": 0.5076,
+        "text": "This is great in principle but in practice I don't have enough resources to maintain a stable normalization layer across 3+ inference providers, each with wildly different and evolving API/product roadmaps. I could make it work if I didn't care about access to latest reasoning model capabilities, but then my customers would no longer be interested in any of this. I tried the DIY provider agnostic harness thing and it performs like shit compared to what OAI, Anthropic and Google's engineers have created. I don't have a trillion dollar AI budget. I feel like these comments are sometimes written with the assumption that the reader does.",
+        "post_id": "hn:49918380",
+        "platform": "hn",
+        "community": "hackernews",
+        "day": "2026-10-01",
+        "topic_id": -1,
+        "url": "https://news.ycombinator.com/item?id=49918380"
+      }
+    ]
+  },
+  {
+    "query": "What are researchers saying about diffusion models for text generation?",
+    "top_k": 5,
+    "collection": "researchpulse_posts__fastembed",
+    "results": [
+      {
+        "rank": 1,
+        "similarity": 0.5601,
+        "text": "The real story here is this wonderful exposition in applying diffusion models to a time series data that is neither discrete nor continuous. It’s always fascinating to see diffusion models applied in different scenarios, same with diffusion language models.",
+        "post_id": "hn:50029258",
+        "platform": "hn",
+        "community": "hackernews",
+        "day": "2026-10-10",
+        "topic_id": 12,
+        "url": "https://news.ycombinator.com/item?id=50029258"
+      },
+      {
+        "rank": 2,
+        "similarity": 0.5577,
+        "text": "ALoDLM: Adaptively Looped Diffusion Language Models https://alo-dlm.github.io/",
+        "post_id": "hn:49983631",
+        "platform": "hn",
+        "community": "hackernews",
+        "day": "2026-10-06",
+        "topic_id": 12,
+        "url": "https://news.ycombinator.com/item?id=49983631"
+      },
+      {
+        "rank": 3,
+        "similarity": 0.5575,
+        "text": "The idea of getting a speed up in language models from using diffusion is compelling, but it just doesn’t seem like discrete diffusion models work as good at discrete non-diffusion. Which kind of makes sense, tokens don’t have implicit continuous representations that are easily noised. You have to learn a continuous embedding and figure out how to noise that, which is ideal for distillation (Ie the Gemma models, drafter heads) but not necessarily for pretraining. There’s been more recent work on continuous space diffusion models for language this year. Sander Dielman has a good blog post on that. But if I’d predict where diffusion lands in LLMs, it’ll be used in looped models like Astra. Once reasoning is happening in",
+        "post_id": "hn:49628037",
+        "platform": "hn",
+        "community": "hackernews",
+        "day": "2026-09-09",
+        "topic_id": 12,
+        "url": "https://news.ycombinator.com/item?id=49628037"
+      },
+      {
+        "rank": 4,
+        "similarity": 0.557,
+        "text": "This is an embarrassingly idiotic article. They're comparing against the least intensive text model, ie some million parameter model nobody uses. Stable Diffusion is a 3.5 billion parameter model, while the GPT models a billion people are using for text generation are over 10 trillion parameters . To say nothing of the differences in average context size usage. The actual ratio of SDXL to text generation pollution is probably literally reversed from what the article claims by lying with statistics. (Note, however, that OpenAI's image model is much much larger than SDXL; however, we don't have precise numbers for it. Nonetheless, misinformation is misinformation.)",
+        "post_id": "hn:49615411",
+        "platform": "hn",
+        "community": "hackernews",
+        "day": "2026-09-08",
+        "topic_id": 12,
+        "url": "https://news.ycombinator.com/item?id=49615411"
+      },
+      {
+        "rank": 5,
+        "similarity": 0.5451,
+        "text": "volunteer processing power but it seems to me we live in a world now where the best models keep their stuff closed. In imagine generation too. I'm not sure how well Stable Diffusion can compete in following instructions with all those advanced models that are kept secret.",
+        "post_id": "hn:49622496",
+        "platform": "hn",
+        "community": "hackernews",
+        "day": "2026-09-09",
+        "topic_id": 12,
+        "url": "https://news.ycombinator.com/item?id=49622496"
+      }
+    ]
+  }
+]

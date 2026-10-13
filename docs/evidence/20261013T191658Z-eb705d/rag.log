@@ -1,0 +1,17 @@
+2026-10-13T19:28:15 [rag] INFO snapshot_id=20261013T191658Z-eb705d chunked 3257 posts -> 5244 chunks (chunk_words=120 overlap=30)
+2026-10-13T19:38:54 [rag] INFO embedded 5244 chunks with sentence-transformers/all-MiniLM-L6-v2 dim=384 in 639.5s
+2026-10-13T19:38:56 [rag] INFO connected to ChromaDB server chromadb:8000
+2026-10-13T19:39:06 [rag] INFO upserted 5244 chunks into collection 'researchpulse_posts__fastembed' (count=5244)
+2026-10-13T19:39:07 [rag] INFO QUERY: Which new methods are people using to scale inference-time reasoning?
+2026-10-13T19:39:07 [rag] INFO   1. sim=0.560 [hn hackernews 2026-09-27] Reasoning models can do math on their own without external tools.
+2026-10-13T19:39:07 [rag] INFO   2. sim=0.539 [hn hackernews 2026-10-13] I guess for companies this can be nice? Run some inference in the off-hours on the machines that you already h
+2026-10-13T19:39:07 [rag] INFO   3. sim=0.523 [hn hackernews 2026-09-27] Quantized Reasoning Models Think They Need to Think Longer, but They Do Not https://arxiv.org/abs/2606.00206
+2026-10-13T19:39:07 [rag] INFO   4. sim=0.513 [hn hackernews 2026-10-02] The gains have proved real, above all in mathematics and coding. But unlike AlphaGo’s search, this does not in
+2026-10-13T19:39:07 [rag] INFO   5. sim=0.508 [hn hackernews 2026-10-01] This is great in principle but in practice I don't have enough resources to maintain a stable normalization la
+2026-10-13T19:39:07 [rag] INFO QUERY: What are researchers saying about diffusion models for text generation?
+2026-10-13T19:39:07 [rag] INFO   1. sim=0.560 [hn hackernews 2026-10-10] The real story here is this wonderful exposition in applying diffusion models to a time series data that is ne
+2026-10-13T19:39:07 [rag] INFO   2. sim=0.558 [hn hackernews 2026-10-06] ALoDLM: Adaptively Looped Diffusion Language Models https://alo-dlm.github.io/
+2026-10-13T19:39:07 [rag] INFO   3. sim=0.557 [hn hackernews 2026-09-09] The idea of getting a speed up in language models from using diffusion is compelling, but it just doesn’t seem
+2026-10-13T19:39:07 [rag] INFO   4. sim=0.557 [hn hackernews 2026-09-08] This is an embarrassingly idiotic article. They're comparing against the least intensive text model, ie some m
+2026-10-13T19:39:07 [rag] INFO   5. sim=0.545 [hn hackernews 2026-09-09] volunteer processing power but it seems to me we live in a world now where the best models keep their stuff cl
+2026-10-13T19:39:07 [rag] INFO done.
