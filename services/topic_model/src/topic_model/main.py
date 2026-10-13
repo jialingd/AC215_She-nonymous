@@ -1,0 +1,211 @@
+"""Topic-model container (baseline model): warehouse posts -> semantic topics.
+
+Pipeline (BERTopic): sentence embeddings (fastembed all-MiniLM-L6-v2) -> UMAP (5-d)
+-> HDBSCAN clusters -> c-TF-IDF keywords per topic. A KMeans variant is the simpler
+baseline. With TOPIC_EXPERIMENTS=1 a small grid is run and every variant is logged to
+data/experiments/topic_model.jsonl; the variant selected in configs/pipeline.yaml is
+written as this stage's output.
+
+Input : data/warehouse/posts.parquet (all accumulated posts), snapshot id from processed/LATEST
+Output: data/topics/<snapshot_id>/
+          doc_topics.parquet   post_id, topic_id, topic_prob
+          topics.json          id, label, keywords, size, representative post ids
+          embeddings.npy       (row order = doc_topics.parquet) reused by trends/rag
+          manifest.json        params, metrics, model version, data lineage
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from datetime import datetime, timezone
+
+import numpy as np
+import pandas as pd
+from rp_common import (
+    DATA_ROOT,
+    Manifest,
+    get_logger,
+    load_config,
+    resolve_snapshot,
+    set_latest,
+    stage_dir,
+    write_manifest,
+)
+from rp_common.embeddings import Embedder
+
+log = get_logger("topic_model")
+MODEL_VERSION = "topics-baseline-v0.2"
+
+
+def build_topic_model(clustering: str, cfg: dict, n_docs: int):
+    from bertopic import BERTopic
+    from bertopic.vectorizers import ClassTfidfTransformer
+    from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, CountVectorizer
+
+    stop = sorted(ENGLISH_STOP_WORDS | set(cfg.get("extra_stopwords", [])))
+    # NB: in BERTopic the vectorizer runs on one concatenated "document" per topic (c-TF-IDF),
+    # so min_df/max_df count topics, not posts -> keep min_df=1 or topic-specific words vanish.
+    vectorizer = CountVectorizer(stop_words=stop, ngram_range=(1, 2), min_df=1,
+                                 token_pattern=r"(?u)\b[a-zA-Z][a-zA-Z0-9]+\b")
+    if clustering == "bertopic":
+        from hdbscan import HDBSCAN
+        from umap import UMAP
+
+        dim_model = UMAP(
+            n_neighbors=min(cfg["umap_n_neighbors"], n_docs - 1),
+            n_components=cfg["umap_n_components"],
+            min_dist=0.0,
+            metric="cosine",
+            random_state=cfg["random_state"],
+        )
+        cluster_model = HDBSCAN(
+            min_cluster_size=cfg["min_topic_size"], metric="euclidean",
+            cluster_selection_method="eom", prediction_data=True,
+        )
+    elif clustering == "kmeans":
+        from bertopic.dimensionality import BaseDimensionalityReduction
+        from sklearn.cluster import KMeans
+
+        dim_model = BaseDimensionalityReduction()  # cluster directly on embeddings
+        cluster_model = KMeans(n_clusters=min(cfg["kmeans_k"], n_docs // 2), n_init=10,
+                               random_state=cfg["random_state"])
+    else:
+        raise ValueError(clustering)
+    return BERTopic(
+        embedding_model=None,  # we pass precomputed embeddings
+        umap_model=dim_model,
+        hdbscan_model=cluster_model,
+        vectorizer_model=vectorizer,
+        ctfidf_model=ClassTfidfTransformer(reduce_frequent_words=True),
+        top_n_words=cfg["top_n_words"],
+        calculate_probabilities=False,
+        verbose=False,
+    )
+
+
+def evaluate(topics: np.ndarray, embeddings: np.ndarray, keywords: dict[int, list[str]],
+             truth: pd.Series | None) -> dict:
+    from sklearn.metrics import adjusted_rand_score, silhouette_score
+
+    mask = topics != -1
+    m = {
+        "n_topics": int(len(set(topics[mask]))),
+        "outlier_fraction": round(float(1 - mask.mean()), 4),
+    }
+    if m["n_topics"] >= 2 and mask.sum() > m["n_topics"]:
+        m["silhouette_cosine"] = round(float(silhouette_score(embeddings[mask], topics[mask], metric="cosine")), 4)
+    words = [w for k, ws in keywords.items() if k != -1 for w in ws[:10]]
+    m["topic_diversity"] = round(len(set(words)) / max(len(words), 1), 4)  # 1.0 = no repeated keywords
+    if truth is not None and truth.notna().all():
+        m["ari_vs_synthetic_truth"] = round(float(adjusted_rand_score(truth.values, topics)), 4)
+    return m
+
+
+def fit_variant(name: str, clustering: str, cfg: dict, docs: list[str], emb: np.ndarray, truth):
+    t0 = time.time()
+    tm = build_topic_model(clustering, cfg, len(docs))
+    topics, _ = tm.fit_transform(docs, embeddings=emb)
+    topics = np.asarray(topics)
+    if clustering == "bertopic" and (topics == -1).any() and (topics != -1).any():
+        # reassign HDBSCAN outliers to the nearest topic by c-TF-IDF similarity (keeps a few as -1)
+        topics = np.asarray(tm.reduce_outliers(docs, topics.tolist(), strategy="c-tf-idf", threshold=0.1))
+        tm.update_topics(docs, topics=topics.tolist(), vectorizer_model=tm.vectorizer_model)
+    keywords = {
+        int(t): [w for w, _ in (tm.get_topic(t) or [])]
+        for t in sorted(set(topics.tolist()))
+    }
+    metrics = evaluate(topics, emb, keywords, truth)
+    metrics["fit_seconds"] = round(time.time() - t0, 2)
+    log.info("variant %-28s %s", name, metrics)
+    return tm, topics, keywords, metrics
+
+
+def main() -> None:
+    cfg = load_config()["topic_model"]
+    snapshot_id = resolve_snapshot("processed")
+    out_dir = stage_dir("topics", snapshot_id)
+
+    posts = pd.read_parquet(DATA_ROOT / "warehouse" / "posts.parquet")
+    docs = posts["text"].tolist()
+    log.info("snapshot_id=%s fitting on %d warehouse posts (%s .. %s)", snapshot_id, len(posts),
+             posts["created_at"].min(), posts["created_at"].max())
+
+    embedder = Embedder(cfg["embedding_backend"], cfg["embedding_model"]).fit(docs)
+    t0 = time.time()
+    emb = embedder.embed(docs)
+    log.info("embedded %d docs with %s (%s) dim=%d in %.1fs", len(docs), embedder.backend, embedder.name,
+             emb.shape[1], time.time() - t0)
+
+    truth = posts["synthetic_topic"] if "synthetic_topic" in posts else None
+    primary = f"{cfg['clustering']}_mts{cfg['min_topic_size']}"
+    variants = {primary: (cfg["clustering"], cfg)}
+    if os.environ.get("TOPIC_EXPERIMENTS") == "1":
+        for mts in (5, 8, 15):
+            variants.setdefault(f"bertopic_mts{mts}", ("bertopic", {**cfg, "min_topic_size": mts}))
+        for k in (6, 8, 12):
+            variants.setdefault(f"kmeans_k{k}", ("kmeans", {**cfg, "kmeans_k": k}))
+
+    exp_dir = DATA_ROOT / "experiments"
+    exp_dir.mkdir(parents=True, exist_ok=True)
+    result = None
+    for name, (clustering, vcfg) in variants.items():
+        tm, topics, keywords, metrics = fit_variant(name, clustering, vcfg, docs, emb, truth)
+        with open(exp_dir / "topic_model.jsonl", "a") as f:
+            f.write(json.dumps({
+                "ts": datetime.now(timezone.utc).isoformat(),
+                "snapshot_id": snapshot_id,
+                "variant": name,
+                "embedding": embedder.name,
+                "n_docs": len(docs),
+                "params": {k: vcfg[k] for k in ("clustering", "min_topic_size", "umap_n_neighbors",
+                                                 "umap_n_components", "kmeans_k", "random_state")},
+                "metrics": metrics,
+                "selected": name == primary,
+            }) + "\n")
+        if name == primary:
+            result = (tm, topics, keywords, metrics)
+
+    tm, topics, keywords, metrics = result
+    posts = posts.assign(topic_id=topics)
+    doc_topics = posts[["post_id", "topic_id"]]
+    doc_topics.to_parquet(out_dir / "doc_topics.parquet", index=False)
+    np.save(out_dir / "embeddings.npy", emb)
+    embedder.save(out_dir / "embedder.joblib")
+
+    # representative posts = closest to topic centroid in embedding space
+    topic_rows = []
+    for t, kws in keywords.items():
+        idx = np.where(topics == t)[0]
+        centroid = emb[idx].mean(0)
+        sims = emb[idx] @ centroid / (np.linalg.norm(emb[idx], axis=1) * np.linalg.norm(centroid) + 1e-9)
+        reps = posts.iloc[idx[np.argsort(-sims)[:5]]]
+        sub = posts.iloc[idx]
+        topic_rows.append({
+            "topic_id": t,
+            "label": "outliers" if t == -1 else " / ".join(kws[:3]),
+            "keywords": kws,
+            "size": int(len(idx)),
+            "platforms": sub["platform"].value_counts().to_dict(),
+            "communities": sub["community"].value_counts().head(5).to_dict(),
+            "arxiv_ids": pd.Series([a for lst in sub["arxiv_ids"] for a in lst]).value_counts().head(5).to_dict(),
+            "representative_post_ids": reps["post_id"].tolist(),
+        })
+    (out_dir / "topics.json").write_text(json.dumps(topic_rows, indent=2))
+
+    m = Manifest(snapshot_id=snapshot_id, stage="topics",
+                 params={**cfg, "embedding_backend": embedder.backend, "model_version": MODEL_VERSION})
+    m.add_parent("processed", snapshot_id)
+    for fname, rows in (("doc_topics.parquet", len(doc_topics)), ("topics.json", len(topic_rows)),
+                        ("embeddings.npy", len(emb))):
+        m.add_file(out_dir / fname, rows=rows)
+    m.metrics = {**metrics, "n_docs": len(docs), "embedding_dim": int(emb.shape[1])}
+    write_manifest(m)
+    set_latest("topics", snapshot_id)
+    log.info("done. %d topics. top: %s", metrics["n_topics"],
+             [r["label"] for r in sorted(topic_rows, key=lambda r: -r["size"]) if r["topic_id"] != -1][:8])
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,33 @@
+[project]
+name = "rp-topic_model"
+version = "0.2.0"
+description = "ResearchPulse topic_model container"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "rp-common",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "numpy>=1.26",
+    "scikit-learn>=1.5",
+    "bertopic==0.17.4",
+    "umap-learn>=0.5.7",
+    "hdbscan>=0.8.40",
+    "fastembed>=0.6",]
+
+[project.scripts]
+rp-topic_model = "topic_model.main:main"
+
+[tool.uv.sources]
+rp-common = { path = "../../libs/rp_common", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/topic_model"]
+
+[tool.uv]
+# BERTopic lists sentence-transformers (and therefore PyTorch, ~2 GB) as a hard dependency.
+# We compute embeddings ourselves with fastembed (ONNX, CPU-only), so we drop it to keep the image small.
+override-dependencies = ["sentence-transformers; sys_platform == 'never'"]

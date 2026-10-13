@@ -1,0 +1,94 @@
+# ResearchPulse pipeline configuration (one file shared by every container).
+# Changing a value here changes the `params` recorded in each stage's manifest.json.
+
+ingestion:
+  # "auto"  : collect from every real source that is available (Reddit/X need keys in .env,
+  #           Hacker News needs none). Falls back to the bundled synthetic sample only if no
+  #           real source returns data.
+  # "api"   : like auto but fail instead of falling back.
+  # "sample": always use the synthetic sample (offline demo / tests).
+  mode: auto
+  hackernews:                       # official HN Algolia API, free, no key
+    enabled: true
+    queries: ["LLM", "language model", "diffusion model", "reinforcement learning", "transformer",
+              "neural network", "machine learning paper", "arxiv", "multimodal", "AI agent",
+              "fine-tuning", "inference", "benchmark", "mixture of experts", "reasoning model"]
+    days_back: 35
+    max_hits_per_query: 300         # stories + comments, newest first
+    include_comments: true
+  reddit:
+    subreddits:
+      - MachineLearning
+      - LocalLLaMA
+      - learnmachinelearning
+      - computervision
+      - reinforcementlearning
+      - LanguageTechnology
+      - deeplearning
+    posts_per_subreddit: 200        # newest posts per subreddit per run (Reddit caps listings at ~1000)
+    comments_per_post: 5            # top-level comments kept per post (0 to disable)
+    search_queries:                 # keyword searches across r/all-style search inside the subreddits above
+      - "test-time compute"
+      - "diffusion language model"
+      - "state space model"
+      - "mixture of experts"
+      - "agent benchmark"
+    search_limit: 50
+  x:
+    # Requires X_BEARER_TOKEN (paid API tier). Without it the X sample file is used.
+    accounts: [karpathy, ylecun, AndrewYNg, _akhaliq, iclr_conf, NeurIPSConf]
+    queries: ['"new paper" (LLM OR diffusion OR "vision transformer") lang:en -is:retweet']
+    max_results: 100
+  sample_files:
+    reddit: data/sample/reddit_sample.jsonl
+    x: data/sample/x_sample.jsonl
+
+preprocessing:
+  min_chars: 40
+  max_chars: 4000
+  english_only: true
+  near_duplicate_threshold: 0.92   # jaccard on word 5-shingles
+  author_hash_salt_env: AUTHOR_HASH_SALT
+
+topic_model:
+  # fastembed = ONNX sentence-transformer (default; downloads model once)
+  # tfidf      = offline fallback, no model download (override with EMBEDDING_BACKEND=tfidf)
+  embedding_backend: fastembed
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  # bertopic (UMAP + HDBSCAN + c-TF-IDF) or kmeans (baseline / small data)
+  clustering: bertopic
+  min_topic_size: 15        # chosen from the MS2 grid (docs/experiments.md)
+  umap_n_neighbors: 15
+  umap_n_components: 5
+  kmeans_k: 12
+  top_n_words: 8
+  random_state: 42
+  # generic discussion words removed from topic keywords (on top of sklearn's English stop words)
+  extra_stopwords: [thoughts, thinks, think, anyone, tried, question, questions, new, paper, papers,
+                    released, release, code, repo, open, source, feedback, welcome, curious, sub,
+                    results, result, strong, surprisingly, hot, take, thread, works, doesn, matters,
+                    reading, group, week, year, lots, beginner, good, resources, relate, compared,
+                    harder, tune, promising, practice, seeing, real, gains, report, combine,
+                    included, small, implementing, project, https, http, com, www, github, example,
+                    arxiv, abs, org, just, like, really, use, using, going, don, does, did, ve, ll,
+                    ive, doesnt, dont, im, thats, whats, vs, matter, meets, trying, opensource,
+                    models, model, learning, think, people, want, need, know, way, make, time]
+
+trends:
+  period: D                 # aggregation period (D = day)
+  short_window: 7           # days in "recent" window
+  long_window: 14           # days in baseline window (before the recent window)
+  min_topic_posts: 5
+  growth_label_ratio: 1.3   # backtest label: next-7-day volume >= 1.3x current 7-day volume
+  top_k: 5
+
+rag:
+  embedding_backend: fastembed
+  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  chunk_words: 120
+  chunk_overlap: 30
+  collection: researchpulse_posts
+  example_queries:
+    - "Which new methods are people using to scale inference-time reasoning?"
+    - "What are researchers saying about diffusion models for text generation?"
+  top_k: 5

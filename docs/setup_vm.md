@@ -1,0 +1,104 @@
+# Virtual environment setup (GCP Compute Engine VM)
+
+The VM is where the containers run for MS2 and where the screenshot of running instances comes from.
+
+## 1. Create the VM (already done for our team)
+
+| Setting | Value |
+|---|---|
+| Project | `researchpulse` (ID `unique-voice-511517-b8`), billing account with the $300 free-trial credit |
+| Name / zone | `researchpulse-vm` / `us-east1-b` |
+| Machine | `e2-standard-2` (2 vCPU, 8 GB), about $0.07/h. **Stop it when you're not using it** |
+| Boot disk | Ubuntu 24.04 LTS, 50 GB balanced PD |
+| Firewall | "Allow HTTP" checked (port 80). Port 8080 is opened in step 4 |
+| Startup script | installs Docker Engine + Compose plugin, git, make, uv (shown below) |
+
+The same VM can be created from the CLI:
+
+```bash
+gcloud compute instances create researchpulse-vm \
+  --project=unique-voice-511517-b8 --zone=us-east1-b --machine-type=e2-standard-2 \
+  --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
+  --boot-disk-size=50GB --boot-disk-type=pd-balanced --tags=http-server \
+  --metadata=startup-script='#!/bin/bash
+if ! command -v docker >/dev/null 2>&1; then
+  apt-get update -y && apt-get install -y git make curl
+  curl -fsSL https://get.docker.com | sh
+  curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+  systemctl enable --now docker
+fi'
+```
+
+## 2. Connect and check the tools
+
+In the console, open Compute Engine → VM instances and click **SSH** next to `researchpulse-vm`. You can also connect from your laptop with `gcloud compute ssh researchpulse-vm --zone us-east1-b`.
+
+```bash
+docker --version && docker compose version && uv --version && git --version
+sudo usermod -aG docker $USER      # once; then close the SSH window and reconnect
+docker run --rm hello-world
+```
+
+If `docker` is not found, the startup script is still running. Wait 2–3 minutes, or check its progress with `sudo journalctl -u google-startup-scripts -f`.
+
+## 3. Get the code and configure
+
+```bash
+git clone https://github.com/<org>/<repo>.git researchpulse
+cd researchpulse && git checkout milestone2
+make setup            # creates .env
+nano .env             # add REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET when approved; set AUTHOR_HASH_SALT
+```
+
+## 4. Run
+
+```bash
+make run              # builds 7 images, runs the pipeline, starts chromadb + api + frontend
+docker compose ps -a  # pipeline containers: "Exited (0)", api/frontend/chromadb: "Up"  ← screenshot this
+make evidence         # docs/evidence/<snapshot_id>/ (commit it)
+```
+
+To view the app, use either option.
+
+**SSH tunnel (no firewall change):**
+
+```bash
+gcloud compute ssh researchpulse-vm --zone us-east1-b -- -L 8080:localhost:8080 -L 8000:localhost:8000
+```
+
+Then open http://localhost:8080.
+
+**Open port 8080 to your IP only:**
+
+```bash
+gcloud compute firewall-rules create allow-rp-8080 --project=unique-voice-511517-b8 \
+  --allow=tcp:8080 --target-tags=http-server --source-ranges=$(curl -s ifconfig.me)/32
+```
+
+Then open `http://<VM external IP>:8080`.
+
+## 5. Daily collection (to grow the time series for backtesting)
+
+```bash
+crontab -e
+# 7:15 every day: new snapshot + refreshed app
+15 7 * * * cd ~/researchpulse && make pipeline >> data/logs/cron.log 2>&1
+```
+
+## 6. Cost control
+
+- Stop the VM when you're not using it: console ⋮ → **Stop**, or `gcloud compute instances stop researchpulse-vm --zone us-east1-b`. A stopped VM only pays for the disk, about $5/month.
+- Set a budget alert under Billing → Budgets & alerts, for example $50.
+- Files under `data/` are created by containers running as root. If you need to delete them, use `sudo rm -rf data/<dir>`, or `make reset-data` with sudo.
+
+## 7. Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `permission denied … docker.sock` | `sudo usermod -aG docker $USER`, then reconnect SSH |
+| `chromadb/chroma:<tag> not found` | set `CHROMA_IMAGE_TAG` in `.env` to the version in `services/rag/uv.lock` (`grep -A1 'name = "chromadb"' services/rag/uv.lock`), or `latest` |
+| `uv sync --locked` fails during build | the lock file is stale: run `make lock` and rebuild |
+| topic_model is slow on its first run | it downloads the MiniLM model (~90 MB) to `data/.model_cache` once; UMAP/numba JIT takes ~20 s |
+| `ingestion` says "using SYNTHETIC sample" | no real source returned data; check the HN/Reddit errors above that line in `docker compose logs ingestion` |
+| API returns 503 "No 'trends' data yet" | the pipeline has not finished, or a stage failed: `docker compose ps -a` (look for non-zero exit codes) |
+| Out of memory while building or fitting | `docker compose build --parallel 1`, or temporarily resize the VM to e2-standard-4 |

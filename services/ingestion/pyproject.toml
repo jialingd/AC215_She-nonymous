@@ -1,0 +1,22 @@
+[project]
+name = "rp-ingestion"
+version = "0.2.0"
+description = "ResearchPulse ingestion container"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "rp-common",
+    "praw>=7.8",
+    "tweepy>=4.14",]
+
+[project.scripts]
+rp-ingestion = "ingestion.main:main"
+
+[tool.uv.sources]
+rp-common = { path = "../../libs/rp_common", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ingestion"]

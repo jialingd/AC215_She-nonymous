@@ -1,0 +1,5 @@
+2026-10-13T14:25:21 [ingestion] INFO snapshot_id=20261013T182521Z-fe0185 mode=sample data_root=/home/claude/researchpulse/data
+2026-10-13T14:25:21 [ingestion] INFO no real data collected -> using bundled SYNTHETIC sample files
+2026-10-13T14:25:21 [ingestion] INFO reddit (sample): wrote 907 rows
+2026-10-13T14:25:21 [ingestion] INFO x (sample): wrote 583 rows
+2026-10-13T14:25:21 [ingestion] INFO done. raw snapshot 20261013T182521Z-fe0185 sources={'reddit': 'sample', 'x': 'sample'} -> /home/claude/researchpulse/data/raw/20261013T182521Z-fe0185

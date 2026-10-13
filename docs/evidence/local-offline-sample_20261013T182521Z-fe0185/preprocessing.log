@@ -1,0 +1,8 @@
+2026-10-13T14:25:22 [preprocessing] INFO snapshot_id=20261013T182521Z-fe0185 reading /home/claude/researchpulse/data/raw/20261013T182521Z-fe0185
+2026-10-13T14:25:22 [preprocessing] INFO loaded 1490 raw rows ({'reddit': 907, 'x': 583})
+2026-10-13T14:25:22 [preprocessing] INFO drop too_short                  1 rows
+2026-10-13T14:25:25 [preprocessing] INFO drop non_english                3 rows
+2026-10-13T14:25:25 [preprocessing] INFO drop exact_duplicate_text     372 rows
+2026-10-13T14:25:25 [preprocessing] INFO drop near_duplicate_text       92 rows
+2026-10-13T14:25:25 [preprocessing] INFO warehouse now 1022 posts spanning 2026-08-25 00:13:44+00:00 .. 2026-10-12 23:17:10+00:00
+2026-10-13T14:25:25 [preprocessing] INFO done. 1490 -> 1022 rows. metrics={"rows_in": 1490, "rows_out": 1022, "rows_rejected": 468, "reject_reasons": {"exact_duplicate_text": 372, "near_duplicate_text": 92, "non_english": 3, "too_short": 1}, "by_platform": {"reddit": 581, "x": 441}, "warehouse_rows": 1022, "date_range": ["2026-08-25 00:13:44+00:00", "2026-10-12 23:17:10+00:00"]}

@@ -1,0 +1,96 @@
+# ResearchPulse – one-command pipeline + app:   make run   (= docker compose up --build)
+#
+#   ingestion -> preprocessing -> topic_model -> trends ─┐
+#                                     └────────> rag ────┴─> api -> frontend (http://<host>:8080)
+#                                                 │
+#                                              chromadb (vector DB server)
+#
+# Pipeline containers run once and exit 0; each starts only after the previous one
+# completed successfully (depends_on: service_completed_successfully).
+# All containers share ./data (bind mount) where every stage writes a versioned snapshot.
+
+x-pipeline-common: &pipeline
+  env_file: [.env]
+  environment:
+    DATA_ROOT: /app/data
+    REPO_ROOT: /app
+    LOG_DIR: /app/data/logs
+    FASTEMBED_CACHE_PATH: /app/data/.model_cache
+    GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    ANONYMIZED_TELEMETRY: "False"
+  volumes:
+    - ./data:/app/data
+    - ./configs:/app/configs:ro
+  restart: "no"
+
+services:
+  ingestion:
+    <<: *pipeline
+    build: { context: ., dockerfile: services/ingestion/Dockerfile }
+    image: researchpulse/ingestion:0.2.0
+
+  preprocessing:
+    <<: *pipeline
+    build: { context: ., dockerfile: services/preprocessing/Dockerfile }
+    image: researchpulse/preprocessing:0.2.0
+    depends_on: { ingestion: { condition: service_completed_successfully } }
+
+  topic_model:
+    <<: *pipeline
+    build: { context: ., dockerfile: services/topic_model/Dockerfile }
+    image: researchpulse/topic_model:0.2.0
+    depends_on: { preprocessing: { condition: service_completed_successfully } }
+
+  trends:
+    <<: *pipeline
+    build: { context: ., dockerfile: services/trends/Dockerfile }
+    image: researchpulse/trends:0.2.0
+    depends_on: { topic_model: { condition: service_completed_successfully } }
+
+  chromadb:
+    image: chromadb/chroma:${CHROMA_IMAGE_TAG:-1.5.9}   # keep in sync with the python client in uv.lock
+    environment: { IS_PERSISTENT: "TRUE", ANONYMIZED_TELEMETRY: "False" }
+    volumes: [./data/chroma_server:/data]
+    ports: ["8001:8000"]   # http://localhost:8001/api/v2/heartbeat
+    restart: unless-stopped
+
+  rag:
+    <<: *pipeline
+    build: { context: ., dockerfile: services/rag/Dockerfile }
+    image: researchpulse/rag:0.2.0
+    environment:
+      DATA_ROOT: /app/data
+      REPO_ROOT: /app
+      LOG_DIR: /app/data/logs
+      FASTEMBED_CACHE_PATH: /app/data/.model_cache
+      GIT_COMMIT: ${GIT_COMMIT:-unknown}
+      ANONYMIZED_TELEMETRY: "False"
+      CHROMA_HOST: chromadb
+      CHROMA_PORT: "8000"
+    depends_on:
+      topic_model: { condition: service_completed_successfully }
+      chromadb: { condition: service_started }
+
+  api:
+    build: { context: ., dockerfile: services/api/Dockerfile }
+    image: researchpulse/api:0.2.0
+    env_file: [.env]
+    environment:
+      DATA_ROOT: /app/data
+      FASTEMBED_CACHE_PATH: /app/data/.model_cache
+      CHROMA_HOST: chromadb
+      CHROMA_PORT: "8000"
+      ANONYMIZED_TELEMETRY: "False"
+    volumes: [./data:/app/data, ./configs:/app/configs:ro]
+    ports: ["8000:8000"]   # http://localhost:8000/docs (Swagger UI)
+    depends_on:
+      trends: { condition: service_completed_successfully }
+      rag: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  frontend:
+    build: { context: ., dockerfile: frontend/Dockerfile }
+    image: researchpulse/frontend:0.2.0
+    ports: ["${FRONTEND_PORT:-8080}:80"]
+    depends_on: [api]
+    restart: unless-stopped

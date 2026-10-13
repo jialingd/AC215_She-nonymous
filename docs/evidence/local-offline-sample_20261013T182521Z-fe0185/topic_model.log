@@ -1,0 +1,9 @@
+2026-10-13T14:25:26 [topic_model] INFO snapshot_id=20261013T182521Z-fe0185 fitting on 1022 warehouse posts (2026-08-25 00:13:44+00:00 .. 2026-10-12 23:17:10+00:00)
+2026-10-13T14:25:27 [topic_model] INFO embedded 1022 docs with tfidf (tfidf-svd) dim=128 in 0.1s
+2026-10-13T14:25:50 [topic_model] INFO variant bertopic_mts15               {'n_topics': 8, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.2286, 'topic_diversity': 1.0, 'ari_vs_synthetic_truth': 1.0, 'fit_seconds': 22.5}
+2026-10-13T14:25:52 [topic_model] INFO variant bertopic_mts5                {'n_topics': 20, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0865, 'topic_diversity': 0.54, 'ari_vs_synthetic_truth': 0.8796, 'fit_seconds': 2.63}
+2026-10-13T14:25:55 [topic_model] INFO variant bertopic_mts8                {'n_topics': 11, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.168, 'topic_diversity': 0.8295, 'ari_vs_synthetic_truth': 0.9509, 'fit_seconds': 2.58}
+2026-10-13T14:25:55 [topic_model] INFO variant kmeans_k6                    {'n_topics': 6, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.1496, 'topic_diversity': 0.9167, 'ari_vs_synthetic_truth': 0.5866, 'fit_seconds': 0.22}
+2026-10-13T14:25:55 [topic_model] INFO variant kmeans_k8                    {'n_topics': 8, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.2286, 'topic_diversity': 1.0, 'ari_vs_synthetic_truth': 1.0, 'fit_seconds': 0.18}
+2026-10-13T14:25:55 [topic_model] INFO variant kmeans_k12                   {'n_topics': 12, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.2103, 'topic_diversity': 0.9792, 'ari_vs_synthetic_truth': 0.7056, 'fit_seconds': 0.26}
+2026-10-13T14:25:55 [topic_model] INFO done. 8 topics. top: ['reasoning / decoding / verifierguided decoding', 'ml / academia / industry', 'moe / expert / expert load', 'mamba / state space / state', 'robot / policy / demonstrations', 'vlm / phone / visionlanguage', 'vit / patch / patch size', 'diffusion / diffusion text / text']

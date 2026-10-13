@@ -1,0 +1,7 @@
+2026-10-13T14:25:57 [trends] INFO snapshot_id=20261013T182521Z-fe0185 1022 posts, 8 topics
+2026-10-13T14:25:59 [trends] INFO backtest: {"n_asof_dates": 21, "train_dates": ["2026-09-15", "2026-09-26"], "test_dates": ["2026-09-27", "2026-10-05"], "positive_rate_test": 0.2639, "precision_at_5": {"popularity": 0.1778, "wow_growth": 0.1556, "ma_zscore": 0.2, "rule_score": 0.1778, "logreg": 0.3111}, "logreg_coefficients": {"log_volume": -1.325, "log_growth": -1.554, "acceleration": -0.087, "ma_zscore": 1.653, "author_growth": 0.635, "n_communities": 0.063, "cross_platform": 0.0, "share": 0.761}}
+2026-10-13T14:25:59 [trends] INFO #1 diffusion / diffusion text / text             score=  3.10 vol7d= 28 wow=+45% authors=30 xplat=True
+2026-10-13T14:25:59 [trends] INFO #2 vlm / phone / visionlanguage                  score=  1.65 vol7d= 31 wow=+39% authors=32 xplat=True
+2026-10-13T14:25:59 [trends] INFO #3 moe / expert / expert load                    score=  1.47 vol7d= 14 wow=-6% authors=18 xplat=True
+2026-10-13T14:25:59 [trends] INFO #4 reasoning / decoding / verifierguided decodin score=  0.61 vol7d= 49 wow=+6% authors=53 xplat=True
+2026-10-13T14:25:59 [trends] INFO #5 robot / policy / demonstrations               score=  0.08 vol7d= 10 wow=-21% authors=12 xplat=True

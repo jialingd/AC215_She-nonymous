@@ -1,0 +1,199 @@
+"""ResearchPulse backend API (app skeleton for MS2).
+
+Serves the pipeline outputs to the frontend:
+  GET  /health                       liveness + which data snapshot is loaded
+  GET  /api/meta                     data versions (snapshot ids + manifests summary)
+  GET  /api/trends?limit=10          Screen 1: ranked emerging-topic cards
+  GET  /api/topics/{topic_id}        Screen 2: topic detail (growth curve, posts, papers)
+  GET  /api/topics/{topic_id}/explain  evidence-grounded explanation (retrieval + optional LLM)
+  GET  /api/search?q=...&k=5         RAG retrieval from ChromaDB
+  GET/POST/DELETE /api/watchlist     Screen 3: researcher watchlist (in-memory placeholder)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from functools import lru_cache
+
+import httpx
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from rp_common import DATA_ROOT, get_logger, load_config
+from rp_common.embeddings import Embedder
+
+log = get_logger("api")
+app = FastAPI(title="ResearchPulse API", version="0.2.0")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+WATCHLIST: set[int] = set()
+
+
+# --------------------------------------------------------------------------- data access
+def latest(stage: str) -> str:
+    p = DATA_ROOT / stage / "LATEST"
+    if not p.exists():
+        raise HTTPException(503, f"No '{stage}' data yet - run the pipeline first (make run)")
+    return p.read_text().strip()
+
+
+@lru_cache(maxsize=4)
+def _load(snapshot_id: str) -> dict:
+    trends = json.loads((DATA_ROOT / "trends" / snapshot_id / "trends.json").read_text())
+    topics = {t["topic_id"]: t for t in json.loads((DATA_ROOT / "topics" / snapshot_id / "topics.json").read_text())}
+    daily = pd.read_parquet(DATA_ROOT / "trends" / snapshot_id / "topic_daily.parquet")
+    posts = pd.read_parquet(DATA_ROOT / "warehouse" / "posts.parquet").merge(
+        pd.read_parquet(DATA_ROOT / "topics" / snapshot_id / "doc_topics.parquet"), on="post_id")
+    log.info("loaded snapshot %s: %d topics, %d posts", snapshot_id, len(topics), len(posts))
+    return {"trends": trends, "topics": topics, "daily": daily, "posts": posts}
+
+
+def data() -> dict:
+    return _load(latest("trends"))
+
+
+@lru_cache(maxsize=2)
+def _retriever(snapshot_id: str):
+    import chromadb
+
+    manifest = json.loads((DATA_ROOT / "rag" / snapshot_id / "manifest.json").read_text())
+    cfg = load_config()["rag"]
+    emb = Embedder(cfg["embedding_backend"], cfg["embedding_model"])
+    emb.load(DATA_ROOT / "rag" / snapshot_id / "embedder.joblib")
+    host = os.environ.get("CHROMA_HOST")
+    client = (chromadb.HttpClient(host=host, port=int(os.environ.get("CHROMA_PORT", "8000"))) if host
+              else chromadb.PersistentClient(path=str(DATA_ROOT / "chroma")))
+    return emb, client.get_collection(manifest["params"]["collection_name"])
+
+
+def retrieve(q: str, k: int = 5, topic_id: int | None = None) -> list[dict]:
+    emb, col = _retriever(latest("rag"))
+    where = {"topic_id": topic_id} if topic_id is not None else None
+    res = col.query(query_embeddings=[emb.embed([q])[0].tolist()], n_results=k, where=where,
+                    include=["documents", "metadatas", "distances"])
+    return [{"similarity": round(1 - d, 4), "text": doc, **md}
+            for doc, md, d in zip(res["documents"][0], res["metadatas"][0], res["distances"][0])]
+
+
+def post_card(r) -> dict:
+    return {"post_id": r.post_id, "platform": r.platform, "community": r.community,
+            "created_at": r.created_at.isoformat(), "text": r.text[:400], "score": int(r.score),
+            "num_comments": int(r.num_comments), "url": r.url}
+
+
+# --------------------------------------------------------------------------- endpoints
+@app.get("/health")
+def health():
+    try:
+        snap = latest("trends")
+    except HTTPException:
+        snap = None
+    return {"status": "ok", "trends_snapshot": snap}
+
+
+@app.get("/api/meta")
+def meta():
+    out = {}
+    for stage in ("raw", "processed", "topics", "trends", "rag"):
+        try:
+            sid = latest(stage)
+            m = json.loads((DATA_ROOT / stage / sid / "manifest.json").read_text())
+            out[stage] = {"snapshot_id": sid, "created_at": m["created_at"], "metrics": m.get("metrics"),
+                          "code_version": m.get("code_version")}
+        except HTTPException:
+            out[stage] = None
+    return out
+
+
+@app.get("/api/trends")
+def trends(limit: int = Query(10, ge=1, le=100)):
+    t = data()["trends"]
+    return {**t, "topics": t["topics"][:limit]}
+
+
+@app.get("/api/topics/{topic_id}")
+def topic_detail(topic_id: int):
+    d = data()
+    if topic_id not in d["topics"]:
+        raise HTTPException(404, "unknown topic")
+    meta = d["topics"][topic_id]
+    trend = next((t for t in d["trends"]["topics"] if t["topic_id"] == topic_id), None)
+    series = d["daily"][d["daily"]["topic_id"] == topic_id].sort_values("day")
+    posts = d["posts"][d["posts"]["topic_id"] == topic_id]
+    reps = posts.set_index("post_id").reindex(meta["representative_post_ids"]).dropna(subset=["text"]).reset_index()
+    recent = posts.sort_values("created_at", ascending=False).head(10)
+    kw = set(meta["keywords"])
+    related = sorted(
+        ({"topic_id": t, "label": m["label"], "overlap": len(kw & set(m["keywords"]))}
+         for t, m in d["topics"].items() if t not in (topic_id, -1)),
+        key=lambda r: -r["overlap"])[:5]
+    return {
+        "topic": meta,
+        "trend": trend,
+        "daily": [{"day": str(r.day.date()), "posts": int(r.posts), "unique_authors": int(r.unique_authors),
+                   "reddit": int(r.reddit), "x": int(r.x), "hn": int(getattr(r, "hn", 0))} for r in series.itertuples()],
+        "representative_posts": [post_card(r) for r in reps.itertuples()],
+        "recent_posts": [post_card(r) for r in recent.itertuples()],
+        "related_topics": [r for r in related if r["overlap"] > 0],
+    }
+
+
+@app.get("/api/topics/{topic_id}/explain")
+def explain(topic_id: int, k: int = 5):
+    d = data()
+    if topic_id not in d["topics"]:
+        raise HTTPException(404, "unknown topic")
+    meta = d["topics"][topic_id]
+    trend = next((t for t in d["trends"]["topics"] if t["topic_id"] == topic_id), {})
+    query = f"Why are researchers discussing {' '.join(meta['keywords'][:5])}?"
+    evidence = retrieve(query, k=k, topic_id=topic_id)
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key:
+        text = (f"[LLM not configured - placeholder] Topic '{meta['label']}' has {trend.get('volume_7d', '?')} posts "
+                f"in the last 7 days ({100 * trend.get('growth_wow', 0):+.0f}% week-over-week) from "
+                f"{trend.get('unique_authors_7d', '?')} authors. See the retrieved evidence below.")
+        return {"topic_id": topic_id, "query": query, "explanation": text, "llm": None, "evidence": evidence}
+    prompt = (
+        "You explain emerging AI/ML research trends. Using ONLY the evidence posts, write 3-4 sentences: "
+        "what the topic is and why discussion is rising. Cite posts as [1], [2].\n\n"
+        f"Topic keywords: {', '.join(meta['keywords'])}\nTrend stats: {json.dumps({k: trend.get(k) for k in ('volume_7d', 'growth_wow', 'unique_authors_7d', 'cross_platform')})}\n\n"
+        + "\n".join(f"[{i + 1}] ({e['platform']} {e['community']} {e['day']}) {e['text']}" for i, e in enumerate(evidence))
+    )
+    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    r = httpx.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                   headers={"x-goog-api-key": key}, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=60)
+    r.raise_for_status()
+    text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+    return {"topic_id": topic_id, "query": query, "explanation": text, "llm": model, "evidence": evidence}
+
+
+@app.get("/api/search")
+def search(q: str = Query(..., min_length=3), k: int = Query(5, ge=1, le=20)):
+    return {"query": q, "results": retrieve(q, k)}
+
+
+@app.get("/api/watchlist")
+def get_watchlist():
+    return {"topic_ids": sorted(WATCHLIST)}
+
+
+@app.post("/api/watchlist/{topic_id}")
+def add_watch(topic_id: int):
+    WATCHLIST.add(topic_id)
+    return get_watchlist()
+
+
+@app.delete("/api/watchlist/{topic_id}")
+def remove_watch(topic_id: int):
+    WATCHLIST.discard(topic_id)
+    return get_watchlist()
+
+
+def main() -> None:
+    import uvicorn
+
+    uvicorn.run("api.main:app", host="0.0.0.0", port=int(os.environ.get("PORT", "8000")))
+
+
+if __name__ == "__main__":
+    main()

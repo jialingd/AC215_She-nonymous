@@ -1,0 +1,181 @@
+// ResearchPulse MS2 app skeleton: 3 screens from the MS1 mock-up, wired to the FastAPI backend.
+//   #/            Screen 1 - Emerging Research Trends dashboard
+//   #/topic/:id   Screen 2 - Topic detail
+//   #/researcher  Screen 3 - Researcher view (persona re-ranking + watchlist, placeholder logic)
+//   #/search      RAG evidence search (retrieval demo)
+const API = window.RP_API || "";  // same origin; nginx proxies /api -> api container
+const $app = document.getElementById("app");
+
+// Research areas: keyword rules for now; MS3 replaces this with an embedding-based classifier.
+const AREAS = {
+  all: [],
+  llm: ["llm", "language", "reasoning", "decoding", "token", "moe", "expert", "diffusion text", "inference", "agent"],
+  vision: ["vision", "vit", "image", "segmentation", "dino", "patch", "vlm", "ocr"],
+  multimodal: ["multimodal", "vlm", "visionlanguage", "vision-language", "phone", "image"],
+  rl: ["rl", "reward", "policy", "robot", "reinforcement", "ppo", "locomotion"],
+  systems: ["mamba", "state space", "inference", "quantized", "latency", "edge", "parallelism", "gpu"],
+};
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pct = (x) => `${x >= 0 ? "+" : ""}${Math.round(100 * x)}%`;
+
+async function get(path, opts) {
+  const r = await fetch(API + path, opts);
+  if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 200)}`);
+  return r.json();
+}
+
+function spark(values, w = 140, h = 32) {
+  const max = Math.max(1, ...values);
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - (v / max) * (h - 2) - 1}`);
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><path d="M${pts.join(" L")}"/></svg>`;
+}
+
+function barChart(daily, w = 640, h = 160) {
+  const max = Math.max(1, ...daily.map((d) => d.posts));
+  const bw = w / daily.length;
+  const bars = daily.map((d, i) => {
+    const hr = ((d.reddit + (d.hn || 0)) / max) * (h - 20), hx = (d.x / max) * (h - 20);
+    return `<rect class="bar" x="${i * bw}" y="${h - 14 - hr}" width="${bw - 1}" height="${hr}"><title>${d.day}: ${d.posts} posts</title></rect>
+            <rect class="barx" x="${i * bw}" y="${h - 14 - hr - hx}" width="${bw - 1}" height="${hx}"/>`;
+  }).join("");
+  const first = daily[0]?.day ?? "", last = daily.at(-1)?.day ?? "";
+  return `<svg class="chart" width="100%" viewBox="0 0 ${w} ${h}">${bars}
+    <text x="0" y="${h - 2}">${first}</text><text x="${w}" y="${h - 2}" text-anchor="end">${last}</text></svg>
+    <div class="small muted">daily posts · dark = Reddit/HN, light = X</div>`;
+}
+
+function trendCard(t, watch) {
+  const conf = t.confidence == null ? "n/a" : `${Math.round(100 * t.confidence)}%`;
+  return `<div class="card">
+    <h3><span class="rank">#${t.rank}</span><a href="#/topic/${t.topic_id}">${esc(t.label)}</a></h3>
+    ${spark(t.sparkline_28d)}
+    <div class="stats">
+      <span>score <b>${t.trend_score.toFixed(2)}</b></span>
+      <span>confidence <b>${conf}</b></span>
+      <span>7d posts <b>${t.volume_7d}</b></span>
+      <span class="${t.growth_wow >= 0 ? "up" : "down"}">WoW <b>${pct(t.growth_wow)}</b></span>
+      <span>${t.unique_authors_7d} authors</span>
+      <span>${t.cross_platform ? "multi-source ✓" : "single source"}</span>
+    </div>
+    <div class="chips">${t.keywords.slice(0, 6).map((k) => `<span class="chip">${esc(k)}</span>`).join("")}</div>
+    ${watch ? `<div style="margin-top:10px"><button class="ghost" onclick="toggleWatch(${t.topic_id})">${watch.has(t.topic_id) ? "★ Watching" : "☆ Watch"}</button></div>` : ""}
+  </div>`;
+}
+
+const inArea = (t, area) => area === "all" || AREAS[area].some((k) => (t.label + " " + t.keywords.join(" ")).toLowerCase().includes(k));
+
+// ---------------------------------------------------------------- Screen 1
+async function dashboard() {
+  const area = sessionStorage.getItem("area") || "all";
+  const data = await get("/api/trends?limit=50");
+  const items = data.topics.filter((t) => inArea(t, area));
+  $app.innerHTML = `
+    <h1>Emerging AI/ML research trends</h1>
+    <div class="muted">as of ${esc(data.asof)} · model ${esc(data.model_version)} · snapshot ${esc(data.snapshot_id)}
+      · sources ${Object.entries(data.platforms || {}).map(([k, v]) => `${esc(k)} ${v}`).join(", ")}</div>
+    ${data.synthetic_data ? `<p class="err small">Showing the SYNTHETIC sample dataset (no API data collected yet) – posts, links and authors are generated.</p>` : ""}
+    <div class="filters">
+      <label>Research area <select id="area">${Object.keys(AREAS).map((a) => `<option ${a === area ? "selected" : ""}>${a}</option>`).join("")}</select></label>
+      <label>Forecast horizon <select disabled title="MS3: prediction model"><option>1 week</option><option>2 weeks</option></select></label>
+    </div>
+    <div class="grid">${items.map((t) => trendCard(t)).join("") || "<p class='muted'>No topics in this area.</p>"}</div>`;
+  document.getElementById("area").onchange = (e) => { sessionStorage.setItem("area", e.target.value); dashboard(); };
+}
+
+// ---------------------------------------------------------------- Screen 2
+const postHtml = (p) => `<div class="post"><div class="meta">${esc(p.platform)} · ${esc(p.community)} · ${esc((p.created_at || p.day || "").slice(0, 10))}
+  ${p.score != null ? `· ▲${p.score}` : ""} ${p.similarity != null ? `· sim ${p.similarity}` : ""} ${p.url ? `· <a href="${esc(p.url)}" target="_blank">source</a>` : ""}</div>${esc(p.text)}</div>`;
+
+async function topicDetail(id) {
+  const d = await get(`/api/topics/${id}`);
+  const t = d.trend || {};
+  const papers = Object.entries(d.topic.arxiv_ids || {});
+  $app.innerHTML = `
+    <a href="#/">← all trends</a>
+    <h1>${esc(d.topic.label)}</h1>
+    <div class="chips">${d.topic.keywords.map((k) => `<span class="chip">${esc(k)}</span>`).join("")}</div>
+    <div class="stats">
+      <span>trend score <b>${t.trend_score ?? "–"}</b></span><span>7d posts <b>${t.volume_7d ?? "–"}</b></span>
+      <span>WoW <b>${t.growth_wow != null ? pct(t.growth_wow) : "–"}</b></span><span>${d.topic.size} posts total</span>
+      <span>sources: ${Object.entries(d.topic.platforms).map(([k, v]) => `${k} ${v}`).join(", ")}</span>
+    </div>
+    <div class="two">
+      <div>
+        <div class="card"><h2 style="margin-top:0">Growth curve</h2>${barChart(d.daily)}</div>
+        <div class="card" style="margin-top:14px"><h2 style="margin-top:0">Why is it rising?</h2>
+          <div id="explain" class="muted">Retrieving evidence…</div></div>
+        <div class="card" style="margin-top:14px"><h2 style="margin-top:0">Representative posts</h2>${d.representative_posts.map(postHtml).join("")}</div>
+      </div>
+      <div>
+        <div class="card"><h2 style="margin-top:0">Linked papers</h2>
+          ${papers.length ? papers.map(([a, n]) => `<div><a href="https://arxiv.org/abs/${a}" target="_blank">arXiv:${a}</a> <span class="muted small">(${n} mentions)</span></div>`).join("") : "<span class='muted'>none found</span>"}</div>
+        <div class="card" style="margin-top:14px"><h2 style="margin-top:0">Communities</h2>
+          ${Object.entries(d.topic.communities).map(([c, n]) => `<div>${esc(c)} <span class="muted small">${n}</span></div>`).join("")}</div>
+        <div class="card" style="margin-top:14px"><h2 style="margin-top:0">Related topics</h2>
+          ${d.related_topics.map((r) => `<div><a href="#/topic/${r.topic_id}">${esc(r.label)}</a></div>`).join("") || "<span class='muted'>–</span>"}</div>
+      </div>
+    </div>`;
+  try {
+    const e = await get(`/api/topics/${id}/explain?k=4`);
+    document.getElementById("explain").outerHTML =
+      `<div class="explain">${esc(e.explanation)}</div><div class="small muted" style="margin:8px 0">retrieval query: “${esc(e.query)}” · LLM: ${esc(e.llm || "not configured")}</div>${e.evidence.map(postHtml).join("")}`;
+  } catch (err) {
+    document.getElementById("explain").innerHTML = `<span class="err">explanation unavailable: ${esc(err.message)}</span>`;
+  }
+}
+
+// ---------------------------------------------------------------- Screen 3
+let WATCH = new Set();
+window.toggleWatch = async (id) => {
+  const r = await get(`/api/watchlist/${id}`, { method: WATCH.has(id) ? "DELETE" : "POST" });
+  WATCH = new Set(r.topic_ids);
+  researcher();
+};
+async function researcher() {
+  const persona = sessionStorage.getItem("persona") || "llm";
+  const [data, wl] = await Promise.all([get("/api/trends?limit=50"), get("/api/watchlist")]);
+  WATCH = new Set(wl.topic_ids);
+  // persona re-ranking (placeholder): boost topics in the persona's area, keep trend order otherwise
+  const ranked = [...data.topics].map((t) => ({ ...t, _s: t.trend_score + (inArea(t, persona) ? 2 : 0) }))
+    .sort((a, b) => b._s - a._s).map((t, i) => ({ ...t, rank: i + 1 }));
+  $app.innerHTML = `
+    <h1>Researcher view</h1>
+    <div class="muted">Re-ranks the same topics for a research persona and lets you keep a watchlist (stored in the API for now; per-user storage in MS3).</div>
+    <div class="filters"><label>Persona <select id="persona">${Object.keys(AREAS).filter((a) => a !== "all").map((a) => `<option ${a === persona ? "selected" : ""}>${a}</option>`).join("")}</select></label>
+      <span class="muted small">Watchlist: ${WATCH.size} topic(s)</span></div>
+    <div class="grid">${ranked.map((t) => trendCard(t, WATCH)).join("")}</div>`;
+  document.getElementById("persona").onchange = (e) => { sessionStorage.setItem("persona", e.target.value); researcher(); };
+}
+
+// ---------------------------------------------------------------- RAG search
+async function search() {
+  const q = sessionStorage.getItem("q") || "Which new methods are people using to scale inference-time reasoning?";
+  $app.innerHTML = `<h1>Search evidence</h1><div class="muted">Query → embedding → ChromaDB top-k (the retrieval step the LLM explanation uses).</div>
+    <div class="filters"><input id="q" type="text" style="flex:1;min-width:260px" value="${esc(q)}"><button id="go">Search</button></div><div id="res"></div>`;
+  const run = async () => {
+    const v = document.getElementById("q").value; sessionStorage.setItem("q", v);
+    document.getElementById("res").innerHTML = "<p class='muted'>Searching…</p>";
+    try { const r = await get(`/api/search?q=${encodeURIComponent(v)}&k=8`); document.getElementById("res").innerHTML = `<div class="card">${r.results.map(postHtml).join("")}</div>`; }
+    catch (e) { document.getElementById("res").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  document.getElementById("go").onclick = run;
+  document.getElementById("q").onkeydown = (e) => e.key === "Enter" && run();
+  run();
+}
+
+// ---------------------------------------------------------------- router
+async function route() {
+  const h = location.hash || "#/";
+  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", h === a.getAttribute("href") || (h.startsWith("#/topic") && a.dataset.nav === "dash")));
+  try {
+    if (h.startsWith("#/topic/")) await topicDetail(+h.split("/")[2]);
+    else if (h === "#/researcher") await researcher();
+    else if (h === "#/search") await search();
+    else await dashboard();
+  } catch (e) {
+    $app.innerHTML = `<p class="err">Could not load data: ${esc(e.message)}</p><p class="muted">Is the pipeline finished? Try <code>make run</code> and check <code>docker compose logs api</code>.</p>`;
+  }
+}
+get("/health").then((h) => (document.getElementById("dataver").textContent = `data snapshot ${h.trends_snapshot || "–"}`)).catch(() => {});
+window.addEventListener("hashchange", route);
+route();

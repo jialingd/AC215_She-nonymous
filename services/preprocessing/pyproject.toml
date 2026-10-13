@@ -1,0 +1,23 @@
+[project]
+name = "rp-preprocessing"
+version = "0.2.0"
+description = "ResearchPulse preprocessing container"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "rp-common",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "langdetect>=1.0.9",]
+
+[project.scripts]
+rp-preprocessing = "preprocessing.main:main"
+
+[tool.uv.sources]
+rp-common = { path = "../../libs/rp_common", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/preprocessing"]

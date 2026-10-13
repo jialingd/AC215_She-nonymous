@@ -1,0 +1,82 @@
+{
+  "snapshot_id": "20261013T182521Z-fe0185",
+  "stage": "trends",
+  "params": {
+    "period": "D",
+    "short_window": 7,
+    "long_window": 14,
+    "min_topic_posts": 5,
+    "growth_label_ratio": 1.3,
+    "top_k": 5,
+    "model_version": "trends-baseline-v0.2"
+  },
+  "parents": [
+    {
+      "stage": "topics",
+      "snapshot_id": "20261013T182521Z-fe0185",
+      "files": {
+        "doc_topics.parquet": "105fba24bbbcefa75b2e5191f7c26d01fc8bbd6fc282de4624cc3e006dd9b328",
+        "topics.json": "a268b79a8423066ae61e7640478a1a0d7ea9555bbdc14b41df303acac539426c",
+        "embeddings.npy": "177c9429385740d84c4dff8679497daf31b2cc1d12e32659aad80a7308a94857"
+      }
+    }
+  ],
+  "files": [
+    {
+      "name": "topic_daily.parquet",
+      "sha256": "5d5a7e79f55ea407b800174f0abe6be6d11fe92a6316fffd26215fa5e9931316",
+      "bytes": 8502,
+      "rows": 392
+    },
+    {
+      "name": "trends.json",
+      "sha256": "c4bd6de2c6b9372cbf2db3d811c1287b74d83d1a43f2ac79ed842ae7cd3c6ddc",
+      "bytes": 8774,
+      "rows": 8
+    },
+    {
+      "name": "backtest.json",
+      "sha256": "0d5d57a40b9b088775e628d8ef74479aa1a49c2dca4c2f35220efce53b4f026d",
+      "bytes": 559,
+      "rows": null
+    }
+  ],
+  "metrics": {
+    "asof": "2026-10-12",
+    "n_ranked_topics": 8,
+    "backtest": {
+      "n_asof_dates": 21,
+      "train_dates": [
+        "2026-09-15",
+        "2026-09-26"
+      ],
+      "test_dates": [
+        "2026-09-27",
+        "2026-10-05"
+      ],
+      "positive_rate_test": 0.2639,
+      "precision_at_5": {
+        "popularity": 0.1778,
+        "wow_growth": 0.1556,
+        "ma_zscore": 0.2,
+        "rule_score": 0.1778,
+        "logreg": 0.3111
+      },
+      "logreg_coefficients": {
+        "log_volume": -1.325,
+        "log_growth": -1.554,
+        "acceleration": -0.087,
+        "ma_zscore": 1.653,
+        "author_growth": 0.635,
+        "n_communities": 0.063,
+        "cross_platform": 0.0,
+        "share": 0.761
+      }
+    }
+  },
+  "created_at": "2026-10-13T18:25:59.048648+00:00",
+  "code_version": {
+    "image_version": "dev",
+    "git_commit": "unknown"
+  }
+}

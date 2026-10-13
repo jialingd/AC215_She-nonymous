@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+
+# generated pipeline data (versioned by manifests / DVC, not git)
+data/*
+!data/sample/
+!data/README.md
