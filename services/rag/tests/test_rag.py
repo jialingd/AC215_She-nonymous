@@ -1,4 +1,4 @@
-"""Unit tests for the rag container (run inside it: `make test`)."""
+"""Unit tests for the rag container (run inside it: `just test`)."""
 from rag.main import chunk_text
 
 
