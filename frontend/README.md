@@ -6,7 +6,7 @@ the MS1 mock-up against the real backend, plus an evidence-search page.
 | Screen | What it shows | API calls |
 |---|---|---|
 | 1. Emerging trends dashboard | ranked topic cards: score, confidence, 7-day volume, week-over-week change, sources, 28-day sparkline; research-area filter | `/api/trends` |
-| 2. Topic detail | growth curve by source, *why is it rising* (RAG evidence + optional LLM), representative posts, arXiv papers, communities, related topics | `/api/topics/{id}`, `/api/topics/{id}/explain` |
+| 2. Topic detail | growth curve by source (community activity: HN / Kaggle / Hugging Face vs arXiv papers), *why is it rising* (papers retrieved from the knowledge base + optional LLM), representative posts, arXiv papers, communities, related topics | `/api/topics/{id}`, `/api/topics/{id}/explain` |
 | 3. Researcher view | topics re-ranked for a persona, watchlist | `/api/trends`, `/api/watchlist` |
 | Search evidence | raw RAG retrieval for any query | `/api/search` |
 
