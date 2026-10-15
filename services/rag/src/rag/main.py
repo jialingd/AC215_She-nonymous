@@ -8,8 +8,8 @@ layer cites when it says *why* a topic is rising:
   2. arXiv papers collected by the pipeline (warehouse rows with platform == "arxiv"),
      if rag.include_pipeline_arxiv is true.
 
-This folder holds only the processing code. The paper files themselves are data: they live in
-data/kb/raw/ on the VM and in the GCS bucket (make gcs-push / gcs-pull), never in git.
+This folder holds only the processing code. The paper files are a static corpus that the team imports manually (no crawler) and
+commits to git in data/kb/raw/.
 
 Paper record (column names; aliases in brackets are accepted):
     paper_id  [id]                 unique id, e.g. "neurips2024-1234" or an arXiv id
