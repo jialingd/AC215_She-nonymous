@@ -2,14 +2,15 @@
 name = "rp-rag"
 version = "0.2.0"
 description = "ResearchPulse rag container"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.10"
 dependencies = [
     "rp-common",
     "pandas>=2.2",
     "pyarrow>=17",
     "chromadb>=1.0",
     "fastembed>=0.6",
-    "scikit-learn>=1.5",]
+    "scikit-learn>=1.5",
+]
 
 [project.scripts]
 rp-rag = "rag.main:main"
@@ -23,3 +24,4 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/rag"]
+

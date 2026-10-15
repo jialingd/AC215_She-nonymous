@@ -5,7 +5,7 @@ index is built from **research papers**, not from the daily social data:
 
 | Knowledge-base source | How it gets here |
 |---|---|
-| Conference papers: NeurIPS, ICML, ICLR | the team uploads paper files into `data/kb/raw/` (format below) |
+| Conference papers: NeurIPS, ICML, ICLR | imported manually (no crawler): the team commits paper files to `data/kb/raw/` in git (format below) |
 | arXiv papers | collected daily by `ingestion` → cleaned by `preprocessing` → read from the warehouse (`include_pipeline_arxiv: true`) |
 
 The daily HN / Kaggle / Hugging Face / Google Trends data is used to **detect** trends
@@ -20,8 +20,9 @@ warehouse (platform == arxiv) ────────┼─► normalize + dedu
 ## This folder vs the knowledge base
 
 `services/rag/` holds only **code** (load, normalize, chunk, embed, index, retrieve). The paper
-files are **data**: they live in `data/kb/raw/` on the VM and in the GCS bucket, and are never
-committed to git.
+files are the **knowledge base**: a static, curated corpus that the team imports manually (there is
+no crawler for it) and **commits to git** in `data/kb/raw/` (the only `data/` folder besides
+`sample/` that is tracked):
 
 ```
 data/kb/raw/                    ← put files here (any sub-folders, any of the 4 formats)
@@ -33,15 +34,16 @@ data/kb/raw/                    ← put files here (any sub-folders, any of the 
 How to add the papers your teammates already scraped:
 
 ```bash
-# on your laptop: upload to the bucket (gcloud CLI or drag-and-drop in the Cloud Console)
-gcloud storage cp neurips_2024.jsonl icml_2025.csv gs://<GCS_BUCKET>/data/kb/raw/
+cp ~/Downloads/neurips_2024.jsonl data/kb/raw/
+git add data/kb/raw/neurips_2024.jsonl && git commit -m "kb: NeurIPS 2024 papers" && git push
 # on the VM
-make gcs-pull                          # downloads data/ (including data/kb/raw/) from the bucket
-docker compose run --rm rag            # (re)build the index; or wait for the next `make pipeline`
+git pull && docker compose run --rm rag     # (re)build the index; or wait for the next `make pipeline`
 ```
 
-You can also copy files straight onto the VM (`gcloud compute scp … researchpulse-vm:~/researchpulse/data/kb/raw/`).
-If `data/kb/raw/` is empty, the stage uses the synthetic sample in `data/sample/kb/` so it still runs offline.
+Keep it to metadata + abstracts (no PDFs) and split large exports per conference and year:
+GitHub warns above 50 MB per file and rejects files above 100 MB (the web upload limit is 25 MB).
+Three conferences × one year of abstracts is roughly 10–20 MB. If `data/kb/raw/` is empty, the stage
+uses the synthetic sample in `data/sample/kb/` so it still runs offline.
 
 ## Paper file format
 
@@ -71,7 +73,7 @@ preprint and as a conference paper, the conference version is kept.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `kb_dir` / `kb_sample_dir` | `kb/raw` / `sample/kb` | paths under `DATA_ROOT` |
+| `kb_dir` / `kb_sample_dir` | `kb/raw` / `sample/kb` | paths under `DATA_ROOT` (= `./data` in the repo) |
 | `include_pipeline_arxiv` | `true` | also index arXiv papers from the warehouse |
 | `embedding_backend`, `embedding_model` | fastembed, all-MiniLM-L6-v2 | TF-IDF fallback with `EMBEDDING_BACKEND=tfidf` |
 | `chunk_words`, `chunk_overlap` | 200, 40 | an abstract is usually one chunk |
