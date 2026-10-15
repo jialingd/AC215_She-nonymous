@@ -9,7 +9,7 @@ pipeline outputs.
 | [`eda.ipynb`](eda.ipynb) | exploratory data analysis: schema and coverage, data quality (duplicates, length, language), text length vs RAG chunk size, topic volume over time, popularity vs growth baselines, author and community signals, engagement, c-TF-IDF keywords and stop words, embedding separability (KMeans vs ground truth), and takeaways for the pipeline |
 
 The notebook is committed **with its outputs**, so the figures and tables are visible on GitHub without
-running it. By default it uses the synthetic sample in `data/sample/`. After a pipeline run, Section 11
+running it. By default it uses the synthetic sample in `data/sample/` (HN, arXiv, Kaggle, Hugging Face, Google Trends). After a pipeline run, Section 11
 also profiles the real cleaned warehouse (`data/warehouse/posts.parquet`).
 
 ## Run it
