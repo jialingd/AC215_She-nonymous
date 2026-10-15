@@ -38,7 +38,20 @@ The thresholds are motivated in [`notebooks/eda.ipynb`](../../notebooks/eda.ipyn
 
 `normalize_reddit / normalize_x / normalize_hn` → `validate` → `clean_text`, `_strip_html` →
 `is_english` → `shingles`, `near_duplicates` → `hash_author` → `main()` (merge + manifest).
-Unit tests: `tests/test_pipeline_units.py` (`make test`).
+
+## Tests (`tests/`, run inside this container)
+
+| Test | Checks |
+|---|---|
+| `test_clean_text_strips_markdown_and_whitespace` | markdown links flattened, whitespace collapsed |
+| `test_author_hash_is_stable_and_anonymous` | same input → same 16-character hash; the name is not recoverable; `[deleted]` → `None` |
+| `test_near_duplicates_detected` | near-identical posts flagged by 5-shingle Jaccard |
+| `test_normalize_hn` | Hacker News records map to the unified schema; HTML stripped |
+
+```bash
+make test                                   # all containers
+docker compose run --rm --no-deps preprocessing uv run --no-sync --with pytest pytest -q tests
+```
 
 ## Run
 
