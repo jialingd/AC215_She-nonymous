@@ -34,7 +34,7 @@ PLATFORMS = ("hn", "arxiv", "kaggle", "hf")  # per-source columns in trends/topi
 def latest(stage: str) -> str:
     p = DATA_ROOT / stage / "LATEST"
     if not p.exists():
-        raise HTTPException(503, f"No '{stage}' data yet - run the pipeline first (make run)")
+        raise HTTPException(503, f"No '{stage}' data yet - run the pipeline first (just run)")
     return p.read_text().strip()
 
 
