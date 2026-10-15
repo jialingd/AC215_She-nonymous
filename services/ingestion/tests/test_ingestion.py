@@ -1,0 +1,45 @@
+"""Unit tests for the ingestion container (run inside it: `make test`). No network needed."""
+import json
+
+import pytest
+
+from ingestion import main as ing
+from ingestion.sources import SOURCES
+
+
+def test_registry_has_all_sources():
+    assert set(SOURCES) == {"hackernews", "arxiv", "kaggle", "huggingface", "google_trends"}
+    assert all(callable(m.collect) for m in SOURCES.values())
+
+
+def test_write_jsonl_drops_duplicate_ids_and_empty_files(tmp_path):
+    p = tmp_path / "x.jsonl"
+    assert ing.write_jsonl([{"id": "1"}, {"id": "1"}, {"id": "2"}], p) == 2
+    assert [json.loads(l)["id"] for l in p.read_text().splitlines()] == ["1", "2"]
+    empty = tmp_path / "empty.jsonl"
+    assert ing.write_jsonl([], empty) == 0 and not empty.exists()
+
+
+def test_unimplemented_and_failing_sources_are_skipped(tmp_path, monkeypatch):
+    class Ok:
+        @staticmethod
+        def collect(cfg):
+            yield {"id": "a", "synthetic": False}
+
+    class Todo:
+        @staticmethod
+        def collect(cfg):
+            raise NotImplementedError("todo")
+
+    class Broken:
+        @staticmethod
+        def collect(cfg):
+            raise RuntimeError("API down")
+
+    monkeypatch.setattr(ing, "SOURCES", {"ok": Ok, "todo": Todo, "broken": Broken, "off": Ok})
+    cfg = {"ok": {"enabled": True}, "todo": {"enabled": True}, "broken": {"enabled": True}, "off": {"enabled": False}}
+    m = ing.Manifest(snapshot_id="t", stage="raw")
+    sources, total = ing.collect_real(cfg, "auto", tmp_path, m)
+    assert total == 1 and sources == {"ok": "api", "todo": "not_implemented", "broken": "failed"}
+    with pytest.raises(RuntimeError):
+        ing.collect_real(cfg, "api", tmp_path, ing.Manifest(snapshot_id="t", stage="raw"))
