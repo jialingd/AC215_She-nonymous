@@ -1,6 +1,7 @@
 # services/
 
-One folder per container. Each service is a small Python package with its own dependencies:
+One folder per container. Each service is a small Python package with its own dependencies
+(`requires-python = ">=3.10"`; the images use Python 3.12):
 
 ```
 services/<name>/
