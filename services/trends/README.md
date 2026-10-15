@@ -13,7 +13,10 @@ warehouse + topics/<sid>/doc_topics ──► topic × day table ──► featu
 
 7-day volume (log) · week-over-week growth (log) · acceleration (last 3 days vs previous 3) ·
 moving-average z-score (7-day mean vs prior 14 days) · unique-author growth · number of communities ·
-cross-platform flag · share of all posts.
+cross-platform flag (e.g. a topic rising on arXiv *and* HN / Hugging Face) · share of all posts.
+
+Google Trends interest (`processed/<sid>/google_trends.parquet`) is produced by preprocessing and is the
+next feature to add (search interest for keywords matching a topic), once the collector is in.
 
 ## Scorers compared
 
@@ -33,7 +36,7 @@ leakage that will be fixed in MS3): [`docs/experiments.md`](../../docs/experimen
 
 | File | Content |
 |---|---|
-| `topic_daily.parquet` | topic × day: posts, engagement, unique authors, communities, per-platform counts |
+| `topic_daily.parquet` | topic × day: posts, engagement, unique authors, communities, counts per platform (`hn`, `arxiv`, `kaggle`, `hf`) |
 | `trends.json` | ranked topics at the latest date: features, scores, confidence, 28-day sparkline (dashboard screen 1) |
 | `backtest.json` | as-of dates, train/test split, precision@5 per scorer, logreg coefficients |
 | `manifest.json` | params, metrics, model version `trends-baseline-v0.2`, lineage |
