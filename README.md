@@ -34,7 +34,7 @@ Green boxes are long-running services. Detailed design: [docs/architecture.md](d
 (solution and technical architecture) and [docs/pipeline.md](docs/pipeline.md).
 
 ```bash
-make run        # = docker compose up --build  (pipeline runs start-to-finish, then the app starts)
+just run        # = docker compose up --build  (pipeline runs start-to-finish, then the app starts)
 ```
 
 Open http://localhost:8080 for the app and http://localhost:8000/docs for the API (Swagger).
@@ -45,7 +45,7 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 
 ## ⚠️ Open to-dos before submission
 
-- [ ] **Push images to Artifact Registry and data to Cloud Storage** (`make push-images`, `make gcs-push` on the VM; steps in [scripts/README.md](scripts/README.md)), then screenshot both Console pages for the evidence folder.
+- [ ] **Push images to Artifact Registry and data to Cloud Storage** (`just push-images`, `just gcs-push` on the VM; steps in [scripts/README.md](scripts/README.md)), then screenshot both Console pages for the evidence folder.
 - [ ] Collectors for arXiv, Meta Kaggle, Hugging Face and Google Trends (interfaces in `services/ingestion/src/ingestion/sources/`).
 - [ ] Commit the conference paper files to `data/kb/raw/` (format in [services/rag/README.md](services/rag/README.md)).
 - [ ] Re-run the experiments in `docs/experiments.md` on the new sources.
@@ -67,8 +67,8 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 ```
 .
 ├── docker-compose.yml          # the whole pipeline + app, one command
-├── docker-compose.gar.yml      # same stack, images pulled from Artifact Registry (make run-gar)
-├── Makefile                    # make run | pipeline | app | logs | evidence | test | local
+├── docker-compose.gar.yml      # same stack, images pulled from Artifact Registry (just run-gar)
+├── justfile                    # just run | pipeline | app | logs | evidence | test | local
 ├── .env.example                # API keys & switches (copy to .env, never commit .env)
 ├── configs/pipeline.yaml       # every stage's parameters (recorded in each manifest)
 ├── libs/rp_common/             # shared lib: snapshot ids, manifests, logging, embeddings
@@ -108,14 +108,16 @@ The pipeline containers are one-shot jobs. Each one starts only after the previo
 
 Full GCP VM walkthrough: [docs/setup_vm.md](docs/setup_vm.md).
 
+Commands are run with [`just`](https://just.systems) (install: `sudo apt-get install -y just`, `brew install just`, or `uv tool install rust-just`); `just` alone lists every recipe.
+
 ```bash
 git clone <repo> researchpulse && cd researchpulse && git checkout milestone2
-make setup                 # creates .env from .env.example; add API keys (Kaggle, Hugging Face, Gemini) if you have them
-make run                   # build + run pipeline + start app   (first build ≈ 5–8 min)
-make logs                  # follow all container logs
-make evidence              # copy logs + outputs of this run into docs/evidence/<snapshot_id>/
-make pipeline              # collect again → new snapshot (run daily to grow the time series)
-make stop
+just setup                 # creates .env from .env.example; add API keys (Kaggle, Hugging Face, Gemini) if you have them
+just run                   # build + run pipeline + start app   (first build ≈ 5–8 min)
+just logs                  # follow all container logs
+just evidence              # copy logs + outputs of this run into docs/evidence/<snapshot_id>/
+just pipeline              # collect again → new snapshot (run daily to grow the time series)
+just stop
 ```
 
 Data sources (one collector module each in `services/ingestion/src/ingestion/sources/`):
@@ -130,7 +132,7 @@ Data sources (one collector module each in `services/ingestion/src/ingestion/sou
 
 A source whose collector is not written yet is skipped with a log line. If no source returns data, the synthetic sample is used; `INGESTION_MODE=sample` forces it (offline demo).
 
-Without Docker (debugging): `make local` runs every stage in its own uv venv. It uses the TF-IDF embedding fallback, so no model download is needed.
+Without Docker (debugging): `just local` runs every stage in its own uv venv. It uses the TF-IDF embedding fallback, so no model download is needed.
 
 ### GCP: Artifact Registry and Cloud Storage
 
@@ -138,10 +140,10 @@ Images and data can live in GCP instead of only on the VM. Set `GCP_PROJECT` (pl
 `GCP_REGION`, `GAR_REPO`, `GCS_BUCKET`) in `.env`, run `gcloud auth login` once, then:
 
 ```bash
-make push-images   # build the 7 images and push them to Artifact Registry (:0.2.0 and :<git sha>)
-make run-gar       # on any VM: pull those images and run without building
-make gcs-push      # upload data/ snapshots, warehouse, model artifacts, experiment logs to GCS
-make gcs-pull      # restore them on a fresh VM
+just push-images   # build the 7 images and push them to Artifact Registry (:0.2.0 and :<git sha>)
+just run-gar       # on any VM: pull those images and run without building
+just gcs-push      # upload data/ snapshots, warehouse, model artifacts, experiment logs to GCS
+just gcs-pull      # restore them on a fresh VM
 ```
 
 See [scripts/README.md](scripts/README.md) and [docs/architecture.md](docs/architecture.md#3-technical-architecture-gcp).
@@ -198,16 +200,16 @@ There is also an evidence-search page that shows the RAG retrieval directly.
 | Screenshot of running instances | `docs/evidence/screenshots/` (GCP VM `researchpulse-vm`, `docker compose ps`) |
 | Dockerfiles + build instructions | `services/*/Dockerfile`, `frontend/Dockerfile`, §3, `docs/setup_vm.md` |
 | `pyproject.toml` (uv) per container | `services/*/pyproject.toml` + `uv.lock` |
-| `docker-compose.yml`, one-command run | `docker-compose.yml`, `make run` |
+| `docker-compose.yml`, one-command run | `docker-compose.yml`, `just run` |
 | Pipeline docs + exact run instructions | this README, `docs/pipeline.md` |
-| Evidence it works (logs + sample input → output) | `docs/evidence/<snapshot>/` (`make evidence`) |
+| Evidence it works (logs + sample input → output) | `docs/evidence/<snapshot>/` (`just evidence`) |
 | Data / version tracking | manifests, `docs/data_versioning.md` |
 | RAG: chunking, vectorization, DB, retrieval example | `services/rag`, `docs/rag.md`, `retrieval_examples.json` |
 | Ingestion/preprocessing + baseline model + experiment logs | `services/{ingestion,preprocessing,topic_model,trends}`, `docs/experiments.md`, `*.jsonl` |
 | App mock-up + minimal working skeleton | `frontend/`, `services/api`, §7 |
 | Solution and technical architecture (Lecture 12) | [`docs/architecture.md`](docs/architecture.md) |
 | Interactive notebook (EDA) | [`notebooks/eda.ipynb`](notebooks/eda.ipynb) |
-| Images in Artifact Registry, data and models in GCS | `make push-images`, `make gcs-push`, [`scripts/`](scripts/README.md) |
+| Images in Artifact Registry, data and models in GCS | `just push-images`, `just gcs-push`, [`scripts/`](scripts/README.md) |
 | Per-folder documentation | `README.md` in every folder |
 
 ## 9. Responsible data use

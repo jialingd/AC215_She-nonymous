@@ -1,15 +1,15 @@
 # Override: run the stack from images in Google Artifact Registry instead of building on the VM.
 #
-#   make pull-images     # docker compose -f docker-compose.yml -f docker-compose.gar.yml pull
-#   make run-gar         # pull, then start everything without building
+#   just pull-images     # docker compose -f docker-compose.yml -f docker-compose.gar.yml pull
+#   just run-gar         # pull, then start everything without building
 #
-# GAR_REGISTRY is set by the Makefile from .env: <GCP_REGION>-docker.pkg.dev/<GCP_PROJECT>/<GAR_REPO>.
+# GAR_REGISTRY is set by the justfile from .env: <GCP_REGION>-docker.pkg.dev/<GCP_PROJECT>/<GAR_REPO>.
 # Run `gcloud auth configure-docker <GCP_REGION>-docker.pkg.dev` once on the machine.
 services:
-  ingestion:     { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use make}/ingestion:${IMAGE_TAG:-0.2.0}" }
-  preprocessing: { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use make}/preprocessing:${IMAGE_TAG:-0.2.0}" }
-  topic_model:   { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use make}/topic_model:${IMAGE_TAG:-0.2.0}" }
-  trends:        { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use make}/trends:${IMAGE_TAG:-0.2.0}" }
-  rag:           { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use make}/rag:${IMAGE_TAG:-0.2.0}" }
-  api:           { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use make}/api:${IMAGE_TAG:-0.2.0}" }
-  frontend:      { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use make}/frontend:${IMAGE_TAG:-0.2.0}" }
+  ingestion:     { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use just}/ingestion:${IMAGE_TAG:-0.2.0}" }
+  preprocessing: { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use just}/preprocessing:${IMAGE_TAG:-0.2.0}" }
+  topic_model:   { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use just}/topic_model:${IMAGE_TAG:-0.2.0}" }
+  trends:        { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use just}/trends:${IMAGE_TAG:-0.2.0}" }
+  rag:           { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use just}/rag:${IMAGE_TAG:-0.2.0}" }
+  api:           { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use just}/api:${IMAGE_TAG:-0.2.0}" }
+  frontend:      { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use just}/frontend:${IMAGE_TAG:-0.2.0}" }

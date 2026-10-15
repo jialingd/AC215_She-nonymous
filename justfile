@@ -1,0 +1,104 @@
+# ResearchPulse – common commands (https://just.systems). Run `just` to list them.
+# Install just: `sudo apt install just` (Ubuntu 24.04), `brew install just`, or `uv tool install rust-just`.
+
+set dotenv-load := false
+set positional-arguments := false
+
+export GIT_COMMIT := `git rev-parse --short HEAD 2>/dev/null || echo unknown`
+compose := "docker compose"
+pipeline := "ingestion preprocessing topic_model trends rag"
+tested := "ingestion preprocessing rag trends"
+
+# list all recipes
+default:
+    @just --list --unsorted
+
+# create .env from the template (edit it afterwards)
+setup:
+    @test -f .env || (cp .env.example .env && echo "created .env - add your API keys")
+    @mkdir -p data/logs
+
+# ONE COMMAND: build all images, run the pipeline end-to-end, start api + frontend
+run: setup
+    {{compose}} up --build -d
+    @echo "waiting for the pipeline to finish (follow with: just logs) ..."
+    @{{compose}} wait {{pipeline}} >/dev/null 2>&1 || true
+    @{{compose}} ps -a
+    @printf "\nApp:      http://localhost:${FRONTEND_PORT:-8080}\nAPI docs: http://localhost:8000/docs\n"
+
+# re-run only the data/model pipeline (new snapshot), keep the app running
+pipeline: setup
+    {{compose}} up --build {{pipeline}}
+    {{compose}} restart api
+
+# start only chromadb + api + frontend on the existing data
+app: setup
+    {{compose}} up --build -d --no-deps chromadb api frontend
+
+# build all images
+build:
+    {{compose}} build
+
+# follow logs of all containers (or one: just logs api)
+logs *service:
+    {{compose}} logs -f --tail=200 {{service}}
+
+# save logs + outputs of the latest run into docs/evidence/ (commit this)
+evidence:
+    bash scripts/collect_evidence.sh
+
+# stop everything
+stop:
+    {{compose}} down
+
+# regenerate the synthetic sample (data/sample)
+sample-data:
+    python3 scripts/make_sample_data.py --days 49
+
+# delete generated data (keeps data/sample and data/kb)
+reset-data:
+    rm -rf data/raw data/processed data/warehouse data/topics data/trends data/rag data/experiments data/chroma data/chroma_server data/logs
+
+# refresh uv.lock for every container
+lock:
+    for s in {{pipeline}} api; do (cd services/$s && uv lock); done
+
+# unit tests INSIDE the containers (rebuilds them); filter with: just test -k confidence
+test *args: setup
+    {{compose}} build {{tested}}
+    for s in {{tested}}; do echo "== $s"; {{compose}} run --rm --no-deps -T $s uv run --no-sync --with pytest pytest -q tests {{args}}; rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ] || exit $rc; done
+
+# same unit tests without Docker (each service in its own uv venv)
+test-local *args:
+    for s in {{tested}}; do echo "== $s"; (cd services/$s && uv run --locked --with pytest pytest -q tests {{args}}); rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ] || exit $rc; done
+
+# run the pipeline without Docker (uv venvs), offline embeddings
+local:
+    EMBEDDING_BACKEND=tfidf INGESTION_MODE=sample bash scripts/run_local.sh
+
+# ---- GCP: Artifact Registry (container images) + Cloud Storage (data & model artifacts) ----
+# Settings come from .env: GCP_PROJECT, GCP_REGION, GAR_REPO, GCS_BUCKET. See scripts/README.md.
+
+# build all 7 images and push them to Google Artifact Registry
+push-images:
+    bash scripts/push_images.sh
+
+# pull all images from Google Artifact Registry
+pull-images:
+    bash scripts/compose_gar.sh pull
+
+# run pipeline + app from Artifact Registry images (no build on the VM)
+run-gar: setup
+    bash scripts/compose_gar.sh up -d --no-build
+
+# upload versioned data + model artifacts (data/) to the GCS bucket
+gcs-push:
+    bash scripts/sync_gcs.sh push
+
+# download versioned data + model artifacts from the GCS bucket into data/
+gcs-pull:
+    bash scripts/sync_gcs.sh pull
+
+# open the EDA notebook (notebooks/eda.ipynb) in Jupyter
+notebook:
+    cd notebooks && uv run --with jupyterlab --with pandas --with pyarrow --with matplotlib --with scikit-learn --with langdetect --with pyyaml jupyter lab eda.ipynb

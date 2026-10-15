@@ -1,4 +1,4 @@
-# ResearchPulse – one-command pipeline + app:   make run   (= docker compose up --build)
+# ResearchPulse – one-command pipeline + app:   just run   (= docker compose up --build)
 #
 #   ingestion -> preprocessing -> topic_model -> trends ─┐
 #                                     └────────> rag ────┴─> api -> frontend (http://<host>:8080)
