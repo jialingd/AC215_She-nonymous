@@ -1,30 +1,55 @@
-"""RAG container: posts -> chunks -> embeddings -> ChromaDB, plus an end-to-end retrieval demo.
+"""RAG container: research-paper knowledge base -> chunks -> embeddings -> ChromaDB, plus a retrieval demo.
 
-The LLM explanation layer (MS3+) will ask "why is topic X rising?" and ground its answer in
-posts retrieved from this collection. For MS2 we build the index and prove retrieval works.
+The knowledge base is NOT the daily social data. It is a corpus of papers that the explanation
+layer cites when it says *why* a topic is rising:
 
-Input : data/warehouse/posts.parquet, data/topics/<snapshot_id>/doc_topics.parquet (topic metadata)
+  1. conference papers (NeurIPS / ICML / ICLR) uploaded by the team as files into
+     data/kb/raw/  (jsonl / json / csv / parquet, one paper per row, format below), and
+  2. arXiv papers collected by the pipeline (warehouse rows with platform == "arxiv"),
+     if rag.include_pipeline_arxiv is true.
+
+This folder holds only the processing code. The paper files themselves are data: they live in
+data/kb/raw/ on the VM and in the GCS bucket (make gcs-push / gcs-pull), never in git.
+
+Paper record (column names; aliases in brackets are accepted):
+    paper_id  [id]                 unique id, e.g. "neurips2024-1234" or an arXiv id
+    title                          required
+    abstract  [summary, text]      required (rows without title+abstract are dropped)
+    authors                        list or "A; B; C" string (optional)
+    venue     [conference, source] "NeurIPS" | "ICML" | "ICLR" | "arXiv" | ...
+    year                           int (optional if published is given)
+    published [date, created_at]   ISO date (optional)
+    url       [link, pdf_url]      optional
+
+Input : data/kb/raw/* (+ data/warehouse/posts.parquet for arXiv)
 Output: ChromaDB collection (server at $CHROMA_HOST:$CHROMA_PORT, or embedded at data/chroma)
-        data/rag/<snapshot_id>/chunks.parquet            chunk_id, post_id, text, metadata
+        data/rag/<snapshot_id>/papers.parquet            normalized knowledge base (one row per paper)
+        data/rag/<snapshot_id>/chunks.parquet            chunk_id, paper_id, text, metadata
         data/rag/<snapshot_id>/retrieval_examples.json   query -> top-k retrieved chunks
         data/rag/<snapshot_id>/embedder.joblib           (tfidf backend only)
-        data/rag/<snapshot_id>/manifest.json
+        data/rag/<snapshot_id>/manifest.json             params, KB file hashes, fingerprint
+If the knowledge base and settings are unchanged since the last run (same fingerprint), the
+existing collection is reused instead of re-embedding everything.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import shutil
 import time
+from pathlib import Path
 
 import pandas as pd
 from rp_common import (
     DATA_ROOT,
     Manifest,
+    file_sha256,
     get_logger,
     load_config,
-    resolve_snapshot,
+    new_snapshot_id,
     set_latest,
     stage_dir,
     write_manifest,
@@ -33,9 +58,25 @@ from rp_common.embeddings import Embedder
 
 log = get_logger("rag")
 
+KB_EXTENSIONS = (".jsonl", ".json", ".csv", ".parquet")
+ALIASES = {
+    "paper_id": ["paper_id", "id", "arxiv_id", "openreview_id"],
+    "title": ["title"],
+    "abstract": ["abstract", "summary", "text"],
+    "authors": ["authors", "author"],
+    "venue": ["venue", "conference", "source"],
+    "year": ["year"],
+    "published": ["published", "date", "created_at", "publication_date"],
+    "url": ["url", "link", "pdf_url", "abs_url"],
+}
+CONFERENCES = {"neurips": "NeurIPS", "nips": "NeurIPS", "icml": "ICML", "iclr": "ICLR"}
+META_COLS = ["post_id", "chunk_index", "title", "platform", "community", "venue", "year", "day",
+             "topic_id", "score", "url"]
 
+
+# --------------------------------------------------------------------------- chunking
 def chunk_text(text: str, chunk_words: int, overlap: int) -> list[str]:
-    """Word-window chunking. Most posts fit in one chunk; long Reddit self-posts are split
+    """Word-window chunking. Most abstracts fit in one chunk; longer texts are split
     with overlap so a retrieved chunk keeps enough context."""
     words = text.split()
     if len(words) <= chunk_words:
@@ -44,26 +85,144 @@ def chunk_text(text: str, chunk_words: int, overlap: int) -> list[str]:
     return [" ".join(words[i:i + chunk_words]) for i in range(0, max(len(words) - overlap, 1), step)]
 
 
-def make_chunks(posts: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+# --------------------------------------------------------------------------- knowledge base
+def _read_any(path: Path) -> pd.DataFrame:
+    if path.suffix == ".jsonl":
+        return pd.read_json(path, lines=True, dtype=False)
+    if path.suffix == ".json":
+        data = json.loads(path.read_text())
+        return pd.DataFrame(data["papers"] if isinstance(data, dict) and "papers" in data else data)
+    if path.suffix == ".csv":
+        return pd.read_csv(path, dtype=str, keep_default_na=False)
+    return pd.read_parquet(path)
+
+
+def _pick(df: pd.DataFrame, field: str) -> pd.Series:
+    for c in ALIASES[field]:
+        if c in df.columns:
+            return df[c]
+    return pd.Series([None] * len(df), index=df.index, dtype=object)
+
+
+def _authors(v) -> list[str]:
+    if isinstance(v, (list, tuple)):
+        return [str(a) for a in v]
+    if hasattr(v, "tolist"):  # numpy array from parquet
+        return [str(a) for a in v.tolist()]
+    if isinstance(v, str) and v.strip():
+        return [a.strip() for a in re.split(r";|\band\b|,(?=\s*[A-Z])", v) if a.strip()]
+    return []
+
+
+def _venue(v, fallback: str) -> str:
+    s = str(v or "").strip()
+    if not s or s.lower() in {"nan", "none"}:
+        s = fallback
+    return CONFERENCES.get(s.lower(), s)
+
+
+def normalize_papers(df: pd.DataFrame, default_venue: str) -> pd.DataFrame:
+    """Map any supported column layout onto the paper schema and drop unusable rows."""
+    out = pd.DataFrame({
+        "paper_id": _pick(df, "paper_id").astype(str),
+        "title": _pick(df, "title").fillna("").astype(str).str.strip(),
+        "abstract": _pick(df, "abstract").fillna("").astype(str).str.strip(),
+        "authors": _pick(df, "authors").map(_authors),
+        "venue": _pick(df, "venue").map(lambda v: _venue(v, default_venue)),
+        "year": pd.to_numeric(_pick(df, "year"), errors="coerce"),
+        "published": pd.to_datetime(_pick(df, "published"), utc=True, errors="coerce"),
+        "url": _pick(df, "url").fillna("").astype(str),
+    })
+    out["year"] = out["year"].fillna(out["published"].dt.year).astype("Int64")
+    missing_id = out["paper_id"].isin(["", "None", "nan"])
+    out.loc[missing_id, "paper_id"] = [
+        "kb-" + hashlib.sha1(t.lower().encode()).hexdigest()[:12] for t in out.loc[missing_id, "title"]
+    ]
+    out = out[(out["title"].str.len() > 0) & (out["abstract"].str.len() >= 40)]
+    out["source"] = out["venue"].map(lambda v: "arxiv" if v.lower() == "arxiv" else "conference")
+    return out.reset_index(drop=True)
+
+
+def kb_files(kb_dir: Path) -> list[Path]:
+    if not kb_dir.exists():
+        return []
+    return sorted(p for p in kb_dir.rglob("*") if p.is_file() and p.suffix in KB_EXTENSIONS)
+
+
+def load_kb_files(files: list[Path]) -> pd.DataFrame:
+    """Read every KB file. The venue defaults to the file or folder name (e.g. iclr_2025.csv -> ICLR)."""
+    frames = []
+    for f in files:
+        hint = next((CONFERENCES[k] for k in CONFERENCES if k in f.as_posix().lower()),
+                    "arXiv" if "arxiv" in f.as_posix().lower() else "unknown")
+        df = normalize_papers(_read_any(f), hint)
+        log.info("KB file %s: %d papers", f.name, len(df))
+        frames.append(df)
+    return pd.concat(frames, ignore_index=True) if frames else normalize_papers(pd.DataFrame(), "unknown")
+
+
+def pipeline_arxiv_papers() -> pd.DataFrame:
+    """arXiv papers collected by ingestion (warehouse rows with platform == 'arxiv')."""
+    wh = DATA_ROOT / "warehouse" / "posts.parquet"
+    if not wh.exists():
+        return normalize_papers(pd.DataFrame(), "arXiv")
+    posts = pd.read_parquet(wh)
+    a = posts[posts["platform"] == "arxiv"]
+    if a.empty:
+        return normalize_papers(pd.DataFrame(), "arXiv")
+    abstract = [t[len(ti):].strip() if t.startswith(ti) else t for t, ti in zip(a["text"], a["title"])]
+    return normalize_papers(pd.DataFrame({
+        "paper_id": a["post_id"].str.replace("arxiv:", "", regex=False), "title": a["title"],
+        "abstract": abstract, "venue": "arXiv", "published": a["created_at"], "url": a["url"],
+    }), "arXiv")
+
+
+def dedup_papers(papers: pd.DataFrame) -> pd.DataFrame:
+    """One row per paper. If the same title appears as an arXiv preprint and a conference paper,
+    keep the conference version."""
+    papers = papers.assign(_t=papers["title"].str.lower().str.replace(r"\W+", " ", regex=True).str.strip(),
+                           _rank=(papers["source"] == "arxiv").astype(int))
+    papers = papers.sort_values(["_rank"]).drop_duplicates("paper_id").drop_duplicates("_t")
+    return papers.drop(columns=["_t", "_rank"]).sort_values(["year", "paper_id"], na_position="first").reset_index(drop=True)
+
+
+def make_chunks(papers: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     rows = []
-    for p in posts.itertuples(index=False):
-        for i, c in enumerate(chunk_text(p.text, cfg["chunk_words"], cfg["chunk_overlap"])):
+    for p in papers.itertuples(index=False):
+        day = (p.published.date().isoformat() if pd.notna(p.published)
+               else (f"{int(p.year)}-01-01" if pd.notna(p.year) else ""))
+        year = int(p.year) if pd.notna(p.year) else 0
+        text = f"{p.title}. {p.abstract}"
+        for i, c in enumerate(chunk_text(text, cfg["chunk_words"], cfg["chunk_overlap"])):
             rows.append({
-                "chunk_id": f"{p.post_id}#{i}",
-                "post_id": p.post_id,
+                "chunk_id": f"{p.paper_id}#{i}",
+                "post_id": p.paper_id,          # kept as post_id so api/frontend render it like a post
                 "chunk_index": i,
                 "text": c,
-                "platform": p.platform,
-                "community": p.community,
-                "created_at": p.created_at.isoformat(),
-                "day": p.created_at.strftime("%Y-%m-%d"),
-                "topic_id": int(p.topic_id),
-                "score": int(p.score),
+                "title": p.title,
+                "platform": p.source,           # "conference" | "arxiv"
+                "community": f"{p.venue} {year}" if year else p.venue,
+                "venue": p.venue,
+                "year": year,
+                "day": day,
+                "topic_id": -1,                 # papers are not assigned to social-data topics
+                "score": 0,
                 "url": p.url or "",
             })
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=["chunk_id", "text", *META_COLS])
 
 
+def fingerprint(files: list[Path], arxiv_ids: list[str], cfg: dict, embedding: str) -> str:
+    h = hashlib.sha256()
+    for f in files:
+        h.update(f"{f.name}:{file_sha256(f)}\n".encode())
+    h.update(("\n".join(sorted(arxiv_ids))).encode())
+    h.update(json.dumps({k: cfg.get(k) for k in ("chunk_words", "chunk_overlap", "collection")}, sort_keys=True).encode())
+    h.update(embedding.encode())
+    return h.hexdigest()[:16]
+
+
+# --------------------------------------------------------------------------- vector DB
 def chroma_client():
     import chromadb
 
@@ -86,70 +245,121 @@ def chroma_client():
 
 
 def collection_name(base: str, embedder: Embedder) -> str:
-    return re.sub(r"[^a-zA-Z0-9_-]", "_", f"{base}__{embedder.backend}")[:60]
+    return re.sub(r"[^a-zA-Z0-9_-]", "_", f"{base}_{embedder.name}")[:60]
 
 
+def previous_run() -> dict | None:
+    p = DATA_ROOT / "rag" / "LATEST"
+    if not p.exists():
+        return None
+    sid = p.read_text().strip()
+    m = DATA_ROOT / "rag" / sid / "manifest.json"
+    return {"snapshot_id": sid, **json.loads(m.read_text())} if m.exists() else None
+
+
+# --------------------------------------------------------------------------- main
 def main() -> None:
     cfg = load_config()["rag"]
-    snapshot_id = resolve_snapshot("topics")
+    try:
+        snapshot_id = os.environ.get("SNAPSHOT_ID") or (DATA_ROOT / "processed" / "LATEST").read_text().strip()
+    except FileNotFoundError:  # knowledge-base-only run, no pipeline data yet
+        snapshot_id = new_snapshot_id()
     out_dir = stage_dir("rag", snapshot_id)
-    posts = pd.read_parquet(DATA_ROOT / "warehouse" / "posts.parquet")
-    dt = pd.read_parquet(DATA_ROOT / "topics" / snapshot_id / "doc_topics.parquet")
-    posts = posts.merge(dt, on="post_id", how="left").fillna({"topic_id": -1})
 
-    chunks = make_chunks(posts, cfg)
-    log.info("snapshot_id=%s chunked %d posts -> %d chunks (chunk_words=%d overlap=%d)", snapshot_id,
-             len(posts), len(chunks), cfg["chunk_words"], cfg["chunk_overlap"])
+    files = kb_files(DATA_ROOT / cfg["kb_dir"])
+    kb_mode = "kb"
+    if not files:
+        files = kb_files(DATA_ROOT / cfg["kb_sample_dir"])
+        kb_mode = "sample"
+        log.warning("no papers in %s -> using the SYNTHETIC sample knowledge base %s",
+                    DATA_ROOT / cfg["kb_dir"], cfg["kb_sample_dir"])
+    parts = [load_kb_files(files)]
+    if cfg.get("include_pipeline_arxiv", True):
+        ax = pipeline_arxiv_papers()
+        log.info("pipeline arXiv papers from the warehouse: %d", len(ax))
+        parts.append(ax)
+    papers = dedup_papers(pd.concat(parts, ignore_index=True))
+    if papers.empty:
+        raise SystemExit("knowledge base is empty: add paper files to data/kb/raw/ (see services/rag/README.md)")
+    log.info("snapshot_id=%s knowledge base: %d papers %s", snapshot_id, len(papers),
+             papers.groupby("venue").size().to_dict())
 
-    embedder = Embedder(cfg["embedding_backend"], cfg["embedding_model"]).fit(chunks["text"].tolist())
-    t0 = time.time()
-    vecs = embedder.embed(chunks["text"].tolist())
-    log.info("embedded %d chunks with %s dim=%d in %.1fs", len(chunks), embedder.name, vecs.shape[1], time.time() - t0)
-    embedder.save(out_dir / "embedder.joblib")
-
+    chunks = make_chunks(papers, cfg)
+    embedder = Embedder(cfg["embedding_backend"], cfg["embedding_model"])
+    fp = fingerprint(files, papers.loc[papers["source"] == "arxiv", "paper_id"].tolist(), cfg, embedder.name)
     client = chroma_client()
     name = collection_name(cfg["collection"], embedder)
-    try:
-        client.delete_collection(name)  # rebuild each run -> index always matches this snapshot
-    except Exception:  # noqa: BLE001
-        pass
-    col = client.create_collection(
-        name, embedding_function=None,
-        metadata={"hnsw:space": "cosine", "snapshot_id": snapshot_id, "embedding": embedder.name},
-    )
-    meta_cols = ["post_id", "chunk_index", "platform", "community", "created_at", "day", "topic_id", "score", "url"]
-    B = 500
-    for i in range(0, len(chunks), B):
-        part = chunks.iloc[i:i + B]
-        col.add(ids=part["chunk_id"].tolist(), documents=part["text"].tolist(),
-                embeddings=vecs[i:i + B].tolist(), metadatas=part[meta_cols].to_dict("records"))
-    log.info("upserted %d chunks into collection %r (count=%d)", len(chunks), name, col.count())
+
+    prev = previous_run()
+    col, reused_from = None, None
+    if prev and prev.get("metrics", {}).get("kb_fingerprint") == fp and prev["snapshot_id"] != snapshot_id:
+        try:
+            col = client.get_collection(name)
+            if col.count() == len(chunks):
+                reused_from = prev["snapshot_id"]
+                prev_dir = DATA_ROOT / "rag" / reused_from
+                if (prev_dir / "embedder.joblib").exists():
+                    shutil.copy(prev_dir / "embedder.joblib", out_dir / "embedder.joblib")
+                embedder.load(out_dir / "embedder.joblib")
+                log.info("knowledge base unchanged (fingerprint %s) -> reusing collection %r from %s",
+                         fp, name, reused_from)
+            else:
+                col = None
+        except Exception:  # noqa: BLE001 - collection missing -> rebuild
+            col = None
+
+    if col is None:
+        log.info("chunked %d papers -> %d chunks (chunk_words=%d overlap=%d)", len(papers), len(chunks),
+                 cfg["chunk_words"], cfg["chunk_overlap"])
+        embedder.fit(chunks["text"].tolist())
+        t0 = time.time()
+        vecs = embedder.embed(chunks["text"].tolist())
+        log.info("embedded %d chunks with %s dim=%d in %.1fs", len(chunks), embedder.name, vecs.shape[1],
+                 time.time() - t0)
+        embedder.save(out_dir / "embedder.joblib")
+        try:
+            client.delete_collection(name)
+        except Exception:  # noqa: BLE001
+            pass
+        col = client.create_collection(
+            name, embedding_function=None,
+            metadata={"hnsw:space": "cosine", "snapshot_id": snapshot_id, "embedding": embedder.name},
+        )
+        B = 500
+        for i in range(0, len(chunks), B):
+            part = chunks.iloc[i:i + B]
+            col.add(ids=part["chunk_id"].tolist(), documents=part["text"].tolist(),
+                    embeddings=vecs[i:i + B].tolist(), metadatas=part[META_COLS].to_dict("records"))
+        log.info("added %d chunks to collection %r (count=%d)", len(chunks), name, col.count())
+
+    papers.to_parquet(out_dir / "papers.parquet", index=False)
     chunks.to_parquet(out_dir / "chunks.parquet", index=False)
 
     # ---- end-to-end retrieval demo: query -> embedding -> top-k chunks (+ metadata)
     examples = []
     for q in cfg["example_queries"]:
-        qv = embedder.embed([q])[0].tolist()
-        res = col.query(query_embeddings=[qv], n_results=cfg["top_k"],
-                        include=["documents", "metadatas", "distances"])
+        res = col.query(query_embeddings=[embedder.embed([q])[0].tolist()], n_results=cfg["top_k"])
         hits = [
-            {"rank": i + 1, "similarity": round(1 - d, 4), "text": doc, **{k: md[k] for k in ("post_id", "platform", "community", "day", "topic_id", "url")}}
+            {"rank": i + 1, "similarity": round(1 - d, 4), "text": doc,
+             **{k: md.get(k) for k in ("post_id", "title", "venue", "year", "url")}}
             for i, (doc, md, d) in enumerate(zip(res["documents"][0], res["metadatas"][0], res["distances"][0]))
         ]
         examples.append({"query": q, "top_k": cfg["top_k"], "collection": name, "results": hits})
         log.info("QUERY: %s", q)
         for h in hits:
-            log.info("  %d. sim=%.3f [%s %s %s] %s", h["rank"], h["similarity"], h["platform"], h["community"],
-                     h["day"], h["text"][:110].replace("\n", " "))
+            log.info("  %d. sim=%.3f [%s %s] %s", h["rank"], h["similarity"], h["venue"], h["year"], h["title"][:100])
     (out_dir / "retrieval_examples.json").write_text(json.dumps(examples, indent=2, ensure_ascii=False))
 
     m = Manifest(snapshot_id=snapshot_id, stage="rag",
-                 params={**cfg, "embedding": embedder.name, "collection_name": name})
-    m.add_parent("topics", snapshot_id)
-    m.add_file(out_dir / "chunks.parquet", rows=len(chunks))
-    m.add_file(out_dir / "retrieval_examples.json", rows=len(examples))
-    m.metrics = {"n_posts": len(posts), "n_chunks": len(chunks), "collection_count": col.count(),
-                 "embedding_dim": int(vecs.shape[1])}
+                 params={**cfg, "embedding": embedder.name, "collection_name": name, "kb_mode": kb_mode,
+                         "kb_files": [{"name": f.name, "sha256": file_sha256(f)} for f in files]})
+    if cfg.get("include_pipeline_arxiv", True) and (DATA_ROOT / "processed" / snapshot_id / "manifest.json").exists():
+        m.add_parent("processed", snapshot_id)
+    for f in ("papers.parquet", "chunks.parquet", "retrieval_examples.json"):
+        m.add_file(out_dir / f, rows=len(papers) if f == "papers.parquet" else len(chunks) if f == "chunks.parquet" else len(examples))
+    m.metrics = {"papers": len(papers), "chunks": len(chunks), "collection_count": col.count(),
+                 "papers_by_venue": papers.groupby("venue").size().to_dict(),
+                 "kb_fingerprint": fp, "reused_from": reused_from}
     write_manifest(m)
     set_latest("rag", snapshot_id)
     log.info("done.")
