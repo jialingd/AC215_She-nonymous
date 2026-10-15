@@ -70,12 +70,11 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 │   ├── trends/                 # topic×day features → rule score, 3 baselines, logistic regression, backtest
 │   ├── rag/                    # chunk → embed → ChromaDB + retrieval demo
 │   └── api/                    # FastAPI backend for the app
-│       (each: Dockerfile + pyproject.toml + uv.lock + src/)
+│       (each: Dockerfile + pyproject.toml + uv.lock + src/ + tests/ + README.md)
 ├── frontend/                   # static app (3 screens from MS1) served by nginx, proxies /api
 ├── notebooks/                  # eda.ipynb: interactive EDA notebook (executed, outputs saved)
 ├── data/sample/                # SYNTHETIC sample (offline demo + known ground truth)
 ├── scripts/                    # make_sample_data.py · run_local.sh · collect_evidence.sh · push_images.sh · sync_gcs.sh
-├── tests/                      # unit tests (make test)
 └── docs/                       # architecture.md · setup_vm.md · pipeline.md · data_versioning.md · rag.md · experiments.md · evidence/
 ```
 

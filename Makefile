@@ -3,7 +3,7 @@ export GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unkn
 COMPOSE := docker compose
 PIPELINE := ingestion preprocessing topic_model trends rag
 
-.PHONY: help setup run pipeline app build logs evidence stop clean reset-data sample-data lock test local push-images pull-images run-gar gcs-push gcs-pull notebook
+.PHONY: help setup run pipeline app build logs evidence stop clean reset-data sample-data lock test local push-images pull-images run-gar gcs-push gcs-pull notebook test-local
 
 help:            ## show this help
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -47,8 +47,14 @@ reset-data:      ## delete generated data (keeps data/sample)
 lock:            ## refresh uv.lock for every container
 	for s in $(PIPELINE) api; do (cd services/$$s && uv lock); done
 
-test:            ## unit tests (no Docker needed)
-	cd services/preprocessing && uv run --with pytest --with scikit-learn pytest -q ../../tests
+TESTED := preprocessing rag trends
+
+test: setup      ## unit tests, run INSIDE the preprocessing / rag / trends containers (rebuilds them)
+	$(COMPOSE) build $(TESTED)
+	@for s in $(TESTED); do echo "== $s"; $(COMPOSE) run --rm --no-deps -T $s uv run --no-sync --with pytest pytest -q tests || exit 1; done
+
+test-local:      ## same unit tests without Docker (each service in its own uv venv)
+	@for s in $(TESTED); do echo "== $s"; (cd services/$s && uv run --locked --with pytest pytest -q tests) || exit 1; done
 
 local:           ## run the pipeline without Docker (uv venvs), offline embeddings
 	EMBEDDING_BACKEND=tfidf INGESTION_MODE=sample bash scripts/run_local.sh

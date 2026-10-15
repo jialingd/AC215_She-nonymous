@@ -9,3 +9,11 @@ __pycache__/
 data/*
 !data/sample/
 !data/README.md
+
+# secrets never go into the repo (keep them in .env or ../secrets/, outside git)
+secrets/
+*.pem
+*.key
+*-key.json
+*service-account*.json
+gcp-*.json
