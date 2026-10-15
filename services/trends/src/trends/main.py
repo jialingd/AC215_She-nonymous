@@ -43,6 +43,10 @@ FEATURES = ["log_volume", "log_growth", "acceleration", "ma_zscore", "author_gro
             "n_communities", "cross_platform", "share"]
 
 
+# platform values written by preprocessing (keep in sync with preprocessing/sources.py)
+PLATFORMS = ("hn", "arxiv", "kaggle", "hf")
+
+
 def daily_table(posts: pd.DataFrame) -> pd.DataFrame:
     posts = posts[posts["topic_id"] != -1].copy()
     posts["day"] = posts["created_at"].dt.tz_convert("UTC").dt.floor("D")
@@ -53,9 +57,8 @@ def daily_table(posts: pd.DataFrame) -> pd.DataFrame:
         engagement=("engagement", "sum"),
         unique_authors=("author_hash", "nunique"),
         communities=("community", "nunique"),
-        reddit=("platform", lambda s: int((s == "reddit").sum())),
-        x=("platform", lambda s: int((s == "x").sum())),
-        hn=("platform", lambda s: int((s == "hn").sum())),
+        # one count column per source (hn, arxiv, kaggle, hf), used by the cross-platform feature and the app
+        **{p: ("platform", (lambda s, p=p: int((s == p).sum()))) for p in PLATFORMS},
     ).reset_index()
     # fill missing days with zeros so windows are calendar-aligned
     days = pd.date_range(daily["day"].min(), daily["day"].max(), freq="D", tz="UTC")
