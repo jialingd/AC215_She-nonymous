@@ -63,7 +63,7 @@ The thresholds are motivated in [`notebooks/eda.ipynb`](../../notebooks/eda.ipyn
 | `test_sources.py` (4 tests) | arXiv / Kaggle / Hugging Face records map to the schema; empty sources; Google Trends dedup and 0-100 clipping |
 
 ```bash
-make test                                   # all containers
+just test                                   # all containers
 docker compose run --rm --no-deps preprocessing uv run --no-sync --with pytest pytest -q tests
 ```
 
