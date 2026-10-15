@@ -45,6 +45,15 @@ Each run also appends to `data/experiments/trends.jsonl`.
 `daily_table()` → `features_at()` → `rule_score()` / logreg → `future_label()` → `precision_at_k()` →
 `backtest()` → `main()`.
 
+## Tests (`tests/`, run inside this container)
+
+`test_trend_label_and_precision`: a topic whose volume triples is labelled emerging, a flat one is not, and
+precision@1 of a correct ranking is 1.0.
+
+```bash
+docker compose run --rm --no-deps trends uv run --no-sync --with pytest pytest -q tests
+```
+
 ## Run
 
 ```bash
