@@ -15,7 +15,7 @@ also profiles the real cleaned warehouse (`data/warehouse/posts.parquet`).
 ## Run it
 
 ```bash
-make notebook
+just notebook
 # or
 cd notebooks && uv run --with jupyterlab --with pandas --with pyarrow --with matplotlib \
   --with scikit-learn --with langdetect --with pyyaml jupyter lab eda.ipynb
