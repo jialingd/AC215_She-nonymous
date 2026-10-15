@@ -1,8 +1,9 @@
 """Preprocessing container: raw snapshot -> clean, unified, deduplicated posts table.
 
-Input : data/raw/<snapshot_id>/{reddit,x}.jsonl
+Input : data/raw/<snapshot_id>/{hackernews,arxiv,kaggle,huggingface,google_trends}.jsonl
 Output: data/processed/<snapshot_id>/posts.parquet       (this snapshot only)
         data/processed/<snapshot_id>/rejected.parquet    (dropped rows + reason, for auditing)
+        data/processed/<snapshot_id>/google_trends.parquet  (keyword x day search interest, not posts)
         data/warehouse/posts.parquet                     (incremental time-indexed store, all snapshots)
 
 Steps: normalize schema -> validate -> clean text -> filter (length, language)
@@ -31,6 +32,13 @@ from rp_common import (
     write_manifest,
 )
 
+from preprocessing.sources import (
+    normalize_arxiv,
+    normalize_google_trends,
+    normalize_huggingface,
+    normalize_kaggle,
+)
+
 log = get_logger("preprocessing")
 
 SCHEMA = [
@@ -52,50 +60,6 @@ def read_jsonl(path: Path) -> list[dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
-def normalize_reddit(rows: list[dict]) -> pd.DataFrame:
-    df = pd.DataFrame(rows)
-    if df.empty:
-        return pd.DataFrame(columns=SCHEMA)
-    return pd.DataFrame({
-        "post_id": "reddit:" + df["id"].astype(str),
-        "platform": "reddit",
-        "kind": df.get("kind", "post"),
-        "community": "r/" + df["subreddit"].astype(str),
-        "author_raw": df["author"],
-        "created_at": pd.to_datetime(df["created_utc"], unit="s", utc=True),
-        "title": df["title"].fillna(""),
-        "text": (df["title"].fillna("") + "\n" + df["selftext"].fillna("")).str.strip(),
-        "score": pd.to_numeric(df["score"], errors="coerce").fillna(0).astype(int),
-        "num_comments": pd.to_numeric(df["num_comments"], errors="coerce").fillna(0).astype(int),
-        "url": df.get("permalink", df.get("url")),
-        "synthetic": df.get("synthetic", False),
-        # ground-truth topic exists only in the synthetic sample (used to score clustering)
-        "synthetic_topic": df.get("_true_topic"),
-    })
-
-
-def normalize_x(rows: list[dict]) -> pd.DataFrame:
-    df = pd.DataFrame(rows)
-    if df.empty:
-        return pd.DataFrame(columns=SCHEMA)
-    pm = pd.json_normalize(df["public_metrics"]).fillna(0)
-    return pd.DataFrame({
-        "post_id": "x:" + df["id"].astype(str),
-        "platform": "x",
-        "kind": "post",
-        "community": "x",
-        "author_raw": df["author_id"],
-        "created_at": pd.to_datetime(df["created_at"], utc=True),
-        "title": "",
-        "text": df["text"].fillna(""),
-        "score": (pm.get("like_count", 0) + 2 * pm.get("retweet_count", 0)).astype(int),
-        "num_comments": pm.get("reply_count", 0).astype(int),
-        "url": "https://x.com/i/web/status/" + df["id"].astype(str),
-        "synthetic": df.get("synthetic", False),
-        "synthetic_topic": df.get("_true_topic"),
-    })
-
-
 def normalize_hn(rows: list[dict]) -> pd.DataFrame:
     df = pd.DataFrame(rows)
     if df.empty:
@@ -115,8 +79,9 @@ def normalize_hn(rows: list[dict]) -> pd.DataFrame:
         "score": pd.to_numeric(df["points"], errors="coerce").fillna(0).astype(int),
         "num_comments": pd.to_numeric(df["num_comments"], errors="coerce").fillna(0).astype(int),
         "url": df["permalink"],
-        "synthetic": False,
-        "synthetic_topic": None,
+        "synthetic": df["synthetic"].fillna(False).astype(bool) if "synthetic" in df else False,
+        # ground-truth topic exists only in the synthetic sample (used to score clustering)
+        "synthetic_topic": df["_true_topic"] if "_true_topic" in df else None,
     })
 
 
@@ -194,9 +159,11 @@ def main() -> None:
     log.info("snapshot_id=%s reading %s", snapshot_id, raw_dir)
 
     frames = [
-        normalize_reddit(read_jsonl(raw_dir / "reddit.jsonl")),
-        normalize_x(read_jsonl(raw_dir / "x.jsonl")),
-        normalize_hn(read_jsonl(raw_dir / "hn.jsonl")),
+        # hn.jsonl = file name used by snapshots taken before the source switch
+        normalize_hn(read_jsonl(raw_dir / "hackernews.jsonl") + read_jsonl(raw_dir / "hn.jsonl")),
+        normalize_arxiv(read_jsonl(raw_dir / "arxiv.jsonl")),
+        normalize_kaggle(read_jsonl(raw_dir / "kaggle.jsonl")),
+        normalize_huggingface(read_jsonl(raw_dir / "huggingface.jsonl")),
     ]
     df = pd.concat([f for f in frames if not f.empty], ignore_index=True)
     n_in = len(df)
@@ -264,6 +231,14 @@ def main() -> None:
     m.add_parent("raw", snapshot_id)
     m.add_file(posts_path, rows=len(df))
     m.add_file(rej_path, rows=len(rej))
+
+    # ---- Google Trends: keyword x day time series, kept separate from the documents
+    gt = normalize_google_trends(read_jsonl(raw_dir / "google_trends.jsonl"))
+    if len(gt):
+        gt_path = out_dir / "google_trends.parquet"
+        gt.to_parquet(gt_path, index=False)
+        m.add_file(gt_path, rows=len(gt))
+        log.info("google trends: %d keyword-days for %d keywords", len(gt), gt["keyword"].nunique())
     m.metrics = {
         "rows_in": n_in,
         "rows_out": len(df),
