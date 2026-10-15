@@ -37,6 +37,6 @@ ChromaDB, optional topic filter); `post_card()` formats posts; one function per 
 
 ```bash
 docker compose up -d api              # with chromadb, after the pipeline has run
-make app                              # api + frontend on existing data
+just app                              # api + frontend on existing data
 curl localhost:8000/api/trends?limit=3
 ```
