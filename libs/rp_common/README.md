@@ -20,7 +20,7 @@ Every stage writes `data/<stage>/<sid>/manifest.json`:
   "snapshot_id": "20261013T182521Z-fe0185",
   "stage": "processed",
   "params": {"...": "config used"},
-  "parents": [{"stage": "raw", "snapshot_id": "...", "files": {"reddit.jsonl": "<sha256>"}}],
+  "parents": [{"stage": "raw", "snapshot_id": "...", "files": {"hackernews.jsonl": "<sha256>"}}],
   "files": [{"name": "posts.parquet", "sha256": "...", "rows": 1022}],
   "metrics": {"...": "..."},
   "code_version": {"image_version": "0.2.0", "git_commit": "a1b2c3d"}
