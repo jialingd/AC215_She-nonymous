@@ -20,7 +20,7 @@ WORKDIR /app/services/ingestion
 # 1) dependencies only (cached layer)  2) project code
 RUN uv sync --locked --no-dev --no-install-project
 COPY services/ingestion/src ./src
-# unit tests live with the container and run inside it: make test
+# unit tests live with the container and run inside it: just test
 COPY services/ingestion/tests ./tests
 RUN uv sync --locked --no-dev
 COPY configs /app/configs

@@ -5,7 +5,7 @@ description = "ResearchPulse ingestion container"
 requires-python = ">=3.10"
 dependencies = [
     "rp-common",
-    # collectors add their libraries here (e.g. arxiv, kaggle, huggingface_hub, pytrends), then run `make lock`
+    # collectors add their libraries here (e.g. arxiv, kaggle, huggingface_hub, pytrends), then run `just lock`
 ]
 
 [project.scripts]

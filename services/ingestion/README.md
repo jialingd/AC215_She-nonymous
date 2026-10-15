@@ -43,7 +43,7 @@ module's docstring; summary:
 To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it in
 `sources/__init__.py`, add a config block, and add `normalize_<name>()` in
 `services/preprocessing/src/preprocessing/sources.py`. If it needs a new library, add it to
-`pyproject.toml` (the old `praw` / `tweepy` dependencies are already removed) and run `make lock`.
+`pyproject.toml` (the old `praw` / `tweepy` dependencies are already removed) and run `just lock`.
 
 ## Modes (`INGESTION_MODE` or `ingestion.mode`)
 
