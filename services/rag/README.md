@@ -37,7 +37,7 @@ How to add the papers your teammates already scraped:
 cp ~/Downloads/neurips_2024.jsonl data/kb/raw/
 git add data/kb/raw/neurips_2024.jsonl && git commit -m "kb: NeurIPS 2024 papers" && git push
 # on the VM
-git pull && docker compose run --rm rag     # (re)build the index; or wait for the next `make pipeline`
+git pull && docker compose run --rm rag     # (re)build the index; or wait for the next `just pipeline`
 ```
 
 Keep it to metadata + abstracts (no PDFs) and split large exports per conference and year:
