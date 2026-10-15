@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build all ResearchPulse images and push them to Google Artifact Registry (GAR).
 #
-#   make push-images                      # uses GCP_PROJECT / GCP_REGION / GAR_REPO from .env
+#   just push-images                      # uses GCP_PROJECT / GCP_REGION / GAR_REPO from .env
 #   GCP_PROJECT=my-proj scripts/push_images.sh
 #
 # Each image is pushed twice: :<IMAGE_VERSION> (e.g. 0.2.0) and :<git short sha>, so the
@@ -32,7 +32,7 @@ fi
 # 2) let docker push to GAR
 gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
 
-# 3) build with docker compose (same Dockerfiles as `make run`), then tag + push
+# 3) build with docker compose (same Dockerfiles as `just run`), then tag + push
 GIT_COMMIT="$SHA" docker compose build "${SERVICES[@]}"
 for s in "${SERVICES[@]}"; do
   local_img="researchpulse/$s:$VERSION"

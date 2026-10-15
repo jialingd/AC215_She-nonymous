@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run the pipeline WITHOUT Docker (each stage in its own uv venv). Useful for debugging a stage.
-# The official way to run is `make run` (Docker Compose).
+# The official way to run is `just run` (Docker Compose).
 #   EMBEDDING_BACKEND=tfidf scripts/run_local.sh          # offline, no model download
 #   scripts/run_local.sh preprocessing topic_model        # run selected stages only
 set -euo pipefail

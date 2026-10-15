@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # docker compose with images from Google Artifact Registry (docker-compose.gar.yml override).
-#   scripts/compose_gar.sh pull               # make pull-images
-#   scripts/compose_gar.sh up -d --no-build   # make run-gar
+#   scripts/compose_gar.sh pull               # just pull-images
+#   scripts/compose_gar.sh up -d --no-build   # just run-gar
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"

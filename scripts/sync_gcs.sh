@@ -2,8 +2,8 @@
 # Sync versioned pipeline data (snapshots, warehouse, model artifacts, experiment logs) with a
 # Google Cloud Storage bucket, so data and models live outside the VM and outside git.
 #
-#   make gcs-push        # data/  -> gs://$GCS_BUCKET/data/
-#   make gcs-pull        # gs://$GCS_BUCKET/data/ -> data/   (e.g. on a fresh VM)
+#   just gcs-push        # data/  -> gs://$GCS_BUCKET/data/
+#   just gcs-pull        # gs://$GCS_BUCKET/data/ -> data/   (e.g. on a fresh VM)
 #   scripts/sync_gcs.sh push --dry-run
 #
 # What is synced: raw/ processed/ warehouse/ topics/ trends/ rag/ experiments/ (+ LATEST pointers

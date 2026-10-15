@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copy the logs + key outputs of the latest pipeline run into docs/evidence/ so they can be
-# committed as MS2 "evidence it works end-to-end". Run after `make run`.
+# committed as MS2 "evidence it works end-to-end". Run after `just run`.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 D="$ROOT/data"
