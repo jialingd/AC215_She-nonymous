@@ -1,4 +1,4 @@
-"""Unit tests for the trends container (run inside it: `make test`)."""
+"""Unit tests for the trends container (run inside it: `just test`)."""
 import pandas as pd
 
 from trends.main import future_label, precision_at_k
