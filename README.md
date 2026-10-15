@@ -43,6 +43,14 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 
 ---
 
+## ⚠️ Open to-dos before submission
+
+- [ ] **Push images to Artifact Registry and data to Cloud Storage** (`make push-images`, `make gcs-push` on the VM; steps in [scripts/README.md](scripts/README.md)), then screenshot both Console pages for the evidence folder.
+- [ ] Collectors for arXiv, Meta Kaggle, Hugging Face and Google Trends (interfaces in `services/ingestion/src/ingestion/sources/`).
+- [ ] Commit the conference paper files to `data/kb/raw/` (format in [services/rag/README.md](services/rag/README.md)).
+- [ ] Re-run the experiments in `docs/experiments.md` on the new sources.
+- [ ] Set `GEMINI_API_KEY` in `.env` on the VM so *why is it rising* uses the LLM instead of the template.
+
 ### Where to find what
 
 | I want to… | Go to |
@@ -164,7 +172,7 @@ Results, datasets, hyperparameters, model versions and next steps are in [docs/e
 
 ## 6. RAG pipeline (LLM track)
 
-The knowledge base is a corpus of **papers**, separate from the daily trend data: NeurIPS / ICML / ICLR papers uploaded by the team as files in `data/kb/raw/` (synced with the GCS bucket), plus the arXiv papers collected by the pipeline. Papers are normalized, deduplicated (the conference version wins over its arXiv preprint), chunked (200-word windows, 40 overlap), embedded with MiniLM and stored in ChromaDB with their metadata (venue, year, title, url). If nothing changed since the last run, the collection is reused. Each run writes `retrieval_examples.json`. How to add your papers and the file format: [services/rag/README.md](services/rag/README.md).
+The knowledge base is a corpus of **papers**, separate from the daily trend data: NeurIPS / ICML / ICLR papers imported manually by the team and committed to git in `data/kb/raw/`, plus the arXiv papers collected by the pipeline. Papers are normalized, deduplicated (the conference version wins over its arXiv preprint), chunked (200-word windows, 40 overlap), embedded with MiniLM and stored in ChromaDB with their metadata (venue, year, title, url). If nothing changed since the last run, the collection is reused. Each run writes `retrieval_examples.json`. How to add your papers and the file format: [services/rag/README.md](services/rag/README.md).
 
 The API uses the same retriever:
 

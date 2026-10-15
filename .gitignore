@@ -8,6 +8,7 @@ __pycache__/
 # generated pipeline data (versioned by manifests / DVC, not git)
 data/*
 !data/sample/
+!data/kb/          # RAG knowledge base: manually imported paper files (abstracts, < 50 MB per file)
 !data/README.md
 
 # secrets never go into the repo (keep them in .env or ../secrets/, outside git)
