@@ -20,6 +20,8 @@ WORKDIR /app/services/rag
 # 1) dependencies only (cached layer)  2) project code
 RUN uv sync --locked --no-dev --no-install-project
 COPY services/rag/src ./src
+# unit tests live with the container and run inside it: make test
+COPY services/rag/tests ./tests
 RUN uv sync --locked --no-dev
 COPY configs /app/configs
 
