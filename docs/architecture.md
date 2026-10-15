@@ -48,9 +48,9 @@ and why?* To answer it the app needs to:
 |---|---|---|
 | **Source control**: GitHub | code, Dockerfiles, `uv.lock`, configs, docs, evidence | ✅ |
 | **Artifact registry**: Google Artifact Registry | the 7 container images, tagged `0.2.0` and `<git sha>` | ✅ script: `make push-images` |
-| **Data store**: `data/` on the VM's persistent disk, mirrored to a **GCS bucket** | raw / processed snapshots, cumulative warehouse, Google Trends tables, uploaded paper files (`data/kb/raw/`), manifests, experiment logs | ✅ on disk; `make gcs-push` / `gcs-pull` |
+| **Data store**: `data/` on the VM's persistent disk, mirrored to a **GCS bucket** | raw / processed snapshots, cumulative warehouse, Google Trends tables, manifests, experiment logs | ✅ on disk; `make gcs-push` / `gcs-pull` |
 | **Model artifacts** | `topics/<sid>/` (topic assignments, keywords, `embeddings.npy`, `embedder.joblib`), `trends/<sid>/` (scores, backtest, model version in manifest) | ✅ versioned by snapshot ID, synced to GCS |
-| **Knowledge base**: ChromaDB | paper chunks (NeurIPS / ICML / ICLR + arXiv) + MiniLM embeddings + metadata (venue, year, title, url); source files in `data/kb/raw/` | ✅ persisted in `data/chroma_server` |
+| **Knowledge base**: ChromaDB | paper chunks (NeurIPS / ICML / ICLR + arXiv) + MiniLM embeddings + metadata (venue, year, title, url); source paper files committed to git in `data/kb/raw/` | ✅ persisted in `data/chroma_server` |
 
 ### Diagram
 
@@ -99,7 +99,7 @@ flowchart TB
     API --> VDB
     API -.->|explain| LLM
     RAG --> VDB
-    KB -.->|uploaded paper files| RAG
+    KB -.->|paper files in git| RAG
     VDB --- KB
     PIPE --> DATA
     API --> DATA

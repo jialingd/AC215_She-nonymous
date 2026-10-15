@@ -10,12 +10,12 @@ only summarizes papers that we retrieve for the topic.
 | | Trend detection (daily pipeline) | Knowledge base (RAG) |
 |---|---|---|
 | Data | HN, arXiv, Meta Kaggle, Hugging Face, Google Trends | NeurIPS / ICML / ICLR papers + arXiv papers |
-| How it arrives | `ingestion` collectors, every day | conference papers: files uploaded by the team to `data/kb/raw/`; arXiv: reused from the pipeline warehouse |
+| How it arrives | `ingestion` collectors, every day | conference papers: imported manually and committed to git in `data/kb/raw/`; arXiv: reused from the pipeline warehouse |
 | Processed by | `preprocessing → topic_model → trends` | `rag` (normalize → dedup → chunk → embed → ChromaDB) |
 | Used for | ranking topics | *why is it rising* evidence + LLM explanation, search page |
 
-`services/rag/` is the processing code only. The paper files are data, stored in `data/kb/raw/` on
-the VM and in the GCS bucket (`make gcs-push` / `make gcs-pull`), never in git.
+`services/rag/` is the processing code only. The paper files are a static, curated corpus committed
+to git in `data/kb/raw/` (no crawler; metadata + abstracts only).
 
 ## Design
 
@@ -39,9 +39,9 @@ Paper file format and the step-by-step upload instructions are in
 
 1. Export each conference (or year) to one file with at least `title` and `abstract`, ideally
    `paper_id, authors, venue, year, url` too, e.g. `neurips_2024.jsonl`, `iclr_2025.csv`.
-2. Upload the files to `gs://<GCS_BUCKET>/data/kb/raw/` (Cloud Console drag-and-drop, or
-   `gcloud storage cp *.jsonl gs://<GCS_BUCKET>/data/kb/raw/`).
-3. On the VM run `make gcs-pull`, then `docker compose run --rm rag` (or wait for the next `make pipeline`).
+2. Put them in `data/kb/raw/` and commit them (`git add data/kb/raw/… && git commit && git push`);
+   keep each file under 50 MB.
+3. On the VM run `git pull`, then `docker compose run --rm rag` (or wait for the next `make pipeline`).
 4. Check `data/rag/<sid>/manifest.json` (`papers_by_venue`, `kb_files`) and the retrieval demo in
    `data/rag/<sid>/retrieval_examples.json`.
 
