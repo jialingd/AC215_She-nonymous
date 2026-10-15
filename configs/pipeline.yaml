@@ -87,9 +87,9 @@ trends:
 
 rag:
   # Knowledge base for evidence-grounded explanations = research PAPERS (not the daily social data):
-  # conference papers (NeurIPS / ICML / ICLR) uploaded as files + arXiv papers from the pipeline.
+  # conference papers (NeurIPS / ICML / ICLR) imported manually as files + arXiv papers from the pipeline.
   # Paths are relative to DATA_ROOT (= ./data on the host). Paper file format: services/rag/README.md
-  kb_dir: kb/raw                 # put paper files here (jsonl / json / csv / parquet), synced with GCS
+  kb_dir: kb/raw                 # paper files (jsonl / json / csv / parquet), imported manually + committed to git
   kb_sample_dir: sample/kb       # synthetic papers, used only when kb_dir is empty (offline demo)
   include_pipeline_arxiv: true   # also index arXiv papers collected by ingestion (warehouse, platform=arxiv)
   embedding_backend: fastembed
