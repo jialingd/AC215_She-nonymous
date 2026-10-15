@@ -47,8 +47,8 @@ and why?* To answer it the app needs to:
 | Store | What it holds | Status |
 |---|---|---|
 | **Source control**: GitHub | code, Dockerfiles, `uv.lock`, configs, docs, evidence | ✅ |
-| **Artifact registry**: Google Artifact Registry | the 7 container images, tagged `0.2.0` and `<git sha>` | ✅ script: `make push-images` |
-| **Data store**: `data/` on the VM's persistent disk, mirrored to a **GCS bucket** | raw / processed snapshots, cumulative warehouse, Google Trends tables, manifests, experiment logs | ✅ on disk; `make gcs-push` / `gcs-pull` |
+| **Artifact registry**: Google Artifact Registry | the 7 container images, tagged `0.2.0` and `<git sha>` | ✅ script: `just push-images` |
+| **Data store**: `data/` on the VM's persistent disk, mirrored to a **GCS bucket** | raw / processed snapshots, cumulative warehouse, Google Trends tables, manifests, experiment logs | ✅ on disk; `just gcs-push` / `gcs-pull` |
 | **Model artifacts** | `topics/<sid>/` (topic assignments, keywords, `embeddings.npy`, `embedder.joblib`), `trends/<sid>/` (scores, backtest, model version in manifest) | ✅ versioned by snapshot ID, synced to GCS |
 | **Knowledge base**: ChromaDB | paper chunks (NeurIPS / ICML / ICLR + arXiv) + MiniLM embeddings + metadata (venue, year, title, url); source paper files committed to git in `data/kb/raw/` | ✅ persisted in `data/chroma_server` |
 
@@ -138,9 +138,9 @@ flowchart LR
     GH[("GitHub<br/>milestone2")]
 
     IDE -->|git push| GH
-    GH -->|git clone · make run| VM
-    IDE -->|make push-images · HTTPS 443| GAR
-    GAR -->|make pull-images| COMPOSE
+    GH -->|git clone · just run| VM
+    IDE -->|just push-images · HTTPS 443| GAR
+    GAR -->|just pull-images| COMPOSE
     USER -->|HTTP 8080| F
     F -->|/api → http://api:8000| A
     A -->|HTTP 8000| C
@@ -149,7 +149,7 @@ flowchart LR
     JOBS --> PD
     A --> PD
     C --> PD
-    PD <-->|make gcs-push / gcs-pull| GCS
+    PD <-->|just gcs-push / gcs-pull| GCS
     I -->|HTTPS 443| EXT["HN Algolia · arXiv · Kaggle · Hugging Face · Google Trends"]
     JUP -.->|reads snapshots| GCS
 ```
@@ -161,7 +161,7 @@ flowchart LR
 | chromadb | host 8001 → container 8000 | persistent (`IS_PERSISTENT=TRUE`), data in `data/chroma_server` |
 | pipeline jobs | none | one-shot; ordered with `depends_on: service_completed_successfully` |
 | external APIs | HTTPS 443 | HN Algolia, arXiv API, Kaggle API (Meta Kaggle), Hugging Face Hub, Google Trends, Gemini |
-| GAR / GCS | HTTPS 443 | `make push-images`, `make pull-images`, `make gcs-push`, `make gcs-pull` |
+| GAR / GCS | HTTPS 443 | `just push-images`, `just pull-images`, `just gcs-push`, `just gcs-pull` |
 
 ## 4. Lecture 12 checklist
 
@@ -174,8 +174,8 @@ flowchart LR
 | LLMs | Gemini explanation endpoint (optional key) | 🟡 placeholder without key; MS3 |
 | Frontend / backend / vector DB | `frontend`, `api`, `chromadb` | ✅ |
 | Source control | GitHub | ✅ |
-| Artifact registry | `make push-images` (GAR) | ✅ scripted |
-| Data store / model store | `data/` snapshots + manifests, `make gcs-push` | ✅ scripted |
+| Artifact registry | `just push-images` (GAR) | ✅ scripted |
+| Data store / model store | `data/` snapshots + manifests, `just gcs-push` | ✅ scripted |
 | Knowledge base | ChromaDB | ✅ |
 | Secrets outside git | `.env` is git-ignored; never committed | ✅ |
 | Kubernetes (GKE) for scaling | single VM for MS2 | ⏭ later milestone |

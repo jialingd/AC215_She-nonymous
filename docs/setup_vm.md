@@ -11,7 +11,7 @@ The VM is where the containers run for MS2 and where the screenshot of running i
 | Machine | `e2-standard-2` (2 vCPU, 8 GB), about $0.07/h. **Stop it when you're not using it** |
 | Boot disk | Ubuntu 24.04 LTS, 50 GB balanced PD |
 | Firewall | "Allow HTTP" checked (port 80). Port 8080 is opened in step 4 |
-| Startup script | installs Docker Engine + Compose plugin, git, make, uv (shown below) |
+| Startup script | installs Docker Engine + Compose plugin, git, just, uv (shown below) |
 
 The same VM can be created from the CLI:
 
@@ -22,7 +22,7 @@ gcloud compute instances create researchpulse-vm \
   --boot-disk-size=50GB --boot-disk-type=pd-balanced --tags=http-server \
   --metadata=startup-script='#!/bin/bash
 if ! command -v docker >/dev/null 2>&1; then
-  apt-get update -y && apt-get install -y git make curl
+  apt-get update -y && apt-get install -y git just curl
   curl -fsSL https://get.docker.com | sh
   curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
   systemctl enable --now docker
@@ -41,21 +41,23 @@ docker run --rm hello-world
 
 If `docker` is not found, the startup script is still running. Wait 2–3 minutes, or check its progress with `sudo journalctl -u google-startup-scripts -f`.
 
+**Already-created VM:** install the command runner once with `sudo apt-get install -y just` (the project switched from `make` to [`just`](https://just.systems); run `just` to list all commands).
+
 ## 3. Get the code and configure
 
 ```bash
 git clone https://github.com/<org>/<repo>.git researchpulse
 cd researchpulse && git checkout milestone2
-make setup            # creates .env
+just setup            # creates .env
 nano .env             # add KAGGLE_USERNAME / KAGGLE_KEY, HF_TOKEN, GEMINI_API_KEY when needed; set AUTHOR_HASH_SALT
 ```
 
 ## 4. Run
 
 ```bash
-make run              # builds 7 images, runs the pipeline, starts chromadb + api + frontend
+just run              # builds 7 images, runs the pipeline, starts chromadb + api + frontend
 docker compose ps -a  # pipeline containers: "Exited (0)", api/frontend/chromadb: "Up"  ← screenshot this
-make evidence         # docs/evidence/<snapshot_id>/ (commit it)
+just evidence         # docs/evidence/<snapshot_id>/ (commit it)
 ```
 
 To view the app, use either option.
@@ -82,14 +84,14 @@ Then open `http://<VM external IP>:8080`.
 ```bash
 crontab -e
 # 7:15 every day: new snapshot + refreshed app
-15 7 * * * cd ~/researchpulse && make pipeline >> data/logs/cron.log 2>&1
+15 7 * * * cd ~/researchpulse && just pipeline >> data/logs/cron.log 2>&1
 ```
 
 ## 6. Cost control
 
 - Stop the VM when you're not using it: console ⋮ → **Stop**, or `gcloud compute instances stop researchpulse-vm --zone us-east1-b`. A stopped VM only pays for the disk, about $5/month.
 - Set a budget alert under Billing → Budgets & alerts, for example $50.
-- Files under `data/` are created by containers running as root. If you need to delete them, use `sudo rm -rf data/<dir>`, or `make reset-data` with sudo.
+- Files under `data/` are created by containers running as root. If you need to delete them, use `sudo rm -rf data/<dir>`, or `just reset-data` with sudo.
 
 ## 7. Troubleshooting
 
@@ -97,7 +99,7 @@ crontab -e
 |---|---|
 | `permission denied … docker.sock` | `sudo usermod -aG docker $USER`, then reconnect SSH |
 | `chromadb/chroma:<tag> not found` | set `CHROMA_IMAGE_TAG` in `.env` to the version in `services/rag/uv.lock` (`grep -A1 'name = "chromadb"' services/rag/uv.lock`), or `latest` |
-| `uv sync --locked` fails during build | the lock file is stale: run `make lock` and rebuild |
+| `uv sync --locked` fails during build | the lock file is stale: run `just lock` and rebuild |
 | topic_model is slow on its first run | it downloads the MiniLM model (~90 MB) to `data/.model_cache` once; UMAP/numba JIT takes ~20 s |
 | `ingestion` says "using SYNTHETIC sample" | no real source returned data; check the per-source errors above that line in `docker compose logs ingestion` |
 | API returns 503 "No 'trends' data yet" | the pipeline has not finished, or a stage failed: `docker compose ps -a` (look for non-zero exit codes) |

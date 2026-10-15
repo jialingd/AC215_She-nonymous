@@ -48,7 +48,7 @@ SNAPSHOT_ID=20261013T182521Z-fe0185 docker compose run --rm topic_model
 **Code version:**
 
 - Images are tagged `researchpulse/<stage>:0.2.0`.
-- `GIT_COMMIT` is injected by the Makefile and written into every manifest.
+- `GIT_COMMIT` is injected by the justfile and written into every manifest.
 - Python dependencies are pinned by each container's `uv.lock`.
 - Model versions (`topics-baseline-v0.2`, `trends-baseline-v0.2`) are stored in the manifests and in `trends.json`.
 

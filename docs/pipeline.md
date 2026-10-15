@@ -89,11 +89,11 @@ See README §7. The API reads only versioned outputs, so the app always shows on
 
 | Goal | Command |
 |---|---|
-| Everything, one command | `make run` (or `docker compose up --build`) |
-| Only the pipeline (new snapshot) | `make pipeline` |
-| Only the app on existing data | `make app` |
+| Everything, one command | `just run` (or `docker compose up --build`) |
+| Only the pipeline (new snapshot) | `just pipeline` |
+| Only the app on existing data | `just app` |
 | One stage | `docker compose run --rm topic_model` |
 | One stage on a pinned data version | `SNAPSHOT_ID=<sid> docker compose run --rm trends` |
-| Rebuild the knowledge base after uploading papers | `make gcs-pull && docker compose run --rm rag` |
-| Offline, no Docker | `make local` |
-| Unit tests (inside the containers) | `make test` (or `make test-local` without Docker) |
+| Rebuild the knowledge base after uploading papers | `just gcs-pull && docker compose run --rm rag` |
+| Offline, no Docker | `just local` |
+| Unit tests (inside the containers) | `just test` (or `just test-local` without Docker) |

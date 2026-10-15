@@ -15,7 +15,7 @@
 | Folder | Run |
 |---|---|
 | `20261013T191658Z-eb705d/` | Docker run on the GCP VM `researchpulse-vm`, real Hacker News data, MiniLM embeddings |
-| `local-offline-sample_20261013T182521Z-fe0185/` | offline run with the synthetic sample and the TF-IDF backend (`make local`) |
+| `local-offline-sample_20261013T182521Z-fe0185/` | offline run with the synthetic sample and the TF-IDF backend (`just local`) |
 | `screenshots/` | the running app (dashboard, topic detail, researcher view, search) |
 
-New evidence: `make run && make evidence`, then commit `docs/evidence/<sid>/`.
+New evidence: `just run && just evidence`, then commit `docs/evidence/<sid>/`.

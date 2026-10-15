@@ -41,7 +41,7 @@ Paper file format and the step-by-step upload instructions are in
    `paper_id, authors, venue, year, url` too, e.g. `neurips_2024.jsonl`, `iclr_2025.csv`.
 2. Put them in `data/kb/raw/` and commit them (`git add data/kb/raw/… && git commit && git push`);
    keep each file under 50 MB.
-3. On the VM run `git pull`, then `docker compose run --rm rag` (or wait for the next `make pipeline`).
+3. On the VM run `git pull`, then `docker compose run --rm rag` (or wait for the next `just pipeline`).
 4. Check `data/rag/<sid>/manifest.json` (`papers_by_venue`, `kb_files`) and the retrieval demo in
    `data/rag/<sid>/retrieval_examples.json`.
 
