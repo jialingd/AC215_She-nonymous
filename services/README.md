@@ -10,7 +10,7 @@ services/<name>/
 ├── uv.lock           # pinned versions (uv sync --locked)
 ├── README.md         # what the container does, inputs/outputs, how to run it alone
 ├── src/<name>/main.py
-└── tests/            # unit tests, copied into the image and run inside the container (make test)
+└── tests/            # unit tests, copied into the image and run inside the container (just test)
                       # (ingestion, preprocessing, rag, trends)
 ```
 
@@ -33,7 +33,7 @@ logging, embeddings) is in [`../libs/rp_common`](../libs/rp_common/README.md).
 docker compose run --rm <service>                  # run one stage on the latest data
 SNAPSHOT_ID=<sid> docker compose run --rm <service> # run one stage on a pinned snapshot
 scripts/run_local.sh <service>                      # same, without Docker (uv venv)
-make lock                                           # refresh every uv.lock
-make test                                           # unit tests inside the ingestion, preprocessing, rag, trends containers
-make test-local                                     # same tests without Docker
+just lock                                           # refresh every uv.lock
+just test                                           # unit tests inside the ingestion, preprocessing, rag, trends containers
+just test-local                                     # same tests without Docker
 ```
