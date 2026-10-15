@@ -2,46 +2,49 @@
 # Changing a value here changes the `params` recorded in each stage's manifest.json.
 
 ingestion:
-  # "auto"  : collect from every real source that is available (Reddit/X need keys in .env,
-  #           Hacker News needs none). Falls back to the bundled synthetic sample only if no
-  #           real source returns data.
+  # "auto"  : collect from every enabled source below. Falls back to the bundled synthetic sample
+  #           only if no source returns data (sources whose collector is not written yet are skipped).
   # "api"   : like auto but fail instead of falling back.
   # "sample": always use the synthetic sample (offline demo / tests).
+  # Each source writes data/raw/<sid>/<name>.jsonl; record formats: services/ingestion/README.md
   mode: auto
-  hackernews:                       # official HN Algolia API, free, no key
+  hackernews:    # official HN Algolia API, free, no key  (IMPLEMENTED)
     enabled: true
     queries: ["LLM", "language model", "diffusion model", "reinforcement learning", "transformer",
               "neural network", "machine learning paper", "arxiv", "multimodal", "AI agent",
               "fine-tuning", "inference", "benchmark", "mixture of experts", "reasoning model"]
     days_back: 35
-    max_hits_per_query: 300         # stories + comments, newest first
+    max_hits_per_query: 300    # stories + comments, newest first
     include_comments: true
-  reddit:
-    subreddits:
-      - MachineLearning
-      - LocalLLaMA
-      - learnmachinelearning
-      - computervision
-      - reinforcementlearning
-      - LanguageTechnology
-      - deeplearning
-    posts_per_subreddit: 200        # newest posts per subreddit per run (Reddit caps listings at ~1000)
-    comments_per_post: 5            # top-level comments kept per post (0 to disable)
-    search_queries:                 # keyword searches across r/all-style search inside the subreddits above
-      - "test-time compute"
-      - "diffusion language model"
-      - "state space model"
-      - "mixture of experts"
-      - "agent benchmark"
-    search_limit: 50
-  x:
-    # Requires X_BEARER_TOKEN (paid API tier). Without it the X sample file is used.
-    accounts: [karpathy, ylecun, AndrewYNg, _akhaliq, iclr_conf, NeurIPSConf]
-    queries: ['"new paper" (LLM OR diffusion OR "vision transformer") lang:en -is:retweet']
-    max_results: 100
-  sample_files:
-    reddit: data/sample/reddit_sample.jsonl
-    x: data/sample/x_sample.jsonl
+  arxiv:         # arXiv API, no key  (collector: TODO)
+    enabled: true
+    categories: [cs.LG, cs.CL, cs.CV, cs.AI, cs.RO, stat.ML]
+    days_back: 35
+    max_results: 5000
+  kaggle:        # Meta Kaggle tables via the Kaggle API, needs KAGGLE_USERNAME / KAGGLE_KEY in .env  (TODO)
+    enabled: true
+    dataset: kaggle/meta-kaggle
+    tables: [Datasets, Competitions, Kernels, ForumTopics]
+    days_back: 35
+    keywords: [llm, language model, diffusion, transformer, vision, reinforcement learning, agent,
+               multimodal, fine-tuning, benchmark]
+  huggingface:   # Hugging Face Hub API, HF_TOKEN optional  (TODO)
+    enabled: true
+    kinds: [model, dataset, paper]
+    days_back: 35
+    limit: 2000
+  google_trends: # pytrends, no key, rate-limited  (TODO) - time series, not documents
+    enabled: true
+    keywords: [test-time compute, diffusion language model, on-device vlm, mixture of experts,
+               robot learning, vision transformer, mamba model, ai agent, reasoning model]
+    timeframe: today 3-m
+    geo: ""
+  sample_files:  # synthetic fallback (scripts/make_sample_data.py), one per source
+    hackernews: data/sample/hackernews_sample.jsonl
+    arxiv: data/sample/arxiv_sample.jsonl
+    kaggle: data/sample/kaggle_sample.jsonl
+    huggingface: data/sample/huggingface_sample.jsonl
+    google_trends: data/sample/google_trends_sample.jsonl
 
 preprocessing:
   min_chars: 40
@@ -83,12 +86,18 @@ trends:
   top_k: 5
 
 rag:
+  # Knowledge base for evidence-grounded explanations = research PAPERS (not the daily social data):
+  # conference papers (NeurIPS / ICML / ICLR) uploaded as files + arXiv papers from the pipeline.
+  # Paths are relative to DATA_ROOT (= ./data on the host). Paper file format: services/rag/README.md
+  kb_dir: kb/raw                 # put paper files here (jsonl / json / csv / parquet), synced with GCS
+  kb_sample_dir: sample/kb       # synthetic papers, used only when kb_dir is empty (offline demo)
+  include_pipeline_arxiv: true   # also index arXiv papers collected by ingestion (warehouse, platform=arxiv)
   embedding_backend: fastembed
   embedding_model: sentence-transformers/all-MiniLM-L6-v2
-  chunk_words: 120
-  chunk_overlap: 30
-  collection: researchpulse_posts
+  chunk_words: 200               # an abstract (~150-250 words) is usually one chunk
+  chunk_overlap: 40
+  collection: researchpulse_papers
   example_queries:
-    - "Which new methods are people using to scale inference-time reasoning?"
-    - "What are researchers saying about diffusion models for text generation?"
+    - "Which new methods scale inference-time reasoning in language models?"
+    - "What is known about diffusion models for text generation?"
   top_k: 5
