@@ -8,16 +8,18 @@ services/<name>/
 ├── pyproject.toml    # dependencies + console script `rp-<name>`
 ├── uv.lock           # pinned versions (uv sync --locked)
 ├── README.md         # what the container does, inputs/outputs, how to run it alone
-└── src/<name>/main.py
+├── src/<name>/main.py
+└── tests/            # unit tests, copied into the image and run inside the container (make test)
+                      # (ingestion, preprocessing, rag, trends)
 ```
 
 | Service | Type | Reads | Writes | README |
 |---|---|---|---|---|
-| `ingestion` | one-shot job | Reddit / X / HN APIs or `data/sample/` | `data/raw/<sid>/` | [→](ingestion/README.md) |
-| `preprocessing` | one-shot job | `raw/<sid>` | `processed/<sid>/`, `warehouse/posts.parquet` | [→](preprocessing/README.md) |
+| `ingestion` | one-shot job | HN, arXiv, Meta Kaggle, Hugging Face, Google Trends (or `data/sample/`) | `data/raw/<sid>/` | [→](ingestion/README.md) |
+| `preprocessing` | one-shot job | `raw/<sid>` | `processed/<sid>/` (incl. `google_trends.parquet`), `warehouse/posts.parquet` | [→](preprocessing/README.md) |
 | `topic_model` | one-shot job | warehouse | `topics/<sid>/` | [→](topic_model/README.md) |
 | `trends` | one-shot job | warehouse + topics | `trends/<sid>/` | [→](trends/README.md) |
-| `rag` | one-shot job | warehouse + topics | ChromaDB + `rag/<sid>/` | [→](rag/README.md) |
+| `rag` | one-shot job | paper knowledge base `data/kb/raw/` + arXiv from the warehouse | ChromaDB + `rag/<sid>/` | [→](rag/README.md) |
 | `api` | long-running | latest snapshots + ChromaDB | HTTP :8000 | [→](api/README.md) |
 
 The frontend lives in [`../frontend`](../frontend/README.md), and the shared code (snapshot IDs, manifests,
@@ -31,4 +33,6 @@ docker compose run --rm <service>                  # run one stage on the latest
 SNAPSHOT_ID=<sid> docker compose run --rm <service> # run one stage on a pinned snapshot
 scripts/run_local.sh <service>                      # same, without Docker (uv venv)
 make lock                                           # refresh every uv.lock
+make test                                           # unit tests inside the ingestion, preprocessing, rag, trends containers
+make test-local                                     # same tests without Docker
 ```
