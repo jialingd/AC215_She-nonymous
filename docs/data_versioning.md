@@ -6,12 +6,13 @@ Each pipeline run creates one **snapshot ID** (`<UTC timestamp>-<6 hex>`). Every
 
 ```
 data/
-├── raw/<sid>/{reddit,x,hn}.jsonl + manifest.json        ← ingestion
-├── processed/<sid>/{posts,rejected}.parquet + manifest   ← preprocessing
+├── raw/<sid>/{hackernews,arxiv,kaggle,huggingface,google_trends}.jsonl + manifest.json        ← ingestion
+├── processed/<sid>/{posts,rejected,google_trends}.parquet + manifest   ← preprocessing
 ├── warehouse/posts.parquet                               ← cumulative, deduplicated across snapshots
 ├── topics/<sid>/{doc_topics.parquet,topics.json,embeddings.npy} + manifest
 ├── trends/<sid>/{topic_daily.parquet,trends.json,backtest.json} + manifest
-├── rag/<sid>/{chunks.parquet,retrieval_examples.json} + manifest  (+ ChromaDB collection)
+├── rag/<sid>/{papers.parquet,chunks.parquet,retrieval_examples.json} + manifest  (+ ChromaDB collection)
+├── kb/raw/    ← paper files for the RAG knowledge base (uploaded by the team, synced with GCS)
 ├── experiments/{topic_model,trends}.jsonl                ← append-only experiment log
 └── <stage>/LATEST                                        ← newest snapshot id per stage
 ```
@@ -24,7 +25,7 @@ Example `manifest.json` (processed):
   "stage": "processed",
   "params": {"min_chars": 40, "english_only": true, "near_duplicate_threshold": 0.92, ...},
   "parents": [{"stage": "raw", "snapshot_id": "20261013T182521Z-fe0185",
-               "files": {"reddit.jsonl": "cf894d34…", "x.jsonl": "093625c3…"}}],
+               "files": {"hackernews.jsonl": "cf894d34…", "arxiv.jsonl": "093625c3…"}}],
   "files": [{"name": "posts.parquet", "sha256": "6250…", "bytes": 75769, "rows": 1022}, ...],
   "metrics": {"rows_in": 1490, "rows_out": 1022, "reject_reasons": {...}},
   "code_version": {"image_version": "0.2.0", "git_commit": "a1b2c3d"}

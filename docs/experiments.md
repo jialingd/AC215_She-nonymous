@@ -2,12 +2,16 @@
 
 ## Datasets
 
+> **Source switch (Oct 15).** The data sources changed from Reddit / X / HN to **arXiv, Meta Kaggle, Hugging Face, Hacker News and Google Trends**, and the RAG knowledge base is now a corpus of NeurIPS / ICML / ICLR + arXiv papers. The numbers below come from the earlier synthetic Reddit/X sample and the HN run on the VM; both experiments will be re-run on the new sources (the new synthetic sample is in `data/sample/`, and `notebooks/eda.ipynb` already uses it).
+
 | Dataset | Source | Size (MS2) | Notes |
 |---|---|---|---|
-| **Synthetic sample** (`data/sample/`) | `scripts/make_sample_data.py --days 49 --seed 215` | 1,490 raw → 1,022 clean posts (Reddit-like 581, X-like 441), 2026-08-25 to 2026-10-12 | 8 known topics: 3 growing (test-time compute, diffusion LMs, on-device VLMs), 4 flat, 1 fading (SSMs). Gives a **ground truth** for clustering (ARI) and trend detection. Includes junk rows (duplicates, short, Spanish) to exercise preprocessing |
+| **Synthetic sample** (`data/sample/`) | `scripts/make_sample_data.py --days 49 --seed 215` | 1,490 raw → 1,022 clean posts (Reddit-like 581, X-like 441; the earlier sample, generated before the source switch), 2026-08-25 to 2026-10-12 | 8 known topics: 3 growing (test-time compute, diffusion LMs, on-device VLMs), 4 flat, 1 fading (SSMs). Gives a **ground truth** for clustering (ARI) and trend detection. Includes junk rows (duplicates, short, Spanish) to exercise preprocessing |
 | **Hacker News** | Algolia API, 15 AI/ML queries, stories + comments, last 35 days | collected on the VM run | real public discussion; no key needed |
-| **Reddit** | Data API via PRAW, 7 subreddits + 5 keyword searches | pending app approval | collector implemented; switches on when the keys are in `.env` |
-| **X** | API v2 recent search | needs a paid token | collector implemented |
+| **arXiv** | arXiv API, AI/ML categories | collector in progress | papers per topic per day; also feeds the RAG knowledge base |
+| **Meta Kaggle** | Kaggle API, Datasets / Competitions / Kernels / ForumTopics tables | collector in progress | needs `KAGGLE_USERNAME` / `KAGGLE_KEY` |
+| **Hugging Face** | Hub API: models, datasets, daily papers | collector in progress | `HF_TOKEN` optional |
+| **Google Trends** | pytrends, keyword × day interest | collector in progress | time series, used as a trend feature, not documents |
 
 Each run appends to `data/warehouse/posts.parquet`. Daily runs (cron, see setup_vm.md) build up the time series that real backtesting needs.
 
@@ -82,7 +86,7 @@ At the latest date (2026-10-12) the rule score ranks **diffusion LMs #1 and on-d
 
 ## Next iteration (MS3)
 
-1. Daily real collection (HN now, Reddit once approved) for 3–4 weeks, then rerun both experiments on real data and report coherence (c_v) plus a small human evaluation of topic labels.
+1. Daily real collection (HN now; arXiv, Meta Kaggle, Hugging Face and Google Trends as their collectors land) for 3–4 weeks, then rerun both experiments on real data and report coherence (c_v) plus a small human evaluation of topic labels.
 2. Topic tracking over time: `topics_over_time` or a frozen model with `transform()` to remove the leakage above. Merge and split detection.
 3. Prediction model: gradient-boosted trees vs logistic regression. Add multivariate features (co-rising neighbor topics, linked-paper velocity). Report precision@K, recall and lead time, as defined in MS1.
 4. LLM topic labels and evidence-grounded explanations (Gemini), deployed on Cloud Run.

@@ -47,7 +47,7 @@ If `docker` is not found, the startup script is still running. Wait 2–3 minute
 git clone https://github.com/<org>/<repo>.git researchpulse
 cd researchpulse && git checkout milestone2
 make setup            # creates .env
-nano .env             # add REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET when approved; set AUTHOR_HASH_SALT
+nano .env             # add KAGGLE_USERNAME / KAGGLE_KEY, HF_TOKEN, GEMINI_API_KEY when needed; set AUTHOR_HASH_SALT
 ```
 
 ## 4. Run
@@ -99,6 +99,6 @@ crontab -e
 | `chromadb/chroma:<tag> not found` | set `CHROMA_IMAGE_TAG` in `.env` to the version in `services/rag/uv.lock` (`grep -A1 'name = "chromadb"' services/rag/uv.lock`), or `latest` |
 | `uv sync --locked` fails during build | the lock file is stale: run `make lock` and rebuild |
 | topic_model is slow on its first run | it downloads the MiniLM model (~90 MB) to `data/.model_cache` once; UMAP/numba JIT takes ~20 s |
-| `ingestion` says "using SYNTHETIC sample" | no real source returned data; check the HN/Reddit errors above that line in `docker compose logs ingestion` |
+| `ingestion` says "using SYNTHETIC sample" | no real source returned data; check the per-source errors above that line in `docker compose logs ingestion` |
 | API returns 503 "No 'trends' data yet" | the pipeline has not finished, or a stage failed: `docker compose ps -a` (look for non-zero exit codes) |
 | Out of memory while building or fitting | `docker compose build --parallel 1`, or temporarily resize the VM to e2-standard-4 |

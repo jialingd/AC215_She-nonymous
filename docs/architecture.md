@@ -9,10 +9,13 @@ and cloud services connect from development to deployment.
 ResearchPulse answers one question for researchers: *which AI/ML topics are still small but growing,
 and why?* To answer it the app needs to:
 
-1. collect public discussion (Reddit, X, Hacker News) every day,
-2. clean it and group posts into topics,
-3. score topics by how fast they are emerging,
-4. show the ranking, the evidence posts and an explanation in a web app.
+1. collect public AI/ML activity every day: **arXiv** papers, **Meta Kaggle** (datasets, competitions,
+   notebooks, forum topics), **Hugging Face** (models, datasets, daily papers), **Hacker News**
+   discussion, and **Google Trends** search interest,
+2. clean it and group the documents into topics,
+3. score topics by how fast they are emerging across these sources,
+4. explain each trend with evidence from a **paper knowledge base** (NeurIPS / ICML / ICLR papers
+   plus arXiv), and show the ranking, evidence and explanation in a web app.
 
 ## 2. Solution architecture
 
@@ -29,10 +32,10 @@ and why?* To answer it the app needs to:
 | Block | Where | Interface |
 |---|---|---|
 | Interactive notebook (EDA) | `notebooks/eda.ipynb` | human, Jupyter |
-| ML pipeline: data collector | `services/ingestion` | CLI / Docker Compose (one-shot job) |
+| ML pipeline: data collector | `services/ingestion`: one module per source (HN implemented; arXiv, Kaggle, Hugging Face, Google Trends interfaces ready for teammates) | CLI / Docker Compose (one-shot job) |
 | ML pipeline: data processor | `services/preprocessing` | CLI / Docker Compose |
 | ML pipeline: model training | `services/topic_model` (BERTopic), `services/trends` (emerging score + backtest) | CLI / Docker Compose |
-| ML pipeline: knowledge-base builder | `services/rag` (chunk → embed → ChromaDB) | CLI / Docker Compose |
+| ML pipeline: knowledge-base builder | `services/rag`: conference + arXiv papers → chunk → embed → ChromaDB | CLI / Docker Compose |
 | Model deploy | the api loads the **latest versioned snapshot** of every stage (`data/<stage>/LATEST`); a new pipeline run = a new model version served on next request | file contract |
 | Backend: API service | `services/api` (FastAPI) | HTTP :8000 |
 | Backend: vector DB service | `chromadb/chroma:1.5.9` container | HTTP :8001 (internal :8000) |
@@ -45,9 +48,9 @@ and why?* To answer it the app needs to:
 |---|---|---|
 | **Source control**: GitHub | code, Dockerfiles, `uv.lock`, configs, docs, evidence | ✅ |
 | **Artifact registry**: Google Artifact Registry | the 7 container images, tagged `0.2.0` and `<git sha>` | ✅ script: `make push-images` |
-| **Data store**: `data/` on the VM's persistent disk, mirrored to a **GCS bucket** | raw / processed snapshots, cumulative warehouse, manifests, experiment logs | ✅ on disk; `make gcs-push` / `gcs-pull` |
+| **Data store**: `data/` on the VM's persistent disk, mirrored to a **GCS bucket** | raw / processed snapshots, cumulative warehouse, Google Trends tables, uploaded paper files (`data/kb/raw/`), manifests, experiment logs | ✅ on disk; `make gcs-push` / `gcs-pull` |
 | **Model artifacts** | `topics/<sid>/` (topic assignments, keywords, `embeddings.npy`, `embedder.joblib`), `trends/<sid>/` (scores, backtest, model version in manifest) | ✅ versioned by snapshot ID, synced to GCS |
-| **Knowledge base**: ChromaDB | post chunks + MiniLM embeddings + metadata (platform, community, day, topic) | ✅ persisted in `data/chroma_server` |
+| **Knowledge base**: ChromaDB | paper chunks (NeurIPS / ICML / ICLR + arXiv) + MiniLM embeddings + metadata (venue, year, title, url); source files in `data/kb/raw/` | ✅ persisted in `data/chroma_server` |
 
 ### Diagram
 
@@ -68,7 +71,7 @@ flowchart TB
             ING["ingestion<br/>Data collector"] --> PRE["preprocessing<br/>Data processor"]
             PRE --> TM["topic_model<br/>BERTopic"]
             TM --> TR["trends<br/>emerging score"]
-            TM --> RAG["rag<br/>chunk · embed"]
+            PRE -->|arXiv papers| RAG["rag<br/>papers · chunk · embed"]
         end
         subgraph BACK["Backend"]
             direction TB
@@ -84,7 +87,7 @@ flowchart TB
         GH[("Source control<br/>GitHub")]
         GAR[("Artifact registry<br/>GAR images")]
         DATA[("Data store<br/>data/ snapshots ⇄ GCS")]
-        KB[("Knowledge base<br/>ChromaDB collection")]
+        KB[("Knowledge base<br/>paper files · ChromaDB")]
     end
 
     DS --> NB
@@ -96,6 +99,7 @@ flowchart TB
     API --> VDB
     API -.->|explain| LLM
     RAG --> VDB
+    KB -.->|uploaded paper files| RAG
     VDB --- KB
     PIPE --> DATA
     API --> DATA
@@ -122,7 +126,7 @@ flowchart LR
                 subgraph JOBS["one-shot pipeline jobs (exit 0 → next starts)"]
                     direction LR
                     I["ingestion"] --> P["preprocessing"] --> T["topic_model"] --> TRD["trends"]
-                    T --> R["rag"]
+                    P --> R["rag"]
                 end
                 C["chromadb<br/>:8000 → host :8001"]
                 A["api (FastAPI)<br/>:8000"]
@@ -146,7 +150,7 @@ flowchart LR
     A --> PD
     C --> PD
     PD <-->|make gcs-push / gcs-pull| GCS
-    I -->|HTTPS 443| EXT["Reddit · X · HN Algolia APIs"]
+    I -->|HTTPS 443| EXT["HN Algolia · arXiv · Kaggle · Hugging Face · Google Trends"]
     JUP -.->|reads snapshots| GCS
 ```
 
@@ -156,7 +160,7 @@ flowchart LR
 | api (FastAPI) | 8000 | Swagger at `/docs`; reads `data/` and queries ChromaDB |
 | chromadb | host 8001 → container 8000 | persistent (`IS_PERSISTENT=TRUE`), data in `data/chroma_server` |
 | pipeline jobs | none | one-shot; ordered with `depends_on: service_completed_successfully` |
-| external APIs | HTTPS 443 | Reddit (PRAW), X API v2, HN Algolia, Gemini |
+| external APIs | HTTPS 443 | HN Algolia, arXiv API, Kaggle API (Meta Kaggle), Hugging Face Hub, Google Trends, Gemini |
 | GAR / GCS | HTTPS 443 | `make push-images`, `make pull-images`, `make gcs-push`, `make gcs-pull` |
 
 ## 4. Lecture 12 checklist
@@ -166,7 +170,7 @@ flowchart LR
 | Screenflow & wireframes | 3 screens from the MS1 mock-up, implemented in `frontend/` | ✅ |
 | Process: users / data scientists / developers | §2 | ✅ |
 | Interactive notebooks | `notebooks/eda.ipynb` (executed, outputs saved) | ✅ |
-| ML pipeline: collector → processor → training → deploy | `ingestion → preprocessing → topic_model/trends → rag`, served by `api` | ✅ |
+| ML pipeline: collector → processor → training → deploy | `ingestion → preprocessing → topic_model/trends`, `rag` builds the paper index, served by `api` | ✅ (HN collector live; 4 collectors pending from teammates) |
 | LLMs | Gemini explanation endpoint (optional key) | 🟡 placeholder without key; MS3 |
 | Frontend / backend / vector DB | `frontend`, `api`, `chromadb` | ✅ |
 | Source control | GitHub | ✅ |

@@ -1,68 +1,89 @@
 # Pipeline design
 
+```mermaid
+flowchart LR
+    subgraph DAILY["Daily trend pipeline"]
+        direction LR
+        SRC["HN · arXiv · Meta Kaggle<br/>Hugging Face · Google Trends<br/>(or synthetic sample)"] --> ING["ingestion<br/>raw/{sid}/*.jsonl"]
+        ING --> PRE["preprocessing<br/>posts.parquet + warehouse<br/>google_trends.parquet"]
+        PRE --> TM["topic_model<br/>BERTopic"]
+        TM --> TR["trends<br/>scores + backtest"]
+    end
+    subgraph KB["Knowledge base"]
+        direction LR
+        FILES[("paper files<br/>NeurIPS · ICML · ICLR<br/>data/kb/raw")] --> RAG["rag<br/>normalize · chunk · embed"]
+    end
+    PRE -->|arXiv papers| RAG
+    RAG --> CH[("ChromaDB")]
+    TR --> API["api (FastAPI) :8000"]
+    CH --> API
+    API --> FE["frontend :8080"]
 ```
-            ┌─────────────┐   raw jsonl    ┌───────────────┐  posts.parquet  ┌─────────────┐
- Reddit ───►│             │──────────────►│               │───────────────►│             │
- X ────────►│  ingestion  │               │ preprocessing │  + warehouse    │ topic_model │
- HN ───────►│             │               │               │                 │  (BERTopic) │
- sample ───►└─────────────┘               └───────────────┘                 └──────┬──────┘
-                                                                   doc_topics      │
-                                              ┌────────────────────────────────────┤
-                                              ▼                                    ▼
-                                       ┌─────────────┐                      ┌─────────────┐
-                                       │   trends    │                      │     rag     │──► ChromaDB
-                                       │ (scores +   │                      │ chunk+embed │
-                                       │  backtest)  │                      └──────┬──────┘
-                                       └──────┬──────┘                             │
-                                              └──────────────┬─────────────────────┘
-                                                             ▼
-                                                    ┌────────────────┐      ┌──────────┐
-                                                    │  api (FastAPI) │◄────►│ frontend │ :8080
-                                                    └────────────────┘      └──────────┘
-```
+
+Every stage writes `data/<stage>/<sid>/` with a `manifest.json` (see [data_versioning.md](data_versioning.md)).
+Pipeline containers are one-shot jobs ordered with `depends_on: service_completed_successfully`.
 
 ## Stages
 
 ### 1. ingestion (`services/ingestion`)
 
-- **Reddit:** PRAW, read-only OAuth. Collects the newest posts from 7 AI/ML subreddits, the top 5 comments per post, and keyword searches. Settings are in `configs/pipeline.yaml → ingestion.reddit`.
-- **X:** API v2 `search_recent_tweets` over curated accounts and queries. Needs a paid bearer token.
-- **Hacker News:** Algolia API, no key needed. Collects stories and comments matching 15 AI/ML queries from the last 35 days.
-- **Modes:**
-  - `auto`: use every source that is available; fall back to the synthetic sample only if nothing is collected
+One collector module per source in `src/ingestion/sources/`; each yields records in a fixed format
+(documented in the module and in [services/ingestion/README.md](../services/ingestion/README.md)).
+
+| Source | Status | What |
+|---|---|---|
+| Hacker News | ✅ implemented | Algolia API, no key; stories + comments for 15 AI/ML queries, last 35 days |
+| arXiv | interface ready, collector by a teammate | new papers in cs.LG / cs.CL / cs.CV / cs.AI / cs.RO / stat.ML |
+| Meta Kaggle | interface ready, collector by a teammate | Datasets, Competitions, Kernels, ForumTopics tables (Kaggle API key) |
+| Hugging Face | interface ready, collector by a teammate | new models, datasets, daily papers |
+| Google Trends | interface ready, collector by a teammate | daily search interest per keyword (time series) |
+
+- **Modes** (`INGESTION_MODE` or `ingestion.mode`):
+  - `auto`: run every enabled source; fall back to the synthetic sample only if nothing is collected
   - `api`: same, but fail instead of falling back
   - `sample`: synthetic sample only
-- One failing source never kills the run. Rows are deduplicated by ID within a snapshot.
+- A collector that is not written yet is skipped with a log line; one failing source never kills the run.
+  Rows are deduplicated by ID within a snapshot.
 
 ### 2. preprocessing (`services/preprocessing`)
 
-1. Normalize the three sources into one schema: `post_id, platform, kind, community, author_hash, created_at, text, title, score, num_comments, url, arxiv_ids, github_urls, synthetic, snapshot_id`.
+1. Normalize every source into one schema: `post_id, platform, kind, community, author_hash, created_at,
+   text, title, score, num_comments, url, arxiv_ids, github_urls, synthetic, snapshot_id`
+   (`platform` ∈ `hn, arxiv, kaggle, hf`; normalizers in `sources.py`).
 2. Validate: missing IDs, bad timestamps and future timestamps are rejected.
 3. Clean text: unescape HTML, flatten markdown links, collapse whitespace.
 4. Filter on length (40–4000 characters) and keep English only (langdetect).
 5. Remove exact duplicates by ID and by text, then near-duplicates (Jaccard ≥ 0.92 on word 5-shingles).
 6. Hash author IDs with a salted SHA-256.
 7. Extract arXiv IDs and GitHub links.
+8. Google Trends rows go to their own table, `processed/<sid>/google_trends.parquet` (keyword × day).
 
-Rejected rows are written with a reason (`rejected.parquet`) so you can audit them. Each snapshot is merged into `warehouse/posts.parquet`, which is the incremental, time-indexed store needed for trend detection. Newer engagement counts win.
+Rejected rows are written with their reason to `rejected.parquet`. Clean posts are appended to the
+cumulative `warehouse/posts.parquet` (dedup on `post_id`; synthetic rows never mix with real data).
 
 ### 3. topic_model (`services/topic_model`)
 
-See [experiments.md](experiments.md). It fits on the whole warehouse and writes topic assignments, keywords, representative posts (closest to the topic centroid) and the embeddings.
+Embeds all warehouse documents (MiniLM via fastembed), clusters them with BERTopic (UMAP + HDBSCAN),
+and writes topic assignments, c-TF-IDF keywords, representative documents (closest to the topic
+centroid) and the embeddings. With `TOPIC_EXPERIMENTS=1` a small grid against KMeans is logged.
 
 ### 4. trends (`services/trends`)
 
-1. Builds a topic × day table: posts, engagement, unique authors, communities, and counts per platform.
+1. Builds a topic × day table: posts, engagement, unique authors, communities, and counts per platform
+   (`hn, arxiv, kaggle, hf`), so a topic rising on several sources is flagged as cross-platform.
 2. Computes features as of a given date, ranks topics, and runs the backtest.
-3. `trends.json` is what dashboard screen 1 shows.
+3. `trends.json` is what dashboard screen 1 shows. Google Trends interest is the next feature to add.
 
 ### 5. rag (`services/rag`)
 
+Builds the paper knowledge base: conference paper files from `data/kb/raw/` plus arXiv papers from the
+warehouse → normalize, dedup → chunk → embed → ChromaDB. Reuses the collection when nothing changed.
 See [rag.md](rag.md).
 
 ### 6. api and frontend
 
 See README §7. The API reads only versioned outputs, so the app always shows one consistent snapshot.
+*Why is it rising* retrieves papers for the topic's keywords from the knowledge base.
 
 ## Run instructions
 
@@ -73,6 +94,6 @@ See README §7. The API reads only versioned outputs, so the app always shows on
 | Only the app on existing data | `make app` |
 | One stage | `docker compose run --rm topic_model` |
 | One stage on a pinned data version | `SNAPSHOT_ID=<sid> docker compose run --rm trends` |
+| Rebuild the knowledge base after uploading papers | `make gcs-pull && docker compose run --rm rag` |
 | Offline, no Docker | `make local` |
-| Unit tests | `make test` |
-| Save logs + outputs as evidence | `make evidence` |
+| Unit tests (inside the containers) | `make test` (or `make test-local` without Docker) |
