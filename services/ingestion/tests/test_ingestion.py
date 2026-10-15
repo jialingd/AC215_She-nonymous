@@ -1,4 +1,4 @@
-"""Unit tests for the ingestion container (run inside it: `make test`). No network needed."""
+"""Unit tests for the ingestion container (run inside it: `just test`). No network needed."""
 import json
 
 import pytest
