@@ -1,0 +1,55 @@
+"""Knowledge-base loading: any supported file layout -> one row per paper."""
+import json
+
+import pandas as pd
+
+from rag.main import dedup_papers, fingerprint, kb_files, load_kb_files, make_chunks
+
+ABS = "We propose a new method for test-time compute scaling and evaluate it on reasoning benchmarks."
+
+
+def test_load_jsonl_and_csv_with_aliases(tmp_path):
+    (tmp_path / "neurips_2024.jsonl").write_text(json.dumps(
+        {"id": "n1", "title": "Paper A", "summary": ABS, "authors": ["X", "Y"], "year": 2024}) + "\n")
+    pd.DataFrame([{"paper_id": "i1", "title": "Paper B", "abstract": ABS, "authors": "X; Y",
+                   "conference": "iclr", "date": "2025-04-24", "link": "u"}]).to_csv(tmp_path / "more.csv", index=False)
+    (tmp_path / "notes.txt").write_text("ignored")
+    files = kb_files(tmp_path)
+    assert [f.name for f in files] == ["more.csv", "neurips_2024.jsonl"]
+    kb = load_kb_files(files).set_index("paper_id")
+    assert kb.loc["n1", "venue"] == "NeurIPS" and kb.loc["n1", "year"] == 2024   # venue from file name
+    assert kb.loc["i1", "venue"] == "ICLR" and kb.loc["i1", "year"] == 2025 and kb.loc["i1", "authors"] == ["X", "Y"]
+
+
+def test_rows_without_abstract_are_dropped(tmp_path):
+    (tmp_path / "icml.jsonl").write_text(json.dumps({"paper_id": "a", "title": "T", "abstract": "short"}) + "\n")
+    assert load_kb_files(kb_files(tmp_path)).empty
+
+
+def test_dedup_prefers_conference_version():
+    df = pd.DataFrame([
+        {"paper_id": "2501.1", "title": "Same Title!", "abstract": ABS, "authors": [], "venue": "arXiv",
+         "year": 2025, "published": pd.NaT, "url": "", "source": "arxiv"},
+        {"paper_id": "icml-7", "title": "same title", "abstract": ABS, "authors": [], "venue": "ICML",
+         "year": 2025, "published": pd.NaT, "url": "", "source": "conference"},
+    ])
+    out = dedup_papers(df)
+    assert list(out["paper_id"]) == ["icml-7"]
+
+
+def test_chunks_carry_paper_metadata():
+    papers = pd.DataFrame([{"paper_id": "p1", "title": "T", "abstract": ABS, "authors": [], "venue": "ICLR",
+                            "year": 2025, "published": pd.NaT, "url": "u", "source": "conference"}])
+    papers["year"] = papers["year"].astype("Int64")
+    c = make_chunks(papers, {"chunk_words": 200, "chunk_overlap": 40}).iloc[0]
+    assert c.chunk_id == "p1#0" and c.community == "ICLR 2025" and c.day == "2025-01-01" and c.text.startswith("T. ")
+
+
+def test_fingerprint_changes_with_content(tmp_path):
+    f = tmp_path / "a.jsonl"
+    f.write_text("1")
+    cfg = {"chunk_words": 200, "chunk_overlap": 40, "collection": "c"}
+    a = fingerprint([f], [], cfg, "m")
+    assert a == fingerprint([f], [], cfg, "m")
+    f.write_text("2")
+    assert a != fingerprint([f], [], cfg, "m")
