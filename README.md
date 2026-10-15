@@ -7,14 +7,8 @@ ResearchPulse collects public AI/ML discussion from Reddit, X and Hacker News. I
 MS2 delivers a reproducible, containerized pipeline. One command runs everything:
 
 ```mermaid
-flowchart LR
-    subgraph SRC["Data sources"]
-        direction TB
-        RD["Reddit · PRAW"]
-        XX["X · API v2"]
-        HN["Hacker News · Algolia"]
-        SM["synthetic sample<br/>(offline demo)"]
-    end
+flowchart TB
+    SRC["<b>data sources</b><br/>Reddit · X · Hacker News<br/>(or synthetic sample offline)"]
     SRC --> ING["<b>ingestion</b><br/>raw/{sid}/*.jsonl"]
     ING --> PRE["<b>preprocessing</b><br/>normalize · clean · dedup · hash authors<br/>warehouse/posts.parquet"]
     PRE --> TM["<b>topic_model</b><br/>MiniLM → BERTopic<br/>topics/{sid}"]
