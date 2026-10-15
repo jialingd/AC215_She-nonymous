@@ -2,18 +2,19 @@
 
 **AC215 Milestone 2: MLOps infrastructure** · Haoyang Yu, Esther Li, Bernice Yuan, Jialing Deng
 
-ResearchPulse collects public AI/ML discussion from Reddit, X and Hacker News. It groups posts into semantic topics and ranks the topics that are small now but growing. Each trend comes with the evidence posts behind it.
+ResearchPulse collects public AI/ML activity from arXiv, Meta Kaggle, Hugging Face, Hacker News and Google Trends. It groups the documents into semantic topics and ranks the topics that are small now but growing. Each trend is explained with evidence retrieved from a knowledge base of NeurIPS, ICML, ICLR and arXiv papers.
 
 MS2 delivers a reproducible, containerized pipeline. One command runs everything:
 
 ```mermaid
 flowchart TB
-    SRC["<b>data sources</b><br/>Reddit · X · Hacker News<br/>(or synthetic sample offline)"]
+    SRC["<b>data sources</b><br/>arXiv · Meta Kaggle · Hugging Face<br/>Hacker News · Google Trends<br/>(or synthetic sample offline)"]
     SRC --> ING["<b>ingestion</b><br/>raw/{sid}/*.jsonl"]
     ING --> PRE["<b>preprocessing</b><br/>normalize · clean · dedup · hash authors<br/>warehouse/posts.parquet"]
     PRE --> TM["<b>topic_model</b><br/>MiniLM → BERTopic<br/>topics/{sid}"]
     TM --> TR["<b>trends</b><br/>features · emerging score · backtest<br/>trends/{sid}"]
-    TM --> RAG["<b>rag</b><br/>chunk · embed<br/>rag/{sid}"]
+    PRE -->|arXiv papers| RAG["<b>rag</b><br/>paper knowledge base<br/>chunk · embed"]
+    KB[("<b>paper files</b><br/>NeurIPS · ICML · ICLR<br/>data/kb/raw")] --> RAG
     RAG --> CH[("<b>chromadb</b><br/>vector DB")]
     TR --> API["<b>api</b><br/>FastAPI :8000"]
     CH --> API
@@ -64,11 +65,11 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 ├── configs/pipeline.yaml       # every stage's parameters (recorded in each manifest)
 ├── libs/rp_common/             # shared lib: snapshot ids, manifests, logging, embeddings
 ├── services/
-│   ├── ingestion/              # Reddit (PRAW) · X (tweepy) · Hacker News (Algolia) → raw jsonl
+│   ├── ingestion/              # HN (implemented) · arXiv · Meta Kaggle · Hugging Face · Google Trends → raw jsonl
 │   ├── preprocessing/          # normalize · validate · clean · language filter · dedup · hash authors → parquet
 │   ├── topic_model/            # fastembed MiniLM embeddings → BERTopic (UMAP+HDBSCAN+c-TF-IDF) | KMeans
 │   ├── trends/                 # topic×day features → rule score, 3 baselines, logistic regression, backtest
-│   ├── rag/                    # chunk → embed → ChromaDB + retrieval demo
+│   ├── rag/                    # paper knowledge base (conference files + arXiv) → chunk → embed → ChromaDB
 │   └── api/                    # FastAPI backend for the app
 │       (each: Dockerfile + pyproject.toml + uv.lock + src/ + tests/ + README.md)
 ├── frontend/                   # static app (3 screens from MS1) served by nginx, proxies /api
@@ -82,11 +83,11 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 
 | Container | Input | Output (`data/<stage>/<snapshot_id>/`) | Key libraries |
 |---|---|---|---|
-| `ingestion` | Reddit / X / HN APIs, or `data/sample` | `raw/…/{reddit,x,hn}.jsonl` | praw, tweepy, urllib |
-| `preprocessing` | raw snapshot | `processed/…/posts.parquet`, `rejected.parquet`, plus the cumulative `warehouse/posts.parquet` | pandas, pyarrow, langdetect |
+| `ingestion` | HN / arXiv / Kaggle / Hugging Face / Google Trends APIs, or `data/sample` | `raw/…/{hackernews,arxiv,kaggle,huggingface,google_trends}.jsonl` | urllib (+ the collectors' libraries as they land) |
+| `preprocessing` | raw snapshot | `processed/…/posts.parquet`, `rejected.parquet`, `google_trends.parquet`, plus the cumulative `warehouse/posts.parquet` | pandas, pyarrow, langdetect |
 | `topic_model` | warehouse | `topics/…/{doc_topics.parquet, topics.json, embeddings.npy}` | fastembed (ONNX MiniLM), BERTopic, UMAP, HDBSCAN |
 | `trends` | warehouse + topics | `trends/…/{topic_daily.parquet, trends.json, backtest.json}` | pandas, scikit-learn |
-| `rag` | warehouse + topics | ChromaDB collection + `rag/…/{chunks.parquet, retrieval_examples.json}` | chromadb, fastembed |
+| `rag` | paper files in `data/kb/raw/` + arXiv from the warehouse | ChromaDB collection + `rag/…/{papers.parquet, chunks.parquet, retrieval_examples.json}` | chromadb, fastembed |
 | `chromadb` | n/a | vector DB server (`chromadb/chroma:1.5.9`) | n/a |
 | `api` | latest snapshots + ChromaDB | REST API on :8000 | FastAPI, uvicorn |
 | `frontend` | `/api/*` | web app on :8080 | nginx, vanilla JS |
@@ -101,7 +102,7 @@ Full GCP VM walkthrough: [docs/setup_vm.md](docs/setup_vm.md).
 
 ```bash
 git clone <repo> researchpulse && cd researchpulse && git checkout milestone2
-make setup                 # creates .env from .env.example; add Reddit keys if you have them
+make setup                 # creates .env from .env.example; add API keys (Kaggle, Hugging Face, Gemini) if you have them
 make run                   # build + run pipeline + start app   (first build ≈ 5–8 min)
 make logs                  # follow all container logs
 make evidence              # copy logs + outputs of this run into docs/evidence/<snapshot_id>/
@@ -109,16 +110,17 @@ make pipeline              # collect again → new snapshot (run daily to grow t
 make stop
 ```
 
-Data sources depend on what `.env` contains:
+Data sources (one collector module each in `services/ingestion/src/ingestion/sources/`):
 
-| `.env` | What gets collected |
-|---|---|
-| nothing | Hacker News (no key needed). If HN is unreachable, the synthetic sample |
-| `REDDIT_CLIENT_ID/SECRET` | Reddit + HN |
-| `X_BEARER_TOKEN` | adds X |
-| `INGESTION_MODE=sample` | synthetic sample only (offline demo) |
+| Source | Status | `.env` |
+|---|---|---|
+| Hacker News | ✅ implemented | none |
+| arXiv | interface ready, collector in progress | none |
+| Meta Kaggle | interface ready, collector in progress | `KAGGLE_USERNAME`, `KAGGLE_KEY` |
+| Hugging Face | interface ready, collector in progress | `HF_TOKEN` (optional) |
+| Google Trends | interface ready, collector in progress | none |
 
-Reddit app approval is pending under Reddit's Responsible Builder Policy. The Reddit collector is implemented and turns on as soon as the keys are added.
+A source whose collector is not written yet is skipped with a log line. If no source returns data, the synthetic sample is used; `INGESTION_MODE=sample` forces it (offline demo).
 
 Without Docker (debugging): `make local` runs every stage in its own uv venv. It uses the TF-IDF embedding fallback, so no model download is needed.
 
@@ -162,12 +164,12 @@ Results, datasets, hyperparameters, model versions and next steps are in [docs/e
 
 ## 6. RAG pipeline (LLM track)
 
-Posts are chunked into 120-word windows with 30 words of overlap. Chunks are embedded with MiniLM and stored in a ChromaDB collection along with their metadata (platform, community, day, topic ID, url). Each run executes `rag.example_queries` and writes the results to `retrieval_examples.json`.
+The knowledge base is a corpus of **papers**, separate from the daily trend data: NeurIPS / ICML / ICLR papers uploaded by the team as files in `data/kb/raw/` (synced with the GCS bucket), plus the arXiv papers collected by the pipeline. Papers are normalized, deduplicated (the conference version wins over its arXiv preprint), chunked (200-word windows, 40 overlap), embedded with MiniLM and stored in ChromaDB with their metadata (venue, year, title, url). If nothing changed since the last run, the collection is reused. Each run writes `retrieval_examples.json`. How to add your papers and the file format: [services/rag/README.md](services/rag/README.md).
 
 The API uses the same retriever:
 
 - `GET /api/search?q=` returns the top-k matching chunks.
-- `GET /api/topics/{id}/explain` retrieves evidence for one topic. If `GEMINI_API_KEY` is set, it asks Gemini for a grounded explanation; otherwise it returns a placeholder explanation along with the evidence.
+- `GET /api/topics/{id}/explain` retrieves papers from the knowledge base for one topic's keywords. If `GEMINI_API_KEY` is set, it asks Gemini for a grounded explanation; otherwise it returns a placeholder explanation along with the evidence.
 
 A worked query → context example is in [docs/rag.md](docs/rag.md).
 
@@ -202,7 +204,7 @@ There is also an evidence-search page that shows the RAG retrieval directly.
 
 ## 9. Responsible data use
 
-- We collect only public posts and comments.
+- We collect only public data: papers, public Kaggle and Hugging Face metadata, HN posts and comments, and aggregated Google Trends interest.
 - Author names are replaced by salted SHA-256 hashes during preprocessing; raw usernames are never written past the raw layer.
 - `.env` and all generated data are git-ignored.
 - The synthetic sample is labelled `synthetic: true` and is never mixed into a warehouse that contains real data.

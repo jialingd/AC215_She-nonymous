@@ -47,7 +47,7 @@ reset-data:      ## delete generated data (keeps data/sample)
 lock:            ## refresh uv.lock for every container
 	for s in $(PIPELINE) api; do (cd services/$$s && uv lock); done
 
-TESTED := preprocessing rag trends
+TESTED := ingestion preprocessing rag trends
 
 test: setup      ## unit tests, run INSIDE the preprocessing / rag / trends containers (rebuilds them)
 	$(COMPOSE) build $(TESTED)
