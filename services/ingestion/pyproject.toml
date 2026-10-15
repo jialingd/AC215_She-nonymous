@@ -2,11 +2,11 @@
 name = "rp-ingestion"
 version = "0.2.0"
 description = "ResearchPulse ingestion container"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.10"
 dependencies = [
     "rp-common",
-    "praw>=7.8",
-    "tweepy>=4.14",]
+    # collectors add their libraries here (e.g. arxiv, kaggle, huggingface_hub, pytrends), then run `make lock`
+]
 
 [project.scripts]
 rp-ingestion = "ingestion.main:main"
@@ -20,3 +20,4 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ingestion"]
+
