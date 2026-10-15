@@ -27,6 +27,7 @@ log = get_logger("api")
 app = FastAPI(title="ResearchPulse API", version="0.2.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 WATCHLIST: set[int] = set()
+PLATFORMS = ("hn", "arxiv", "kaggle", "hf")  # per-source columns in trends/topic_daily.parquet
 
 
 # --------------------------------------------------------------------------- data access
@@ -131,7 +132,7 @@ def topic_detail(topic_id: int):
         "topic": meta,
         "trend": trend,
         "daily": [{"day": str(r.day.date()), "posts": int(r.posts), "unique_authors": int(r.unique_authors),
-                   "reddit": int(r.reddit), "x": int(r.x), "hn": int(getattr(r, "hn", 0))} for r in series.itertuples()],
+                   **{p: int(getattr(r, p, 0)) for p in PLATFORMS}} for r in series.itertuples()],
         "representative_posts": [post_card(r) for r in reps.itertuples()],
         "recent_posts": [post_card(r) for r in recent.itertuples()],
         "related_topics": [r for r in related if r["overlap"] > 0],
@@ -146,7 +147,8 @@ def explain(topic_id: int, k: int = 5):
     meta = d["topics"][topic_id]
     trend = next((t for t in d["trends"]["topics"] if t["topic_id"] == topic_id), {})
     query = f"Why are researchers discussing {' '.join(meta['keywords'][:5])}?"
-    evidence = retrieve(query, k=k, topic_id=topic_id)
+    # evidence = papers from the knowledge base (NeurIPS / ICML / ICLR + arXiv), not the social posts
+    evidence = retrieve(query, k=k)
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         text = (f"[LLM not configured - placeholder] Topic '{meta['label']}' has {trend.get('volume_7d', '?')} posts "
@@ -154,8 +156,8 @@ def explain(topic_id: int, k: int = 5):
                 f"{trend.get('unique_authors_7d', '?')} authors. See the retrieved evidence below.")
         return {"topic_id": topic_id, "query": query, "explanation": text, "llm": None, "evidence": evidence}
     prompt = (
-        "You explain emerging AI/ML research trends. Using ONLY the evidence posts, write 3-4 sentences: "
-        "what the topic is and why discussion is rising. Cite posts as [1], [2].\n\n"
+        "You explain emerging AI/ML research trends. Using ONLY the evidence papers, write 3-4 sentences: "
+        "what the topic is and why activity around it is rising. Cite papers as [1], [2].\n\n"
         f"Topic keywords: {', '.join(meta['keywords'])}\nTrend stats: {json.dumps({k: trend.get(k) for k in ('volume_7d', 'growth_wow', 'unique_authors_7d', 'cross_platform')})}\n\n"
         + "\n".join(f"[{i + 1}] ({e['platform']} {e['community']} {e['day']}) {e['text']}" for i, e in enumerate(evidence))
     )
