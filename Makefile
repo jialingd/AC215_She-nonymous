@@ -3,7 +3,7 @@ export GIT_COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo unkn
 COMPOSE := docker compose
 PIPELINE := ingestion preprocessing topic_model trends rag
 
-.PHONY: help setup run pipeline app build logs evidence stop clean reset-data sample-data lock test local
+.PHONY: help setup run pipeline app build logs evidence stop clean reset-data sample-data lock test local push-images pull-images run-gar gcs-push gcs-pull notebook
 
 help:            ## show this help
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -52,3 +52,23 @@ test:            ## unit tests (no Docker needed)
 
 local:           ## run the pipeline without Docker (uv venvs), offline embeddings
 	EMBEDDING_BACKEND=tfidf INGESTION_MODE=sample bash scripts/run_local.sh
+
+# ---- GCP: Artifact Registry (container images) + Cloud Storage (data & model artifacts) ----
+# Settings come from .env: GCP_PROJECT, GCP_REGION, GAR_REPO, GCS_BUCKET. See docs/architecture.md.
+push-images:    ## build all 7 images and push them to Google Artifact Registry
+	bash scripts/push_images.sh
+
+pull-images:    ## pull all images from Google Artifact Registry
+	bash scripts/compose_gar.sh pull
+
+run-gar: setup    ## run pipeline + app from Artifact Registry images (no build on the VM)
+	bash scripts/compose_gar.sh up -d --no-build
+
+gcs-push:    ## upload versioned data + model artifacts (data/) to gs://$GCS_BUCKET/data
+	bash scripts/sync_gcs.sh push
+
+gcs-pull:    ## download versioned data + model artifacts from GCS into data/
+	bash scripts/sync_gcs.sh pull
+
+notebook:    ## open the EDA notebook (notebooks/eda.ipynb) in Jupyter
+	cd notebooks && uv run --with jupyterlab --with pandas --with pyarrow --with matplotlib --with scikit-learn --with langdetect --with pyyaml jupyter lab eda.ipynb

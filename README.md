@@ -6,10 +6,37 @@ ResearchPulse collects public AI/ML discussion from Reddit, X and Hacker News. I
 
 MS2 delivers a reproducible, containerized pipeline. One command runs everything:
 
+```mermaid
+flowchart LR
+    subgraph SRC["Data sources"]
+        direction TB
+        RD["Reddit · PRAW"]
+        XX["X · API v2"]
+        HN["Hacker News · Algolia"]
+        SM["synthetic sample<br/>(offline demo)"]
+    end
+    SRC --> ING["<b>ingestion</b><br/>raw/{sid}/*.jsonl"]
+    ING --> PRE["<b>preprocessing</b><br/>normalize · clean · dedup · hash authors<br/>warehouse/posts.parquet"]
+    PRE --> TM["<b>topic_model</b><br/>MiniLM → BERTopic<br/>topics/{sid}"]
+    TM --> TR["<b>trends</b><br/>features · emerging score · backtest<br/>trends/{sid}"]
+    TM --> RAG["<b>rag</b><br/>chunk · embed<br/>rag/{sid}"]
+    RAG --> CH[("<b>chromadb</b><br/>vector DB")]
+    TR --> API["<b>api</b><br/>FastAPI :8000"]
+    CH --> API
+    API -.->|optional| LLM["Gemini<br/>explanations"]
+    API --> FE["<b>frontend</b><br/>nginx :8080"]
+    FE --> U(("user"))
+
+    classDef job fill:#e8f1fb,stroke:#4C72B0,color:#111
+    classDef svc fill:#eaf6ec,stroke:#55A868,color:#111
+    class ING,PRE,TM,TR,RAG job
+    class CH,API,FE svc
 ```
-ingestion → preprocessing → topic_model (baseline) → trends (baseline) ─┐
-                               └──────────→ rag (chunk → embed → ChromaDB) ┴→ api (FastAPI) → frontend
-```
+
+Blue boxes are one-shot pipeline containers. Each one starts only after the previous one exits
+successfully, and each writes a versioned snapshot `data/<stage>/{sid}/` with a `manifest.json`.
+Green boxes are long-running services. Detailed design: [docs/architecture.md](docs/architecture.md)
+(solution and technical architecture) and [docs/pipeline.md](docs/pipeline.md).
 
 ```bash
 make run        # = docker compose up --build  (pipeline runs start-to-finish, then the app starts)
@@ -21,11 +48,23 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 
 ---
 
+### Where to find what
+
+| I want to… | Go to |
+|---|---|
+| understand the app design (Process / Execution / State, ports, GCP services) | [docs/architecture.md](docs/architecture.md) |
+| see the data exploration behind our preprocessing and modelling choices | [notebooks/eda.ipynb](notebooks/eda.ipynb) |
+| read about one container (inputs, outputs, settings, how to run it alone) | the `README.md` in each folder: [ingestion](services/ingestion/README.md) · [preprocessing](services/preprocessing/README.md) · [topic_model](services/topic_model/README.md) · [trends](services/trends/README.md) · [rag](services/rag/README.md) · [api](services/api/README.md) · [frontend](frontend/README.md) |
+| change a parameter | [configs/](configs/README.md) |
+| reproduce a run / see evidence | [docs/](docs/README.md), [scripts/](scripts/README.md) |
+| understand the shared library | [libs/rp_common/](libs/rp_common/README.md) |
+
 ## 1. Repository layout
 
 ```
 .
 ├── docker-compose.yml          # the whole pipeline + app, one command
+├── docker-compose.gar.yml      # same stack, images pulled from Artifact Registry (make run-gar)
 ├── Makefile                    # make run | pipeline | app | logs | evidence | test | local
 ├── .env.example                # API keys & switches (copy to .env, never commit .env)
 ├── configs/pipeline.yaml       # every stage's parameters (recorded in each manifest)
@@ -39,10 +78,11 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 │   └── api/                    # FastAPI backend for the app
 │       (each: Dockerfile + pyproject.toml + uv.lock + src/)
 ├── frontend/                   # static app (3 screens from MS1) served by nginx, proxies /api
+├── notebooks/                  # eda.ipynb: interactive EDA notebook (executed, outputs saved)
 ├── data/sample/                # SYNTHETIC sample (offline demo + known ground truth)
-├── scripts/                    # make_sample_data.py · run_local.sh · collect_evidence.sh
+├── scripts/                    # make_sample_data.py · run_local.sh · collect_evidence.sh · push_images.sh · sync_gcs.sh
 ├── tests/                      # unit tests (make test)
-└── docs/                       # setup_vm.md · pipeline.md · data_versioning.md · rag.md · experiments.md · evidence/
+└── docs/                       # architecture.md · setup_vm.md · pipeline.md · data_versioning.md · rag.md · experiments.md · evidence/
 ```
 
 ## 2. Containers
@@ -88,6 +128,20 @@ Data sources depend on what `.env` contains:
 Reddit app approval is pending under Reddit's Responsible Builder Policy. The Reddit collector is implemented and turns on as soon as the keys are added.
 
 Without Docker (debugging): `make local` runs every stage in its own uv venv. It uses the TF-IDF embedding fallback, so no model download is needed.
+
+### GCP: Artifact Registry and Cloud Storage
+
+Images and data can live in GCP instead of only on the VM. Set `GCP_PROJECT` (plus optionally
+`GCP_REGION`, `GAR_REPO`, `GCS_BUCKET`) in `.env`, run `gcloud auth login` once, then:
+
+```bash
+make push-images   # build the 7 images and push them to Artifact Registry (:0.2.0 and :<git sha>)
+make run-gar       # on any VM: pull those images and run without building
+make gcs-push      # upload data/ snapshots, warehouse, model artifacts, experiment logs to GCS
+make gcs-pull      # restore them on a fresh VM
+```
+
+See [scripts/README.md](scripts/README.md) and [docs/architecture.md](docs/architecture.md#3-technical-architecture-gcp).
 
 ## 4. Data versioning
 
@@ -148,6 +202,10 @@ There is also an evidence-search page that shows the RAG retrieval directly.
 | RAG: chunking, vectorization, DB, retrieval example | `services/rag`, `docs/rag.md`, `retrieval_examples.json` |
 | Ingestion/preprocessing + baseline model + experiment logs | `services/{ingestion,preprocessing,topic_model,trends}`, `docs/experiments.md`, `*.jsonl` |
 | App mock-up + minimal working skeleton | `frontend/`, `services/api`, §7 |
+| Solution and technical architecture (Lecture 12) | [`docs/architecture.md`](docs/architecture.md) |
+| Interactive notebook (EDA) | [`notebooks/eda.ipynb`](notebooks/eda.ipynb) |
+| Images in Artifact Registry, data and models in GCS | `make push-images`, `make gcs-push`, [`scripts/`](scripts/README.md) |
+| Per-folder documentation | `README.md` in every folder |
 
 ## 9. Responsible data use
 
