@@ -1,38 +1,111 @@
-# rag: knowledge-base builder (LLM track)
+# rag: paper knowledge base → vector DB (LLM track)
 
-Builds the retrieval index that grounds the app's *why is this topic rising?* explanations in real posts.
-The LLM never predicts trends; it only summarizes evidence retrieved from here.
+Builds the retrieval index that grounds the app's *why is this topic rising?* explanations. The
+index is built from **research papers**, not from the daily social data:
+
+| Knowledge-base source | How it gets here |
+|---|---|
+| Conference papers: NeurIPS, ICML, ICLR | the team uploads paper files into `data/kb/raw/` (format below) |
+| arXiv papers | collected daily by `ingestion` → cleaned by `preprocessing` → read from the warehouse (`include_pipeline_arxiv: true`) |
+
+The daily HN / Kaggle / Hugging Face / Google Trends data is used to **detect** trends
+(`topic_model`, `trends`). The papers are used to **explain** them.
 
 ```
-warehouse + topic ids ──► chunk (120 words, 30 overlap) ──► embed (MiniLM) ──► ChromaDB collection
-                                                                           └─► data/rag/<sid>/
+data/kb/raw/*.jsonl|csv|json|parquet ─┐
+warehouse (platform == arxiv) ────────┼─► normalize + dedup ─► chunk (200 words, 40 overlap) ─► embed (MiniLM) ─► ChromaDB
+                                      │                                                                     └─► data/rag/<sid>/
 ```
 
-## Design
+## This folder vs the knowledge base
 
-| Step | Implementation | Setting (`configs/pipeline.yaml → rag`) |
+`services/rag/` holds only **code** (load, normalize, chunk, embed, index, retrieve). The paper
+files are **data**: they live in `data/kb/raw/` on the VM and in the GCS bucket, and are never
+committed to git.
+
+```
+data/kb/raw/                    ← put files here (any sub-folders, any of the 4 formats)
+├── neurips_2024.jsonl
+├── icml_2025.csv
+└── iclr/2025.parquet
+```
+
+How to add the papers your teammates already scraped:
+
+```bash
+# on your laptop: upload to the bucket (gcloud CLI or drag-and-drop in the Cloud Console)
+gcloud storage cp neurips_2024.jsonl icml_2025.csv gs://<GCS_BUCKET>/data/kb/raw/
+# on the VM
+make gcs-pull                          # downloads data/ (including data/kb/raw/) from the bucket
+docker compose run --rm rag            # (re)build the index; or wait for the next `make pipeline`
+```
+
+You can also copy files straight onto the VM (`gcloud compute scp … researchpulse-vm:~/researchpulse/data/kb/raw/`).
+If `data/kb/raw/` is empty, the stage uses the synthetic sample in `data/sample/kb/` so it still runs offline.
+
+## Paper file format
+
+One paper per row (jsonl line / json list item / csv row / parquet row). Column names in brackets are accepted aliases.
+
+| Field | Required | Example |
 |---|---|---|
-| Chunking | word windows; most posts fit in one chunk | `chunk_words: 120`, `chunk_overlap: 30` |
-| Metadata | `post_id, platform, community, created_at, day, topic_id, score, url` | n/a |
-| Embeddings | fastembed all-MiniLM-L6-v2 (384-d); TF-IDF fallback | `embedding_backend`, `embedding_model` |
-| Vector DB | ChromaDB server container (`CHROMA_HOST`/`CHROMA_PORT`), or embedded at `data/chroma` | `collection: researchpulse_posts` |
-| Retrieval demo | `example_queries`, top-k | `top_k: 5` |
+| `paper_id` [`id`, `arxiv_id`, `openreview_id`] | recommended (otherwise derived from the title) | `neurips2024-1234`, `2510.01234` |
+| `title` | yes | `Scaling test-time compute…` |
+| `abstract` [`summary`, `text`] | yes (≥ 40 characters) | |
+| `authors` | no | `["A. Author", "B. Author"]` or `"A. Author; B. Author"` |
+| `venue` [`conference`, `source`] | no; otherwise guessed from the file or folder name (`neurips`, `icml`, `iclr`, `arxiv`) | `NeurIPS` |
+| `year` | no (taken from `published` if missing) | `2024` |
+| `published` [`date`, `created_at`] | no | `2024-12-10` |
+| `url` [`link`, `pdf_url`] | no | `https://openreview.net/forum?id=…` |
 
-The collection name includes the embedder name, so TF-IDF and MiniLM indexes never mix.
+Example jsonl line:
+
+```json
+{"paper_id": "iclr2025-0042", "title": "…", "abstract": "…", "authors": ["…"], "venue": "ICLR", "year": 2025, "url": "https://openreview.net/forum?id=…"}
+```
+
+Duplicates are removed by `paper_id` and by normalized title. When a paper exists both as an arXiv
+preprint and as a conference paper, the conference version is kept.
+
+## Settings (`configs/pipeline.yaml → rag`)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `kb_dir` / `kb_sample_dir` | `kb/raw` / `sample/kb` | paths under `DATA_ROOT` |
+| `include_pipeline_arxiv` | `true` | also index arXiv papers from the warehouse |
+| `embedding_backend`, `embedding_model` | fastembed, all-MiniLM-L6-v2 | TF-IDF fallback with `EMBEDDING_BACKEND=tfidf` |
+| `chunk_words`, `chunk_overlap` | 200, 40 | an abstract is usually one chunk |
+| `collection` | `researchpulse_papers` | ChromaDB collection (the embedder name is appended) |
+| `example_queries`, `top_k` | 2 queries, 5 | retrieval demo written on every run |
+
+**Incremental rebuilds.** Each run computes a fingerprint of the KB files (SHA-256), the arXiv paper
+IDs and the settings. If it matches the previous run and the collection is complete, the collection
+is reused instead of re-embedding every paper.
 
 ## Output
 
-- ChromaDB collection (persisted by the `chromadb` container in `data/chroma_server`)
-- `data/rag/<sid>/chunks.parquet`: `chunk_id, post_id, text` + metadata
-- `data/rag/<sid>/retrieval_examples.json`: each example query with its top-k chunks and similarities
-- `data/rag/<sid>/embedder.joblib` (TF-IDF backend only), `manifest.json`
-
-A worked query → context example: [`docs/rag.md`](../../docs/rag.md).
+- ChromaDB collection (persisted by the `chromadb` container in `data/chroma_server`); chunk metadata:
+  `post_id` (= paper id), `title`, `platform` (`conference` / `arxiv`), `community` (e.g. `ICLR 2025`),
+  `venue`, `year`, `day`, `url`
+- `data/rag/<sid>/papers.parquet`: the normalized knowledge base, one row per paper
+- `data/rag/<sid>/chunks.parquet`, `retrieval_examples.json`, `embedder.joblib` (TF-IDF only)
+- `manifest.json`: settings, every KB file with its SHA-256, paper counts per venue, fingerprint, `reused_from`
 
 ## Code map (`src/rag/main.py`)
 
-`chunk_text()` → `make_chunks()` → `chroma_client()` / `collection_name()` → `main()` (index + demo queries).
-At runtime the same retrieval is served by `services/api` (`retrieve()`).
+`kb_files()` → `load_kb_files()` / `normalize_papers()` (+ `pipeline_arxiv_papers()`) → `dedup_papers()` →
+`make_chunks()` / `chunk_text()` → `fingerprint()` → `chroma_client()` / `collection_name()` → `main()`.
+At runtime `services/api` (`retrieve()`) embeds the question and queries the same collection.
+
+## Tests (`tests/`, run inside this container)
+
+`test_chunking_overlap` (word windows), `test_load_jsonl_and_csv_with_aliases`,
+`test_rows_without_abstract_are_dropped`, `test_dedup_prefers_conference_version`,
+`test_chunks_carry_paper_metadata`, `test_fingerprint_changes_with_content`.
+
+```bash
+docker compose run --rm --no-deps rag uv run --no-sync --with pytest pytest -q tests
+```
 
 ## Run
 
