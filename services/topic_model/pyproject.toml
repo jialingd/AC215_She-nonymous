@@ -2,7 +2,7 @@
 name = "rp-topic_model"
 version = "0.2.0"
 description = "ResearchPulse topic_model container"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.10"
 dependencies = [
     "rp-common",
     "pandas>=2.2",
@@ -12,7 +12,8 @@ dependencies = [
     "bertopic==0.17.4",
     "umap-learn>=0.5.7",
     "hdbscan>=0.8.40",
-    "fastembed>=0.6",]
+    "fastembed>=0.6",
+]
 
 [project.scripts]
 rp-topic_model = "topic_model.main:main"
