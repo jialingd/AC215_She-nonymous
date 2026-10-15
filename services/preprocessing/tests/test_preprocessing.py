@@ -1,4 +1,4 @@
-"""Unit tests for the preprocessing container (run inside it: `make test`)."""
+"""Unit tests for the preprocessing container (run inside it: `just test`)."""
 from preprocessing.main import clean_text, hash_author, near_duplicates, normalize_hn
 
 
