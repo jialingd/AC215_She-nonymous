@@ -11,9 +11,9 @@ picked up automatically. This is the "model deploy" step of our pipeline.
 | GET | `/health` | monitoring | liveness + loaded snapshot |
 | GET | `/api/meta` | debugging, data versions | snapshot IDs and manifest summaries per stage |
 | GET | `/api/trends?limit=10` | screen 1, dashboard | ranked emerging-topic cards |
-| GET | `/api/topics/{topic_id}` | screen 2, topic detail | growth curve by source, representative posts, papers, communities, related topics |
-| GET | `/api/topics/{topic_id}/explain?k=5` | screen 2, *why is it rising* | retrieved evidence + explanation (Gemini if `GEMINI_API_KEY`, otherwise a template) |
-| GET | `/api/search?q=…&k=5` | search page | RAG retrieval from ChromaDB |
+| GET | `/api/topics/{topic_id}` | screen 2, topic detail | daily growth by source (`hn`, `arxiv`, `kaggle`, `hf`), representative posts, papers, communities, related topics |
+| GET | `/api/topics/{topic_id}/explain?k=5` | screen 2, *why is it rising* | papers retrieved from the knowledge base (conference + arXiv) for the topic's keywords + explanation (Gemini if `GEMINI_API_KEY`, otherwise a template) |
+| GET | `/api/search?q=…&k=5` | search page | paper retrieval from ChromaDB |
 | GET / POST / DELETE | `/api/watchlist[/{topic_id}]` | screen 3, researcher view | watchlist (in memory for MS2) |
 
 Interactive docs: http://localhost:8000/docs (also proxied by the frontend at `:8080/docs`).
