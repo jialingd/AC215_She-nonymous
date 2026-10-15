@@ -173,7 +173,7 @@ async function route() {
     else if (h === "#/search") await search();
     else await dashboard();
   } catch (e) {
-    $app.innerHTML = `<p class="err">Could not load data: ${esc(e.message)}</p><p class="muted">Is the pipeline finished? Try <code>make run</code> and check <code>docker compose logs api</code>.</p>`;
+    $app.innerHTML = `<p class="err">Could not load data: ${esc(e.message)}</p><p class="muted">Is the pipeline finished? Try <code>just run</code> and check <code>docker compose logs api</code>.</p>`;
   }
 }
 get("/health").then((h) => (document.getElementById("dataver").textContent = `data snapshot ${h.trends_snapshot || "–"}`)).catch(() => {});
