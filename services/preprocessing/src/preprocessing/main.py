@@ -43,7 +43,7 @@ log = get_logger("preprocessing")
 
 SCHEMA = [
     "post_id", "platform", "kind", "community", "author_hash", "created_at", "text",
-    "title", "score", "num_comments", "day_rank", "url", "arxiv_ids", "github_urls", "synthetic",
+    "title", "score", "num_comments", "day_rank", "points_pct", "sample_weight", "url", "arxiv_ids", "github_urls", "synthetic",
     "synthetic_topic", "snapshot_id",
 ]
 URL_RE = re.compile(r"https?://\S+")
@@ -80,6 +80,9 @@ def normalize_hn(rows: list[dict]) -> pd.DataFrame:
         "num_comments": pd.to_numeric(df["num_comments"], errors="coerce").fillna(0).astype(int),
         # HN rank signal: rank by points among that day's collected stories (comments: parent's rank)
         "day_rank": pd.to_numeric(df["day_rank"], errors="coerce") if "day_rank" in df else None,
+        # day-relative popularity percentile and the stratified-sampling weight (1 / sampling rate)
+        "points_pct": pd.to_numeric(df["points_pct"], errors="coerce") if "points_pct" in df else None,
+        "sample_weight": pd.to_numeric(df["sample_weight"], errors="coerce").fillna(1.0) if "sample_weight" in df else 1.0,
         "url": df["permalink"],
         "synthetic": df["synthetic"].fillna(False).astype(bool) if "synthetic" in df else False,
         # ground-truth topic exists only in the synthetic sample (used to score clustering)
