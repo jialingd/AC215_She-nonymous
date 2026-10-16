@@ -10,27 +10,33 @@ ingestion:
   mode: auto
   hackernews:    # official HN Algolia API, free, no key (IMPLEMENTED; nightly + incremental, see `just schedule`)
     enabled: true
-    # 1) Link filter: keep only stories whose URL (or Ask/Show HN text) links to these research domains.
-    link_domains: [arxiv.org, huggingface.co, hf.co, openreview.net, neurips.cc, papers.nips.cc, nips.cc,
-                   icml.cc, proceedings.mlr.press, iclr.cc]
-    # 2) AI/ML filter: HF / OpenReview / conference links always pass; arXiv-linked stories pass if the paper
-    #    has one of these category tags OR the HN title contains one of title_terms (whole words).
+    # STORIES ONLY (no comment texts): popularity = points, num_comments, day_rank.
+    min_points: 10             # only stories that got some traction
+    # AI/ML filter, first rule that applies wins (record field ai_check). Any link type is allowed.
+    # 1) domain: research sites + AI labs
+    ai_domains: [huggingface.co, hf.co, openreview.net, neurips.cc, papers.nips.cc, nips.cc, icml.cc,
+                 proceedings.mlr.press, iclr.cc, openai.com, anthropic.com, deepmind.google, deepmind.com,
+                 ai.meta.com, ai.google.dev, mistral.ai, x.ai, cohere.com, stability.ai, deepseek.com,
+                 ollama.com, together.ai, replicate.com, perplexity.ai, midjourney.com, runwayml.com,
+                 lmsys.org, lmarena.ai, paperswithcode.com, kaggle.com, wandb.ai]
+    # 2) arxiv_category: linked arXiv paper has one of these category tags
     arxiv_categories: [cs.LG, cs.CL, cs.CV, cs.AI, cs.RO, cs.IR, cs.NE, stat.ML]
-    title_terms: [ai, ml, llm, llms, gpt, artificial intelligence, machine learning, deep learning, neural,
-                  transformer, transformers, language model, language models, diffusion, reinforcement learning,
-                  rlhf, agent, agents, agentic, embedding, embeddings, fine-tuning, lora, rag, multimodal,
-                  vision-language, vlm, chatbot, bert, mixture of experts, moe, reasoning model, pretraining,
-                  computer vision]
-    min_points: 2           # 1 point = only the submitter's own vote
-    # 3) Lagged window: the past 3 years up to 30 days ago (points / comments have settled by then).
-    #    First run backfills the window in chunk_days blocks; each nightly run adds the day that just turned
-    #    30 days old (done days: data/state/hackernews_days.json; HN_FORCE_REFETCH=1 ignores it).
+    # 3) keyword: whole-word match in the title or the link URL. Leave unset to use the built-in list
+    #    (~150 terms: AI, LLM, GPT, diffusion, RLHF, fine-tuning, vLLM, Ollama, Claude, Llama, ...,
+    #    see DEFAULT_AI_TERMS in services/ingestion/src/ingestion/sources/hackernews.py). To add terms,
+    #    copy that list here and extend it.
+    # ai_terms: [...]
+    # 4) semantic: MiniLM cosine similarity of the title to AI/ML descriptions (built-in anchors);
+    #    tune the threshold with scripts/eval_hn_filter.py (see docs/experiments.md)
+    semantic_threshold: 0.45
+    embedding_model: sentence-transformers/all-MiniLM-L6-v2
+    # Lagged window: the past 3 years up to 30 days ago (points / comments have settled by then).
+    # First run backfills in chunk_days blocks; each nightly run adds the day that just turned 30 days old
+    # (done days: data/state/hackernews_days.json; HN_FORCE_REFETCH=1 ignores it).
     window_start_days_ago: 1095
     window_end_days_ago: 30
     chunk_days: 7
     max_days_per_run: 1100
-    include_comments: true
-    max_comments_per_story: 50   # num_comments still records the full count
   arxiv:         # arXiv API, no key  (collector: TODO)
     enabled: true
     categories: [cs.LG, cs.CL, cs.CV, cs.AI, cs.RO, stat.ML]
