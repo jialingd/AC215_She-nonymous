@@ -11,5 +11,5 @@ export LOG_DIR="${LOG_DIR:-$ROOT/data/logs}" FASTEMBED_CACHE_PATH="${FASTEMBED_C
 STAGES=("${@:-ingestion preprocessing topic_model trends rag}")
 for s in ${STAGES[@]}; do
   echo "================ $s ================"
-  (cd "$ROOT/services/$s" && uv run --locked --no-dev "rp-$s")
+  (cd "$ROOT/$(bash "$ROOT/scripts/service_dir.sh" $s)" && uv run --locked --no-dev "rp-$s")
 done

@@ -3,7 +3,7 @@
 Step 1 - sample: pull ALL stories >= min_points for a few days (kept AND rejected by the filter), score
 them with the same rules as ingestion, and write a CSV to label by hand:
 
-    cd services/ingestion
+    cd src/data-collector
     uv run python ../../scripts/eval_hn_filter.py sample --days 3 --out ../../docs/hn_filter_sample.csv
 
 Step 2 - label: fill the `label` column with 1 (AI/ML) or 0 (not AI/ML), e.g. in a spreadsheet.
@@ -24,7 +24,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services" / "ingestion" / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "data-collector" / "src"))
 
 
 def sample(args) -> None:

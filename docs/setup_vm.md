@@ -101,7 +101,7 @@ The HN collector is incremental: the first run backfills the past 3 years (up to
 | Symptom | Fix |
 |---|---|
 | `permission denied … docker.sock` | `sudo usermod -aG docker $USER`, then reconnect SSH |
-| `chromadb/chroma:<tag> not found` | set `CHROMA_IMAGE_TAG` in `.env` to the version in `services/rag/uv.lock` (`grep -A1 'name = "chromadb"' services/rag/uv.lock`), or `latest` |
+| `chromadb/chroma:<tag> not found` | set `CHROMA_IMAGE_TAG` in `.env` to the version in `src/rag-indexer/uv.lock` (`grep -A1 'name = "chromadb"' src/rag-indexer/uv.lock`), or `latest` |
 | `uv sync --locked` fails during build | the lock file is stale: run `just lock` and rebuild |
 | topic_model is slow on its first run | it downloads the MiniLM model (~90 MB) to `data/.model_cache` once; UMAP/numba JIT takes ~20 s |
 | `ingestion` says "using SYNTHETIC sample" | no real source returned data; check the per-source errors above that line in `docker compose logs ingestion` |

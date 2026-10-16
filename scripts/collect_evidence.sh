@@ -27,7 +27,7 @@ cp "$D"/experiments/*.jsonl                    "$OUT/" 2>/dev/null || true
 
 # small input -> output sample: 3 raw records and what they became
 PY_RUN="python3"
-command -v uv >/dev/null && PY_RUN="uv run --project $ROOT/services/preprocessing --locked python"
+command -v uv >/dev/null && PY_RUN="uv run --project $ROOT/src/data-processor --locked python"
 $PY_RUN - "$D" "$SNAP" "$OUT" <<'PY'
 import json, sys
 from pathlib import Path

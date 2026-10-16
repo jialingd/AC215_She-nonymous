@@ -64,7 +64,7 @@ reset-data:
 
 # refresh uv.lock for every container
 lock:
-    for s in {{pipeline}} api; do (cd services/$s && uv lock); done
+    for s in {{pipeline}} api; do (cd $(bash scripts/service_dir.sh $s) && uv lock); done
 
 # unit tests INSIDE the containers (rebuilds them); filter with: just test -k confidence
 test *args: setup
@@ -73,7 +73,7 @@ test *args: setup
 
 # same unit tests without Docker (each service in its own uv venv)
 test-local *args:
-    for s in {{tested}}; do echo "== $s"; (cd services/$s && uv run --locked --with pytest pytest -q tests {{args}}); rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ] || exit $rc; done
+    for s in {{tested}}; do echo "== $s"; (cd $(bash scripts/service_dir.sh $s) && uv run --locked --with pytest pytest -q tests {{args}}); rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ] || exit $rc; done
 
 # run the pipeline without Docker (uv venvs), offline embeddings
 local:
@@ -85,11 +85,11 @@ schedule:
 
 # sample HN stories (kept AND rejected by the AI/ML filter) for hand labelling -> docs/hn_filter_sample.csv
 eval-hn-sample days="3":
-    cd services/ingestion && FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed uv run python ../../scripts/eval_hn_filter.py sample --days {{days}} --out ../../docs/hn_filter_sample.csv
+    cd src/data-collector && FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed uv run python ../../scripts/eval_hn_filter.py sample --days {{days}} --out ../../docs/hn_filter_sample.csv
 
 # precision / recall of the HN AI/ML filter on the labelled sample (fill the `label` column first)
 eval-hn-score:
-    cd services/ingestion && uv run python ../../scripts/eval_hn_filter.py score ../../docs/hn_filter_sample.csv
+    cd src/data-collector && uv run python ../../scripts/eval_hn_filter.py score ../../docs/hn_filter_sample.csv
 
 # ---- GCP: Artifact Registry (container images) + Cloud Storage (data & model artifacts) ----
 # Settings come from .env: GCP_PROJECT, GCP_REGION, GAR_REPO, GCS_BUCKET. See scripts/README.md.

@@ -26,24 +26,24 @@ x-pipeline-common: &pipeline
 services:
   ingestion:
     <<: *pipeline
-    build: { context: ., dockerfile: services/ingestion/Dockerfile }
+    build: { context: ., dockerfile: src/data-collector/Dockerfile }
     image: researchpulse/ingestion:0.2.0
 
   preprocessing:
     <<: *pipeline
-    build: { context: ., dockerfile: services/preprocessing/Dockerfile }
+    build: { context: ., dockerfile: src/data-processor/Dockerfile }
     image: researchpulse/preprocessing:0.2.0
     depends_on: { ingestion: { condition: service_completed_successfully } }
 
   topic_model:
     <<: *pipeline
-    build: { context: ., dockerfile: services/topic_model/Dockerfile }
+    build: { context: ., dockerfile: src/model-training/Dockerfile }
     image: researchpulse/topic_model:0.2.0
     depends_on: { preprocessing: { condition: service_completed_successfully } }
 
   trends:
     <<: *pipeline
-    build: { context: ., dockerfile: services/trends/Dockerfile }
+    build: { context: ., dockerfile: src/trend-scoring/Dockerfile }
     image: researchpulse/trends:0.2.0
     depends_on: { topic_model: { condition: service_completed_successfully } }
 
@@ -56,7 +56,7 @@ services:
 
   rag:
     <<: *pipeline
-    build: { context: ., dockerfile: services/rag/Dockerfile }
+    build: { context: ., dockerfile: src/rag-indexer/Dockerfile }
     image: researchpulse/rag:0.2.0
     environment:
       DATA_ROOT: /app/data
@@ -72,7 +72,7 @@ services:
       chromadb: { condition: service_started }
 
   api:
-    build: { context: ., dockerfile: services/api/Dockerfile }
+    build: { context: ., dockerfile: src/api-service/Dockerfile }
     image: researchpulse/api:0.2.0
     env_file: [.env]
     environment:
@@ -89,7 +89,7 @@ services:
     restart: unless-stopped
 
   frontend:
-    build: { context: ., dockerfile: frontend/Dockerfile }
+    build: { context: ., dockerfile: src/frontend-app/Dockerfile }
     image: researchpulse/frontend:0.2.0
     ports: ["${FRONTEND_PORT:-8080}:80"]
     depends_on: [api]

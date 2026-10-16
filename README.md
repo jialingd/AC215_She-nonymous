@@ -46,8 +46,8 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 ## ⚠️ Open to-dos before submission
 
 - [ ] **Push images to Artifact Registry and data to Cloud Storage** (`just push-images`, `just gcs-push` on the VM; steps in [scripts/README.md](scripts/README.md)), then screenshot both Console pages for the evidence folder.
-- [ ] Collectors for arXiv, Meta Kaggle, Hugging Face and Google Trends (interfaces in `services/ingestion/src/ingestion/sources/`).
-- [ ] Commit the conference paper files to `data/kb/raw/` (format in [services/rag/README.md](services/rag/README.md)).
+- [ ] Collectors for arXiv, Meta Kaggle, Hugging Face and Google Trends (interfaces in `src/data-collector/src/ingestion/sources/`).
+- [ ] Commit the conference paper files to `data/kb/raw/` (format in [src/rag-indexer/README.md](src/rag-indexer/README.md)).
 - [ ] Re-run the experiments in `docs/experiments.md` on the new sources.
 - [ ] Set `GEMINI_API_KEY` in `.env` on the VM so *why is it rising* uses the LLM instead of the template.
 
@@ -57,10 +57,10 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 |---|---|
 | understand the app design (Process / Execution / State, ports, GCP services) | [docs/architecture.md](docs/architecture.md) |
 | see the data exploration behind our preprocessing and modelling choices | [notebooks/eda.ipynb](notebooks/eda.ipynb) |
-| read about one container (inputs, outputs, settings, how to run it alone) | the `README.md` in each folder: [ingestion](services/ingestion/README.md) · [preprocessing](services/preprocessing/README.md) · [topic_model](services/topic_model/README.md) · [trends](services/trends/README.md) · [rag](services/rag/README.md) · [api](services/api/README.md) · [frontend](frontend/README.md) |
+| read about one container (inputs, outputs, settings, how to run it alone) | the `README.md` in each folder: [ingestion](src/data-collector/README.md) · [preprocessing](src/data-processor/README.md) · [topic_model](src/model-training/README.md) · [trends](src/trend-scoring/README.md) · [rag](src/rag-indexer/README.md) · [api](src/api-service/README.md) · [frontend](src/frontend-app/README.md) |
 | change a parameter | [configs/](configs/README.md) |
 | reproduce a run / see evidence | [docs/](docs/README.md), [scripts/](scripts/README.md) |
-| understand the shared library | [libs/rp_common/](libs/rp_common/README.md) |
+| understand the shared library | [src/shared/rp_common/](src/shared/rp_common/README.md) |
 
 ## 1. Repository layout
 
@@ -71,16 +71,20 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 ├── justfile                    # just run | pipeline | app | logs | evidence | test | local
 ├── .env.example                # API keys & switches (copy to .env, never commit .env)
 ├── configs/pipeline.yaml       # every stage's parameters (recorded in each manifest)
-├── libs/rp_common/             # shared lib: snapshot ids, manifests, logging, embeddings
-├── services/
-│   ├── ingestion/              # HN (implemented) · arXiv · Meta Kaggle · Hugging Face · Google Trends → raw jsonl
-│   ├── preprocessing/          # normalize · validate · clean · language filter · dedup · hash authors → parquet
-│   ├── topic_model/            # fastembed MiniLM embeddings → BERTopic (UMAP+HDBSCAN+c-TF-IDF) | KMeans
-│   ├── trends/                 # topic×day features → rule score, 3 baselines, logistic regression, backtest
-│   ├── rag/                    # paper knowledge base (conference files + arXiv) → chunk → embed → ChromaDB
-│   └── api/                    # FastAPI backend for the app
-│       (each: Dockerfile + pyproject.toml + uv.lock + src/ + tests/ + README.md)
-├── frontend/                   # static app (3 screens from MS1) served by nginx, proxies /api
+└── src/                      # one folder per container (course template layout)
+│   ├── data-collector/       # ingestion: HN (implemented) · arXiv · Meta Kaggle · Hugging Face · Google Trends → raw jsonl
+│   ├── data-processor/       # preprocessing: normalize · validate · clean · language filter · dedup · hash authors → parquet
+│   ├── model-training/       # topic_model: fastembed MiniLM embeddings → BERTopic (UMAP+HDBSCAN+c-TF-IDF) | KMeans
+│   ├── trend-scoring/        # trends: topic×day features → rule score, 3 baselines, logistic regression, backtest
+│   ├── rag-indexer/          # rag: paper knowledge base (conference files + arXiv) → chunk → embed → ChromaDB
+│   ├── api-service/          # api: FastAPI backend for the app
+│   ├── frontend-app/         # frontend: static app (3 screens from MS1) served by nginx, proxies /api
+│   ├── shared/rp_common/     # shared lib: snapshot ids, manifests, logging, embeddings
+│   ├── mcp-service/          # placeholder (later milestone)
+│   ├── model-deploy/         # placeholder (later milestone)
+│   ├── ml-workflow/          # placeholder (later milestone; MS2 orchestration = docker compose)
+│   └── deployment/           # placeholder (later milestone; MS2 = scripts/push_images.sh, sync_gcs.sh)
+│       (each container: Dockerfile + pyproject.toml + uv.lock + src/ + tests/ + README.md)
 ├── notebooks/                  # eda.ipynb: interactive EDA notebook (executed, outputs saved)
 ├── data/sample/                # SYNTHETIC sample (offline demo + known ground truth)
 ├── scripts/                    # make_sample_data.py · run_local.sh · collect_evidence.sh · push_images.sh · sync_gcs.sh
@@ -100,7 +104,7 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 | `api` | latest snapshots + ChromaDB | REST API on :8000 | FastAPI, uvicorn |
 | `frontend` | `/api/*` | web app on :8080 | nginx, vanilla JS |
 
-Each Python container has its own `pyproject.toml` and `uv.lock`, and installs with `uv sync --locked` in its Dockerfile. All images build from the repo root as the build context, so they can share `libs/rp_common`.
+Each Python container has its own `pyproject.toml` and `uv.lock`, and installs with `uv sync --locked` in its Dockerfile. All images build from the repo root as the build context, so they can share `src/shared/rp_common`.
 
 The pipeline containers are one-shot jobs. Each one starts only after the previous one has `service_completed_successfully`, so `docker compose up` always runs the stages in order.
 
@@ -120,7 +124,7 @@ just pipeline              # collect again → new snapshot (run daily to grow t
 just stop
 ```
 
-Data sources (one collector module each in `services/ingestion/src/ingestion/sources/`):
+Data sources (one collector module each in `src/data-collector/src/ingestion/sources/`):
 
 | Source | Status | `.env` |
 |---|---|---|
@@ -174,7 +178,7 @@ Results, datasets, hyperparameters, model versions and next steps are in [docs/e
 
 ## 6. RAG pipeline (LLM track)
 
-The knowledge base is a corpus of **papers**, separate from the daily trend data: NeurIPS / ICML / ICLR papers imported manually by the team and committed to git in `data/kb/raw/`, plus the arXiv papers collected by the pipeline. Papers are normalized, deduplicated (the conference version wins over its arXiv preprint), chunked (200-word windows, 40 overlap), embedded with MiniLM and stored in ChromaDB with their metadata (venue, year, title, url). If nothing changed since the last run, the collection is reused. Each run writes `retrieval_examples.json`. How to add your papers and the file format: [services/rag/README.md](services/rag/README.md).
+The knowledge base is a corpus of **papers**, separate from the daily trend data: NeurIPS / ICML / ICLR papers imported manually by the team and committed to git in `data/kb/raw/`, plus the arXiv papers collected by the pipeline. Papers are normalized, deduplicated (the conference version wins over its arXiv preprint), chunked (200-word windows, 40 overlap), embedded with MiniLM and stored in ChromaDB with their metadata (venue, year, title, url). If nothing changed since the last run, the collection is reused. Each run writes `retrieval_examples.json`. How to add your papers and the file format: [src/rag-indexer/README.md](src/rag-indexer/README.md).
 
 The API uses the same retriever:
 
@@ -198,15 +202,15 @@ There is also an evidence-search page that shows the RAG retrieval directly.
 | Requirement | Where |
 |---|---|
 | Screenshot of running instances | `docs/evidence/screenshots/` (GCP VM `researchpulse-vm`, `docker compose ps`) |
-| Dockerfiles + build instructions | `services/*/Dockerfile`, `frontend/Dockerfile`, §3, `docs/setup_vm.md` |
-| `pyproject.toml` (uv) per container | `services/*/pyproject.toml` + `uv.lock` |
+| Dockerfiles + build instructions | `src/*/Dockerfile`, §3, `docs/setup_vm.md` |
+| `pyproject.toml` (uv) per container | `src/*/pyproject.toml` + `uv.lock` |
 | `docker-compose.yml`, one-command run | `docker-compose.yml`, `just run` |
 | Pipeline docs + exact run instructions | this README, `docs/pipeline.md` |
 | Evidence it works (logs + sample input → output) | `docs/evidence/<snapshot>/` (`just evidence`) |
 | Data / version tracking | manifests, `docs/data_versioning.md` |
-| RAG: chunking, vectorization, DB, retrieval example | `services/rag`, `docs/rag.md`, `retrieval_examples.json` |
-| Ingestion/preprocessing + baseline model + experiment logs | `services/{ingestion,preprocessing,topic_model,trends}`, `docs/experiments.md`, `*.jsonl` |
-| App mock-up + minimal working skeleton | `frontend/`, `services/api`, §7 |
+| RAG: chunking, vectorization, DB, retrieval example | `src/rag-indexer`, `docs/rag.md`, `retrieval_examples.json` |
+| Ingestion/preprocessing + baseline model + experiment logs | `src/{data-collector,data-processor,model-training,trend-scoring}`, `docs/experiments.md`, `*.jsonl` |
+| App mock-up + minimal working skeleton | `src/frontend-app/`, `src/api-service`, §7 |
 | Solution and technical architecture (Lecture 12) | [`docs/architecture.md`](docs/architecture.md) |
 | Interactive notebook (EDA) | [`notebooks/eda.ipynb`](notebooks/eda.ipynb) |
 | Images in Artifact Registry, data and models in GCS | `just push-images`, `just gcs-push`, [`scripts/`](scripts/README.md) |

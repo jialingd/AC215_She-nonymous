@@ -32,15 +32,15 @@ and why?* To answer it the app needs to:
 | Block | Where | Interface |
 |---|---|---|
 | Interactive notebook (EDA) | `notebooks/eda.ipynb` | human, Jupyter |
-| ML pipeline: data collector | `services/ingestion`: one module per source (HN implemented; arXiv, Kaggle, Hugging Face, Google Trends interfaces ready for teammates) | CLI / Docker Compose (one-shot job) |
-| ML pipeline: data processor | `services/preprocessing` | CLI / Docker Compose |
-| ML pipeline: model training | `services/topic_model` (BERTopic), `services/trends` (emerging score + backtest) | CLI / Docker Compose |
-| ML pipeline: knowledge-base builder | `services/rag`: conference + arXiv papers → chunk → embed → ChromaDB | CLI / Docker Compose |
+| ML pipeline: data collector | `src/data-collector`: one module per source (HN implemented; arXiv, Kaggle, Hugging Face, Google Trends interfaces ready for teammates) | CLI / Docker Compose (one-shot job) |
+| ML pipeline: data processor | `src/data-processor` | CLI / Docker Compose |
+| ML pipeline: model training | `src/model-training` (BERTopic), `src/trend-scoring` (emerging score + backtest) | CLI / Docker Compose |
+| ML pipeline: knowledge-base builder | `src/rag-indexer`: conference + arXiv papers → chunk → embed → ChromaDB | CLI / Docker Compose |
 | Model deploy | the api loads the **latest versioned snapshot** of every stage (`data/<stage>/LATEST`); a new pipeline run = a new model version served on next request | file contract |
-| Backend: API service | `services/api` (FastAPI) | HTTP :8000 |
+| Backend: API service | `src/api-service` (FastAPI) | HTTP :8000 |
 | Backend: vector DB service | `chromadb/chroma:1.5.9` container | HTTP :8001 (internal :8000) |
 | LLM | Gemini (optional, `GEMINI_API_KEY`) for evidence-grounded explanations | HTTPS |
-| Frontend | `frontend/` (nginx + vanilla JS, 3 screens + search) | HTTP :8080 |
+| Frontend | `src/frontend-app/` (nginx + vanilla JS, 3 screens + search) | HTTP :8080 |
 
 ### State (source, data, models)
 
@@ -167,7 +167,7 @@ flowchart LR
 
 | Lecture component | ResearchPulse | Status |
 |---|---|---|
-| Screenflow & wireframes | 3 screens from the MS1 mock-up, implemented in `frontend/` | ✅ |
+| Screenflow & wireframes | 3 screens from the MS1 mock-up, implemented in `src/frontend-app/` | ✅ |
 | Process: users / data scientists / developers | §2 | ✅ |
 | Interactive notebooks | `notebooks/eda.ipynb` (executed, outputs saved) | ✅ |
 | ML pipeline: collector → processor → training → deploy | `ingestion → preprocessing → topic_model/trends`, `rag` builds the paper index, served by `api` | ✅ (HN collector live; 4 collectors pending from teammates) |

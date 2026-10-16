@@ -86,7 +86,7 @@ At the latest date (2026-10-12) the rule score ranks **diffusion LMs #1 and on-d
 
 ## Experiment 3: Hacker News AI/ML filter (to run)
 
-**Question.** HN stories are kept only if they are about AI/ML (see [services/ingestion/README.md](../services/ingestion/README.md#hacker-news-collection-logic)). How much does each rule add, and where should the semantic threshold be?
+**Question.** HN stories are kept only if they are about AI/ML (see [src/data-collector/README.md](../src/data-collector/README.md#hacker-news-collection-logic)). How much does each rule add, and where should the semantic threshold be?
 
 **Method.** `just eval-hn-sample` pulls *all* stories with ≥ 10 points for 3 days (kept and rejected), applies the four rules and writes 200 random stories to `docs/hn_filter_sample.csv`. Two team members label each story 1 (AI/ML) or 0; disagreements are resolved together. `just eval-hn-score` then reports precision, recall and F1 for:
 
@@ -103,7 +103,7 @@ At the latest date (2026-10-12) the rule score ranks **diffusion LMs #1 and on-d
 
 **Question.** Does a sequence model that reads each topic's last 28 days beat hand-made features (rule_score, logreg)?
 
-**Method.** `lstm` scorer in `services/trends`: one LSTM shared by all topics, same label, 60/40 time split (with a 7-day embargo) and precision@5 as the other scorers; fixed default hyperparameters, no tuning yet. Results are written to `backtest.json` and `data/experiments/trends.jsonl` on every run.
+**Method.** `lstm` scorer in `src/trend-scoring`: one LSTM shared by all topics, same label, 60/40 time split (with a 7-day embargo) and precision@5 as the other scorers; fixed default hyperparameters, no tuning yet. Results are written to `backtest.json` and `data/experiments/trends.jsonl` on every run.
 
 | scorer | precision@5 |
 |---|---|

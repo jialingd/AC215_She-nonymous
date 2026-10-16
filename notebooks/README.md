@@ -1,7 +1,7 @@
 # notebooks/
 
 Interactive notebooks for the **data-scientist** part of the workflow (exploration and experiments).
-Production code lives in the containers under `services/`; notebooks only read data and never write
+Production code lives in the containers under `src/`; notebooks only read data and never write
 pipeline outputs.
 
 | Notebook | What it covers |

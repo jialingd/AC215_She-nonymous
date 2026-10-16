@@ -25,10 +25,10 @@ Pipeline containers are one-shot jobs ordered with `depends_on: service_complete
 
 ## Stages
 
-### 1. ingestion (`services/ingestion`)
+### 1. ingestion (`src/data-collector`)
 
 One collector module per source in `src/ingestion/sources/`; each yields records in a fixed format
-(documented in the module and in [services/ingestion/README.md](../services/ingestion/README.md)).
+(documented in the module and in [src/data-collector/README.md](../src/data-collector/README.md)).
 
 | Source | Status | What |
 |---|---|---|
@@ -45,7 +45,7 @@ One collector module per source in `src/ingestion/sources/`; each yields records
 - A collector that is not written yet is skipped with a log line; one failing source never kills the run.
   Rows are deduplicated by ID within a snapshot.
 
-### 2. preprocessing (`services/preprocessing`)
+### 2. preprocessing (`src/data-processor`)
 
 1. Normalize every source into one schema: `post_id, platform, kind, community, author_hash, created_at,
    text, title, score, num_comments, url, arxiv_ids, github_urls, synthetic, snapshot_id`
@@ -61,20 +61,20 @@ One collector module per source in `src/ingestion/sources/`; each yields records
 Rejected rows are written with their reason to `rejected.parquet`. Clean posts are appended to the
 cumulative `warehouse/posts.parquet` (dedup on `post_id`; synthetic rows never mix with real data).
 
-### 3. topic_model (`services/topic_model`)
+### 3. topic_model (`src/model-training`)
 
 Embeds all warehouse documents (MiniLM via fastembed), clusters them with BERTopic (UMAP + HDBSCAN),
 and writes topic assignments, c-TF-IDF keywords, representative documents (closest to the topic
 centroid) and the embeddings. With `TOPIC_EXPERIMENTS=1` a small grid against KMeans is logged.
 
-### 4. trends (`services/trends`)
+### 4. trends (`src/trend-scoring`)
 
 1. Builds a topic × day table: posts, engagement, unique authors, communities, and counts per platform
    (`hn, arxiv, kaggle, hf`), so a topic rising on several sources is flagged as cross-platform.
 2. Computes features as of a given date, ranks topics, and runs the backtest.
 3. `trends.json` is what dashboard screen 1 shows. Google Trends interest is the next feature to add.
 
-### 5. rag (`services/rag`)
+### 5. rag (`src/rag-indexer`)
 
 Builds the paper knowledge base: conference paper files from `data/kb/raw/` plus arXiv papers from the
 warehouse → normalize, dedup → chunk → embed → ChromaDB. Reuses the collection when nothing changed.

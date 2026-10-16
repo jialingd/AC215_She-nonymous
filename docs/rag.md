@@ -14,7 +14,7 @@ only summarizes papers that we retrieve for the topic.
 | Processed by | `preprocessing → topic_model → trends` | `rag` (normalize → dedup → chunk → embed → ChromaDB) |
 | Used for | ranking topics | *why is it rising* evidence + LLM explanation, search page |
 
-`services/rag/` is the processing code only. The paper files are a static, curated corpus committed
+`src/rag-indexer/` is the processing code only. The paper files are a static, curated corpus committed
 to git in `data/kb/raw/` (no crawler; metadata + abstracts only).
 
 ## Design
@@ -29,11 +29,11 @@ to git in `data/kb/raw/` (no crawler; metadata + abstracts only).
 | Vectorization | fastembed `sentence-transformers/all-MiniLM-L6-v2` (ONNX, 384-d, CPU); offline fallback TF-IDF + SVD | `embedding_backend`, `embedding_model` |
 | Vector DB | ChromaDB server container, cosine distance; collection name includes the embedder | `collection: researchpulse_papers` |
 | Incremental | fingerprint = SHA-256 of KB files + arXiv ids + settings; unchanged → reuse the collection | n/a |
-| Retrieval (runtime) | `services/api` `retrieve()`: embed the question, top-k from ChromaDB | `top_k: 5` |
+| Retrieval (runtime) | `src/api-service` `retrieve()`: embed the question, top-k from ChromaDB | `top_k: 5` |
 | Generation | optional Gemini call with an "answer only from these papers, cite [n]" prompt | `GEMINI_API_KEY` |
 
 Paper file format and the step-by-step upload instructions are in
-[services/rag/README.md](../services/rag/README.md#paper-file-format).
+[src/rag-indexer/README.md](../src/rag-indexer/README.md#paper-file-format).
 
 ## Feeding the papers you already scraped
 
