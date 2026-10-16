@@ -2,21 +2,31 @@
 
 What is collected (configs/pipeline.yaml -> ingestion.hackernews)
 ------------------------------------------------------------------
-STORIES ONLY, no comment text: popularity is measured by `points`, `num_comments` and `day_rank`.
+STORIES ONLY, no comment text: popularity = `points`, `num_comments`, `points_pct`, `day_rank`.
 
-1. POPULARITY: only stories with at least `min_points` (10) points.
+1. POPULARITY TIERS, relative to the same UTC day (HN traffic changes over 3 years, so no fixed cut-off).
+   Among all stories of the day with >= `min_points` (2; 1 point is only the submitter's own vote):
+     high  points >= the day's `high_quantile` (0.95)  -> all kept          sample_weight 1
+     mid   between `mid_quantile` (0.75) and high      -> all kept          sample_weight 1
+     low   below the day's mid_quantile                -> random `low_sample_rate` (20 %) kept,
+                                                          sample_weight = 1 / rate (5)
+   The low-tier draw is a hash of the story id, so re-runs keep the same stories. Weighted counts estimate
+   the true number of posts, and early low-traction signals of a new topic are not lost.
 2. ANY LINK: blogs, news, GitHub, papers or Ask/Show HN text. `link_type` records what was linked
    (research / github / ai_org / social / text / web).
 3. AI/ML ONLY. A story is kept if the first rule that applies says so (`ai_check`):
-     domain          links to Hugging Face, OpenReview, NeurIPS / ICML / ICLR / PMLR or an AI lab site
-                     (`ai_domains`, e.g. openai.com, anthropic.com, deepmind.google)
+     domain          links to an AI research venue or AI lab (`ai_domains`: Hugging Face, OpenReview,
+                     NeurIPS / ICML / ICLR / ACL / CVF / AAAI / JMLR, openai.com, anthropic.com, ...)
+                     or to ANY *.ai site (`ai_tlds`, e.g. meta.ai, liquid.ai, krea.ai)
      arxiv_category  links to an arXiv paper whose category tag is AI/ML (`arxiv_categories`, e.g. cs.LG)
      keyword         title or link URL contains an AI/ML term as a whole word (`ai_terms`: AI, LLM, GPT,
-                     diffusion, RLHF, Llama, Claude, vLLM, ...). Add missed names to the list in the config.
+                     diffusion, image model, coding agent, Llama, Claude, vLLM, ...)
      semantic        no keyword, but the title is close to AI/ML descriptions (`semantic_anchors`) in
-                     MiniLM embedding space: cosine >= `semantic_threshold`. Catches new wording; the score
-                     is stored in `ai_score` so the threshold can be tuned (scripts/eval_hn_filter.py).
-   arXiv papers in other fields (physics, math, ...) without an AI keyword / score are dropped.
+                     MiniLM embedding space: cosine >= `semantic_threshold` (0.45), or >= the lower
+                     `semantic_threshold_research` (0.35) when the story links to a general research site
+                     (IEEE, ACM, Nature, Science, ...: many AI papers, but not only AI). The score is stored in
+                     `ai_score` so thresholds can be tuned (scripts/eval_hn_filter.py).
+   Everything else is dropped, e.g. arXiv / IEEE papers from other fields.
 
 WHEN: a lagged window, `window_start_days_ago` (1095 = 3 years) .. `window_end_days_ago` (30). Posts
 younger than 30 days are not collected yet, so their points / comment counts have settled. Collected days
@@ -34,6 +44,9 @@ Record (one per story):
     created_utc   int   unix seconds
     points        int   popularity signal
     num_comments  int   popularity signal (count only, comment texts are not collected)
+    points_pct    float percentile of the story's points among ALL stories (>= min_points) of that day
+    pop_tier      str   "high" | "mid" | "low"
+    sample_weight float 1 for high / mid, 1 / low_sample_rate for sampled low-tier stories
     day_rank      int   rank by points among that day's collected AI/ML stories (1 = most points)
     hn_type       str   "story" | "ask_hn" | "show_hn"
     url           str   linked URL ("" for Ask HN)
@@ -51,6 +64,7 @@ Record (one per story):
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -68,14 +82,20 @@ ARXIV_API = "http://export.arxiv.org/api/query"
 ARXIV_ID_RE = re.compile(r"arxiv\.org/(?:abs|pdf|html)/(\d{4}\.\d{4,5})", re.I)
 URL_IN_TEXT_RE = re.compile(r"https?://[^\s\"'<>]+", re.I)
 
-RESEARCH_DOMAINS = ["arxiv.org", "huggingface.co", "hf.co", "openreview.net", "neurips.cc", "papers.nips.cc",
-                    "nips.cc", "icml.cc", "proceedings.mlr.press", "iclr.cc"]
-DEFAULT_AI_DOMAINS = ["huggingface.co", "hf.co", "openreview.net", "neurips.cc", "papers.nips.cc", "nips.cc",
-                      "icml.cc", "proceedings.mlr.press", "iclr.cc", "openai.com", "anthropic.com",
-                      "deepmind.google", "deepmind.com", "ai.meta.com", "ai.google.dev", "mistral.ai", "x.ai",
-                      "cohere.com", "stability.ai", "deepseek.com", "ollama.com", "together.ai", "replicate.com",
-                      "perplexity.ai", "midjourney.com", "runwayml.com", "lmsys.org", "lmarena.ai",
-                      "paperswithcode.com", "kaggle.com", "wandb.ai"]
+# research venues that are AI/ML by construction
+AI_RESEARCH_DOMAINS = ["huggingface.co", "hf.co", "openreview.net", "neurips.cc", "papers.nips.cc", "nips.cc",
+                       "icml.cc", "proceedings.mlr.press", "iclr.cc", "aclanthology.org", "thecvf.com",
+                       "aaai.org", "ijcai.org", "jmlr.org", "distill.pub", "transformer-circuits.pub",
+                       "paperswithcode.com"]
+# general research sites: AI papers are common there, but so is everything else -> keyword / semantic decide
+GENERAL_RESEARCH_DOMAINS = ["ieee.org", "acm.org", "nature.com", "science.org", "pnas.org", "springer.com",
+                            "sciencedirect.com", "semanticscholar.org", "researchgate.net", "biorxiv.org",
+                            "ssrn.com", "plos.org", "cell.com"]
+RESEARCH_DOMAINS = ["arxiv.org", *AI_RESEARCH_DOMAINS, *GENERAL_RESEARCH_DOMAINS]
+DEFAULT_AI_DOMAINS = [*AI_RESEARCH_DOMAINS, "openai.com", "anthropic.com", "deepmind.google", "deepmind.com",
+                      "research.google", "ai.google.dev", "cohere.com", "deepseek.com", "ollama.com",
+                      "replicate.com", "midjourney.com", "runwayml.com", "lmsys.org", "kaggle.com", "nvidia.ai"]
+DEFAULT_AI_TLDS = ["ai"]  # meta.ai, liquid.ai, krea.ai, mistral.ai, x.ai, perplexity.ai, ...
 DEFAULT_CATEGORIES = ["cs.LG", "cs.CL", "cs.CV", "cs.AI", "cs.RO", "cs.IR", "cs.NE", "stat.ML"]
 DEFAULT_AI_TERMS = [
     # field / techniques
@@ -90,6 +110,11 @@ DEFAULT_AI_TERMS = [
     "prompt injection", "jailbreak", "hallucination", "hallucinations", "interpretability",
     "mixture of experts", "moe", "reasoning model", "reasoning models", "chain-of-thought", "pretraining",
     "pre-training", "tokenizer", "backpropagation", "gradient descent", "superintelligence",
+    "image model", "image models", "video model", "video models", "world model", "world models",
+    "on-device model", "on-device models", "on-device agents", "coding agent", "coding agents", "llm agent",
+    "llm agents", "agent framework", "open-weight", "open-weights", "open weights", "model weights",
+    "small language model", "vibe coding", "vibe coded", "vibe-coded", "genai", "generative ai",
+    "ai-generated", "neural net", "deepfake", "deepfakes", "autoencoder", "sparse autoencoders", "tpu", "tpus",
     # tools / libraries
     "pytorch", "tensorflow", "jax", "onnx", "ggml", "gguf", "llama.cpp", "vllm", "ollama", "langchain",
     "llamaindex", "hugging face", "huggingface", "stable diffusion", "comfyui",
@@ -170,6 +195,49 @@ def host_in(host: str, domains: list[str]) -> str | None:
     return None
 
 
+def is_ai_host(host: str, ai_domains: list[str], ai_tlds: list[str]) -> bool:
+    return bool(host_in(host, ai_domains)) or any(host.endswith("." + t) for t in ai_tlds)
+
+
+def percentile_ranks(points: list[int]) -> list[float]:
+    """Share of the day's stories with fewer points (0 = fewest, close to 1 = most); ties share a value."""
+    import bisect
+
+    s = sorted(points)
+    n = max(len(s), 1)
+    return [bisect.bisect_left(s, p) / n for p in points]
+
+
+def tier_of(pct: float, high_q: float, mid_q: float) -> str:
+    return "high" if pct >= high_q else "mid" if pct >= mid_q else "low"
+
+
+def sampled(story_id: str, rate: float, salt: str = "researchpulse-hn") -> bool:
+    """Deterministic Bernoulli(rate) draw from a hash of the id (same answer on every re-run)."""
+    h = int(hashlib.sha256(f"{salt}:{story_id}".encode()).hexdigest()[:8], 16)
+    return h / 0xFFFFFFFF < rate
+
+
+def apply_tiers(hits: list[dict], high_q: float, mid_q: float, rate: float) -> list[dict]:
+    """Assign day-relative popularity tiers; keep high + mid, a `rate` sample of low (weight 1 / rate)."""
+    by_day: dict[str, list[dict]] = {}
+    for h in hits:
+        h["_day"] = datetime.fromtimestamp(h["created_at_i"], tz=timezone.utc).date().isoformat()
+        by_day.setdefault(h["_day"], []).append(h)
+    kept = []
+    for group in by_day.values():
+        for h, pct in zip(group, percentile_ranks([g.get("points") or 0 for g in group])):
+            h["_pct"], h["_tier"] = round(pct, 4), tier_of(pct, high_q, mid_q)
+            if h["_tier"] != "low":
+                h["_w"] = 1.0
+            elif rate > 0 and sampled(h["objectID"], rate):
+                h["_w"] = round(1.0 / rate, 4)
+            else:
+                continue
+            kept.append(h)
+    return kept
+
+
 def research_links(urls: Iterable[str], domains: list[str]) -> list[str]:
     found = []
     for u in urls:
@@ -193,7 +261,7 @@ def is_ai_paper(categories: list[str], allowed: list[str]) -> bool:
     return any(c in allowed for c in categories)
 
 
-def link_type(url: str, research: list[str], ai_domains: list[str]) -> str:
+def link_type(url: str, research: list[str], ai_domains: list[str], ai_tlds: list[str] = DEFAULT_AI_TLDS) -> str:
     if not url:
         return "text"
     h = host_of(url)
@@ -201,7 +269,7 @@ def link_type(url: str, research: list[str], ai_domains: list[str]) -> str:
         return "research"
     if host_in(h, GITHUB_HOSTS):
         return "github"
-    if host_in(h, ai_domains):
+    if is_ai_host(h, ai_domains, ai_tlds):
         return "ai_org"
     if host_in(h, SOCIAL_HOSTS):
         return "social"
@@ -320,7 +388,7 @@ def _fetch_range(start: int, end: int, min_points: int) -> list[dict]:
               "numericFilters": f"created_at_i>={start},created_at_i<{end},points>={min_points}"}
     data = _get_json(HN_SEARCH, {**params, "page": 0})
     time.sleep(0.2)
-    if data.get("nbHits", 0) > 1000 and end - start > 3600:  # Algolia returns at most 1000 hits per query
+    if data.get("nbHits", 0) > 900 and end - start > 3600:  # Algolia returns at most 1000 hits per query
         mid = (start + end) // 2
         return _fetch_range(start, mid, min_points) + _fetch_range(mid, end, min_points)
     return data.get("hits", [])
@@ -328,15 +396,17 @@ def _fetch_range(start: int, end: int, min_points: int) -> list[dict]:
 
 def _classify(hits: list[dict], cfg: dict, scorer: SemanticScorer, pattern: re.Pattern) -> list[dict]:
     ai_domains = cfg.get("ai_domains") or DEFAULT_AI_DOMAINS
+    ai_tlds = cfg.get("ai_tlds") if cfg.get("ai_tlds") is not None else DEFAULT_AI_TLDS
     allowed = cfg.get("arxiv_categories") or DEFAULT_CATEGORIES
     threshold = float(cfg.get("semantic_threshold", 0.45))
+    threshold_research = float(cfg.get("semantic_threshold_research", 0.35))
     for h in hits:
         urls = story_urls(h)
         h["_links"] = research_links(urls, RESEARCH_DOMAINS)
         h["_arxiv"] = arxiv_ids_in(urls)
-        h["_domain_hit"] = any(host_in(host_of(u), ai_domains) for u in urls)
+        h["_domain_hit"] = any(is_ai_host(host_of(u), ai_domains, ai_tlds) for u in urls)
+        h["_general_research"] = any(host_in(host_of(u), GENERAL_RESEARCH_DOMAINS) for u in urls)
         h["_kw"] = has_ai_term(f"{h.get('title') or ''} {' '.join(url_words(u) for u in urls)}", pattern)
-        h["_day"] = datetime.fromtimestamp(h["created_at_i"], tz=timezone.utc).date().isoformat()
     need_ids = sorted({a for h in hits if not h["_domain_hit"] for a in h["_arxiv"]})
     cats: dict | None = {}
     if need_ids:
@@ -352,7 +422,8 @@ def _classify(hits: list[dict], cfg: dict, scorer: SemanticScorer, pattern: re.P
     kept = []
     for h in hits:
         why = ai_check(domain_hit=h["_domain_hit"], arxiv_ids=h["_arxiv"], cats=cats, allowed=allowed,
-                       keyword_hit=h["_kw"], score=h.get("_score"), threshold=threshold)
+                       keyword_hit=h["_kw"], score=h.get("_score"),
+                       threshold=threshold_research if h["_general_research"] else threshold)
         if why:
             h["_ai_check"] = why
             kept.append(h)
@@ -365,7 +436,8 @@ def _record(h: dict, ai_domains: list[str]) -> dict:
     return {
         "id": h["objectID"], "kind": "post", "title": h.get("title") or "", "text": h.get("story_text") or "",
         "author": h.get("author"), "created_utc": h["created_at_i"], "points": h.get("points") or 0,
-        "num_comments": h.get("num_comments") or 0, "day_rank": h["_rank"],
+        "num_comments": h.get("num_comments") or 0, "points_pct": h["_pct"], "pop_tier": h["_tier"],
+        "sample_weight": h["_w"], "day_rank": h["_rank"],
         "hn_type": "ask_hn" if "ask_hn" in tags else "show_hn" if "show_hn" in tags else "story",
         "url": url, "domain": host_of(url), "link_type": link_type(url, RESEARCH_DOMAINS, ai_domains),
         "link_domains": h["_links"], "arxiv_ids": h["_arxiv"], "ai_check": h["_ai_check"],
@@ -377,7 +449,10 @@ def _record(h: dict, ai_domains: list[str]) -> dict:
 def collect(cfg: dict) -> Iterable[dict]:
     ai_domains = cfg.get("ai_domains") or DEFAULT_AI_DOMAINS
     pattern = compile_terms(cfg.get("ai_terms") or DEFAULT_AI_TERMS)
-    min_points = int(cfg.get("min_points", 10))
+    min_points = int(cfg.get("min_points", 2))
+    tiers = cfg.get("tiers") or {}
+    high_q, mid_q = float(tiers.get("high_quantile", 0.95)), float(tiers.get("mid_quantile", 0.75))
+    rate = float(tiers.get("low_sample_rate", 0.2))
     today = datetime.now(timezone.utc).date()
     days = target_days(today, cfg.get("window_start_days_ago", 1095), cfg.get("window_end_days_ago", 30),
                        set() if os.environ.get("HN_FORCE_REFETCH") == "1" else load_done())
@@ -392,7 +467,8 @@ def collect(cfg: dict) -> Iterable[dict]:
         start = int(datetime(block[0].year, block[0].month, block[0].day, tzinfo=timezone.utc).timestamp())
         end = int(datetime(block[-1].year, block[-1].month, block[-1].day, tzinfo=timezone.utc).timestamp()) + 86400
         hits = _fetch_range(start, end, min_points)
-        kept = _classify(hits, cfg, scorer, pattern)
+        candidates = apply_tiers(hits, high_q, mid_q, rate)  # sample BEFORE the (costlier) AI checks
+        kept = _classify(candidates, cfg, scorer, pattern)
         add_day_rank(kept)
         for h in kept:
             yield _record(h, ai_domains)
@@ -400,5 +476,5 @@ def collect(cfg: dict) -> Iterable[dict]:
         by_rule: dict[str, int] = {}
         for h in kept:
             by_rule[h["_ai_check"]] = by_rule.get(h["_ai_check"], 0) + 1
-        log.info("HN %s..%s: %d stories >= %d points, %d AI/ML kept %s", block[0], block[-1], len(hits),
-                 min_points, len(kept), by_rule)
+        log.info("HN %s..%s: %d stories >= %d points, %d after tier sampling, %d AI/ML kept %s", block[0],
+                 block[-1], len(hits), min_points, len(candidates), len(kept), by_rule)
