@@ -43,7 +43,7 @@ log = get_logger("preprocessing")
 
 SCHEMA = [
     "post_id", "platform", "kind", "community", "author_hash", "created_at", "text",
-    "title", "score", "num_comments", "url", "arxiv_ids", "github_urls", "synthetic",
+    "title", "score", "num_comments", "day_rank", "url", "arxiv_ids", "github_urls", "synthetic",
     "synthetic_topic", "snapshot_id",
 ]
 URL_RE = re.compile(r"https?://\S+")
@@ -78,6 +78,8 @@ def normalize_hn(rows: list[dict]) -> pd.DataFrame:
                  + df["url"].where(is_post, "").fillna("")).str.strip(),
         "score": pd.to_numeric(df["points"], errors="coerce").fillna(0).astype(int),
         "num_comments": pd.to_numeric(df["num_comments"], errors="coerce").fillna(0).astype(int),
+        # HN rank signal: rank by points among that day's collected stories (comments: parent's rank)
+        "day_rank": pd.to_numeric(df["day_rank"], errors="coerce") if "day_rank" in df else None,
         "url": df["permalink"],
         "synthetic": df["synthetic"].fillna(False).astype(bool) if "synthetic" in df else False,
         # ground-truth topic exists only in the synthetic sample (used to score clustering)
@@ -165,7 +167,19 @@ def main() -> None:
         normalize_kaggle(read_jsonl(raw_dir / "kaggle.jsonl")),
         normalize_huggingface(read_jsonl(raw_dir / "huggingface.jsonl")),
     ]
-    df = pd.concat([f for f in frames if not f.empty], ignore_index=True)
+    frames = [f for f in frames if not f.empty]
+    if not frames:
+        # e.g. a nightly run where no source had anything new: keep the warehouse, record an empty snapshot
+        log.info("raw snapshot %s has no new rows -> warehouse unchanged", snapshot_id)
+        pd.DataFrame(columns=SCHEMA).to_parquet(out_dir / "posts.parquet", index=False)
+        m = Manifest(snapshot_id=snapshot_id, stage="processed", params=cfg)
+        m.add_parent("raw", snapshot_id)
+        m.add_file(out_dir / "posts.parquet", rows=0)
+        m.metrics = {"rows_in": 0, "rows_out": 0}
+        write_manifest(m)
+        set_latest("processed", snapshot_id)
+        return
+    df = pd.concat(frames, ignore_index=True)
     n_in = len(df)
     log.info("loaded %d raw rows (%s)", n_in, df["platform"].value_counts().to_dict())
 
@@ -202,7 +216,7 @@ def main() -> None:
     df["github_urls"] = df["text"].map(lambda t: sorted(set(GITHUB_RE.findall(t))))
     df["snapshot_id"] = snapshot_id
     df["synthetic"] = df["synthetic"].fillna(False).astype(bool)
-    df = df[SCHEMA]
+    df = df.reindex(columns=SCHEMA)  # sources without a column (e.g. day_rank) get NaN
 
     posts_path = out_dir / "posts.parquet"
     df.to_parquet(posts_path, index=False)
