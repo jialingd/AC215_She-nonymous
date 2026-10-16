@@ -95,7 +95,8 @@ def evaluate(topics: np.ndarray, embeddings: np.ndarray, keywords: dict[int, lis
         "outlier_fraction": round(float(1 - mask.mean()), 4),
     }
     if m["n_topics"] >= 2 and mask.sum() > m["n_topics"]:
-        m["silhouette_cosine"] = round(float(silhouette_score(embeddings[mask], topics[mask], metric="cosine")), 4)
+        m["silhouette_cosine"] = round(float(silhouette_score(embeddings[mask], topics[mask], metric="cosine",
+                                                          sample_size=min(5000, int(mask.sum())), random_state=42)), 4)
     words = [w for k, ws in keywords.items() if k != -1 for w in ws[:10]]
     m["topic_diversity"] = round(len(set(words)) / max(len(words), 1), 4)  # 1.0 = no repeated keywords
     if truth is not None and truth.notna().all():
