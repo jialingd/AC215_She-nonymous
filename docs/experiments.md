@@ -84,6 +84,21 @@ At the latest date (2026-10-12) the rule score ranks **diffusion LMs #1 and on-d
 2. The learned combination (logreg) is about 1.7× better than every hand-made baseline, even with 12 training dates. That supports the MS1 plan to learn the score instead of hand-tuning it.
 3. **Leakage caveat:** topics are fit on the whole warehouse, including dates after t. MS3 will refit topics using only data up to t (rolling refit) or assign new posts with `transform()` on a frozen model.
 
+## Experiment 3: Hacker News AI/ML filter (to run)
+
+**Question.** HN stories are kept only if they are about AI/ML (see [services/ingestion/README.md](../services/ingestion/README.md#hacker-news-collection-logic)). How much does each rule add, and where should the semantic threshold be?
+
+**Method.** `just eval-hn-sample` pulls *all* stories with ≥ 10 points for 3 days (kept and rejected), applies the four rules and writes 200 random stories to `docs/hn_filter_sample.csv`. Two team members label each story 1 (AI/ML) or 0; disagreements are resolved together. `just eval-hn-score` then reports precision, recall and F1 for:
+
+| filter | precision | recall | F1 |
+|---|---|---|---|
+| domain + arXiv category + keyword | – | – | – |
+| + semantic ≥ 0.40 | – | – | – |
+| + semantic ≥ 0.45 (current) | – | – | – |
+| + semantic ≥ 0.50 | – | – | – |
+
+**Decision.** Set `semantic_threshold` in `configs/pipeline.yaml` to the best F1, and add frequently missed names to `ai_terms`.
+
 ## Next iteration (MS3)
 
 1. Daily real collection (HN now; arXiv, Meta Kaggle, Hugging Face and Google Trends as their collectors land) for 3–4 weeks, then rerun both experiments on real data and report coherence (c_v) plus a small human evaluation of topic labels.
