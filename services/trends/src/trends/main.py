@@ -1,22 +1,30 @@
-"""Trends container (baseline trend model): topics over time -> ranked emerging topics.
+"""Trends container (baseline trend models): topics over time -> ranked emerging topics.
 
 Input : data/warehouse/posts.parquet + data/topics/<snapshot_id>/doc_topics.parquet
 Output: data/trends/<snapshot_id>/
-          topic_daily.parquet   topic x day: posts, engagement, unique authors, communities, platforms
+          topic_daily.parquet   topic x day: posts (sample-weighted), engagement, unique authors, communities,
+                                platforms
           trends.json           ranked topics at the latest date with features, scores, sparkline
           backtest.json         precision@K of each scorer over historical as-of dates
           manifest.json
 
 Scorers compared (proposal "Success and Evaluation"):
-  popularity      current 7-day volume                      (baseline 1)
-  wow_growth      week-over-week volume growth              (baseline 2)
-  ma_zscore       z-score of last-7-day mean vs prior window (baseline 3)
-  rule_score      our rule-based emerging score (growth + acceleration + author growth + engagement growth
-                  + community diversity + cross-platform, penalised if already large)
-  logreg          logistic regression on the same features, trained on earlier as-of dates
+  popularity   current 7-day volume (baseline 1)
+  engagement   current 7-day points + comments
+  wow_growth   week-over-week volume growth (baseline 2)
+  ma_zscore    z-score of last-7-day mean vs prior window (baseline 3)
+  rule_score   our rule-based emerging score (growth + acceleration + author growth + engagement growth
+               + community diversity + cross-platform, penalised if already large)
+  logreg       logistic regression on the same hand-made features, trained on earlier as-of dates
+  lstm         global sequence model: one LSTM shared by all topics, reads the last `lookback` days of
+               each topic's daily series (trends/sequence.py)
 
 Backtest label for topic k at as-of date t: volume in (t, t+7d] >= growth_label_ratio x volume in
 (t-7d, t] and at least min_topic_posts posts. Precision@K = share of top-K topics that grew.
+
+Volumes are SAMPLE-WEIGHTED: the HN collector keeps every high / mid-popularity story but only a random
+share of low-popularity ones, each with sample_weight = 1 / sampling rate, so weighted counts estimate the
+true number of posts. Sources without a weight count 1 per post.
 """
 
 from __future__ import annotations
@@ -38,7 +46,7 @@ from rp_common import (
 )
 
 log = get_logger("trends")
-MODEL_VERSION = "trends-baseline-v0.3"
+MODEL_VERSION = "trends-baseline-v0.4"
 FEATURES = ["log_volume", "log_growth", "acceleration", "ma_zscore", "author_growth",
             "n_communities", "cross_platform", "share", "log_engagement", "engagement_growth"]
 
@@ -50,13 +58,18 @@ PLATFORMS = ("hn", "arxiv", "kaggle", "hf")
 def daily_table(posts: pd.DataFrame) -> pd.DataFrame:
     posts = posts[posts["topic_id"] != -1].copy()
     posts["day"] = posts["created_at"].dt.tz_convert("UTC").dt.floor("D")
-    posts["engagement"] = posts["score"] + posts["num_comments"]
+    # sample weight from stratified sampling (HN low-popularity stories); 1 for everything else
+    w = pd.to_numeric(posts["sample_weight"], errors="coerce").fillna(1.0) if "sample_weight" in posts else 1.0
+    posts["w"] = w
+    posts["engagement"] = (posts["score"] + posts["num_comments"]) * posts["w"]
+    posts["points_w"] = posts["score"] * posts["w"]
+    posts["comments_w"] = posts["num_comments"] * posts["w"]
     g = posts.groupby(["topic_id", "day"])
     daily = g.agg(
-        posts=("post_id", "count"),
+        posts=("w", "sum"),
         engagement=("engagement", "sum"),
-        points=("score", "sum"),  # HN points (other sources: likes / votes once their collectors exist)
-        comments=("num_comments", "sum"),
+        points=("points_w", "sum"),  # HN points (other sources: likes / votes once their collectors exist)
+        comments=("comments_w", "sum"),
         unique_authors=("author_hash", "nunique"),
         communities=("community", "nunique"),
         # one count column per source (hn, arxiv, kaggle, hf), used by the cross-platform feature and the app
@@ -130,13 +143,27 @@ def precision_at_k(score: pd.Series, label: pd.Series, k: int) -> float:
     return float(label.reindex(top).fillna(0).mean())
 
 
-def backtest(daily, posts, cfg) -> tuple[dict, object | None]:
+def sequence_model(daily: pd.DataFrame, cfg: dict):
+    """The shared-LSTM scorer, or None if disabled / JAX not installed."""
+    scfg = cfg.get("sequence_model") or {}
+    if not scfg.get("enabled", True):
+        return None
+    try:
+        from trends.sequence import SequenceScorer
+
+        return SequenceScorer(daily, scfg, cfg["short_window"], cfg["growth_label_ratio"], cfg["min_topic_posts"])
+    except ImportError as e:
+        log.warning("sequence model unavailable (%s) -> skipped", e)
+        return None
+
+
+def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
     sw, lw, k = cfg["short_window"], cfg["long_window"], cfg["top_k"]
     first, last = daily["day"].min(), daily["day"].max()
     dates = pd.date_range(first + pd.Timedelta(days=sw + lw), last - pd.Timedelta(days=sw), freq="D", tz="UTC")
     if len(dates) < 4:
         log.warning("only %d backtest dates (need >= 4); collect more days of data first", len(dates))
-        return {"n_asof_dates": len(dates), "note": "not enough history for backtest"}, None
+        return {"n_asof_dates": len(dates), "note": "not enough history for backtest"}, None, None
 
     rows = []
     for t in dates:
@@ -147,7 +174,7 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None]:
         rows.append(f.reset_index())
     bt = pd.concat(rows, ignore_index=True).fillna(0)
 
-    # time-ordered split: first 60% of as-of dates train the logistic regression, rest evaluate everything
+    # time-ordered split: first 60% of as-of dates train the learned models, rest evaluate everything
     split = dates[int(len(dates) * 0.6)]
     train, test = bt[bt["asof"] < split], bt[bt["asof"] >= split]
     model = None
@@ -164,6 +191,19 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None]:
                "ma_zscore": "ma_zscore", "rule_score": "rule_score"}
     if model is not None:
         scorers["logreg"] = "logreg"
+
+    # global sequence model: trained on the same early dates (minus an embargo), scored on the test dates
+    seq, seq_info = sequence_model(daily, cfg), {"skipped": "disabled or JAX not installed"}
+    if seq is not None:
+        from trends.sequence import embargoed
+
+        seq_info = seq.fit(embargoed(list(dates[dates < split]), split, sw))
+        if seq.model is not None:
+            test = test.merge(seq.scores(list(dates[dates >= split])), on=["topic_id", "asof"], how="left")
+            test["lstm"] = test["lstm"].fillna(0.0)
+            scorers["lstm"] = "lstm"
+            # refit on every as-of date with a known label, for ranking the latest day
+            seq_info["refit_all_dates"] = seq.fit(list(dates))
     res = {}
     for name, col in scorers.items():
         ps = [precision_at_k(g.set_index("topic_id")[col], g.set_index("topic_id")["label"], k)
@@ -175,11 +215,12 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None]:
         "test_dates": [str(split.date()), str(dates[-1].date())],
         "positive_rate_test": round(float(test["label"].mean()), 4),
         f"precision_at_{k}": res,
+        "lstm": seq_info,
     }
     if model is not None:
         coefs = model[-1].coef_[0]
         out["logreg_coefficients"] = {f: round(float(c), 3) for f, c in zip(FEATURES, coefs)}
-    return out, model
+    return out, model, (seq if seq is not None and seq.model is not None else None)
 
 
 def main() -> None:
@@ -195,7 +236,7 @@ def main() -> None:
     daily = daily_table(posts)
     daily.to_parquet(out_dir / "topic_daily.parquet", index=False)
 
-    bt, model = backtest(daily, posts, cfg)
+    bt, model, seq = backtest(daily, posts, cfg)
     (out_dir / "backtest.json").write_text(json.dumps(bt, indent=2))
     log.info("backtest: %s", json.dumps(bt))
 
@@ -204,6 +245,10 @@ def main() -> None:
     f = features_at(daily, posts, t, cfg["short_window"], cfg["long_window"])
     f["rule_score"] = rule_score(f)
     f["confidence"] = model.predict_proba(f[FEATURES])[:, 1] if model is not None else np.nan
+    if seq is not None:
+        f["seq_confidence"] = seq.scores([t]).set_index("topic_id")["lstm"].reindex(f.index)
+    else:
+        f["seq_confidence"] = np.nan
     f = f[f["volume"] >= cfg["min_topic_posts"]].sort_values("rule_score", ascending=False)
 
     spark_days = pd.date_range(t - pd.Timedelta(days=27), t, freq="D", tz="UTC")
@@ -218,14 +263,15 @@ def main() -> None:
             "keywords": meta.get("keywords", [])[:8],
             "trend_score": round(float(r["rule_score"]), 3),
             "confidence": None if np.isnan(r["confidence"]) else round(float(r["confidence"]), 3),
-            "volume_7d": int(r["volume"]),
+            "seq_confidence": None if pd.isna(r["seq_confidence"]) else round(float(r["seq_confidence"]), 3),
+            "volume_7d": int(round(r["volume"])),
             "growth_wow": round(float(np.expm1(r["log_growth"])), 3),
             "unique_authors_7d": int(r["authors"]),
-            "engagement_7d": int(r["engagement"]),
+            "engagement_7d": int(round(r["engagement"])),
             "engagement_growth_wow": round(float(np.expm1(r["engagement_growth"])), 3),
             "communities_7d": int(r["n_communities"]),
             "cross_platform": bool(r["cross_platform"]),
-            "sparkline_28d": s.astype(int).tolist(),
+            "sparkline_28d": s.round().astype(int).tolist(),
             "representative_post_ids": meta.get("representative_post_ids", []),
             "arxiv_ids": meta.get("arxiv_ids", {}),
         })
