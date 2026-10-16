@@ -3486,7 +3486,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27" },
     { name = "pandas", specifier = ">=2.2" },
     { name = "pyarrow", specifier = ">=17" },
-    { name = "rp-common", editable = "../shared/rp_common" },
+    { name = "rp-common", editable = "../shared" },
     { name = "scikit-learn", specifier = ">=1.5" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
@@ -3494,7 +3494,7 @@ requires-dist = [
 [[package]]
 name = "rp-common"
 version = "0.2.0"
-source = { editable = "../shared/rp_common" }
+source = { editable = "../shared" }
 dependencies = [
     { name = "pyyaml" },
 ]

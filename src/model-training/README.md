@@ -34,7 +34,7 @@ config is written as this stage's output. Results: [`docs/experiments.md`](../..
 | `embedder.joblib` | fitted embedder (needed for the TF-IDF backend, so queries share the same space) |
 | `manifest.json` | params, metrics, model version `topics-baseline-v0.2`, data lineage |
 
-## Code map (`src/topic_model/main.py`)
+## Code map (`topic_model/main.py`)
 
 `build_topic_model()` (BERTopic or KMeans) → `fit_variant()` (fit + log one grid variant) →
 `evaluate()` (silhouette, diversity, ARI) → `main()`.

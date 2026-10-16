@@ -27,4 +27,4 @@ Every stage writes `data/<stage>/<sid>/manifest.json`:
 }
 ```
 
-See [`docs/data_versioning.md`](../../../docs/data_versioning.md).
+See [`docs/data_versioning.md`](../../docs/data_versioning.md).

@@ -6,7 +6,7 @@ module's docstring (the contract preprocessing relies on). Records are written u
 data/raw/<snapshot_id>/<name>.jsonl.
 
 To add a source: create a module here, add it to SOURCES, add a block to configs/pipeline.yaml,
-and a `normalize_<name>()` in src/data-processor/src/preprocessing/sources.py.
+and a `normalize_<name>()` in src/data-processor/preprocessing/sources.py.
 """
 
 from ingestion.sources import arxiv, google_trends, hackernews, huggingface, kaggle_meta

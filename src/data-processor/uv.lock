@@ -608,7 +608,7 @@ wheels = [
 [[package]]
 name = "rp-common"
 version = "0.2.0"
-source = { editable = "../shared/rp_common" }
+source = { editable = "../shared" }
 dependencies = [
     { name = "pyyaml" },
 ]
@@ -634,7 +634,7 @@ requires-dist = [
     { name = "langdetect", specifier = ">=1.0.9" },
     { name = "pandas", specifier = ">=2.2" },
     { name = "pyarrow", specifier = ">=17" },
-    { name = "rp-common", editable = "../shared/rp_common" },
+    { name = "rp-common", editable = "../shared" },
 ]
 
 [[package]]

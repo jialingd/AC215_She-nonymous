@@ -27,7 +27,7 @@ Pipeline containers are one-shot jobs ordered with `depends_on: service_complete
 
 ### 1. ingestion (`src/data-collector`)
 
-One collector module per source in `src/ingestion/sources/`; each yields records in a fixed format
+One collector module per source in `ingestion/sources/`; each yields records in a fixed format
 (documented in the module and in [src/data-collector/README.md](../src/data-collector/README.md)).
 
 | Source | Status | What |

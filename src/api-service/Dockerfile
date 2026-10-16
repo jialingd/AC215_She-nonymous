@@ -14,12 +14,12 @@ ENV UV_COMPILE_BYTECODE=1 \
     PIPELINE_CONFIG=/app/configs/pipeline.yaml
 
 WORKDIR /app
-COPY src/shared/rp_common /app/src/shared/rp_common
+COPY src/shared /app/src/shared
 COPY src/api-service/pyproject.toml src/api-service/uv.lock /app/src/api-service/
 WORKDIR /app/src/api-service
 # 1) dependencies only (cached layer)  2) project code
 RUN uv sync --locked --no-dev --no-install-project
-COPY src/api-service/src ./src
+COPY src/api-service/api ./api
 RUN uv sync --locked --no-dev
 COPY configs /app/configs
 

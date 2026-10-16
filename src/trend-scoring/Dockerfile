@@ -14,12 +14,12 @@ ENV UV_COMPILE_BYTECODE=1 \
     PIPELINE_CONFIG=/app/configs/pipeline.yaml
 
 WORKDIR /app
-COPY src/shared/rp_common /app/src/shared/rp_common
+COPY src/shared /app/src/shared
 COPY src/trend-scoring/pyproject.toml src/trend-scoring/uv.lock /app/src/trend-scoring/
 WORKDIR /app/src/trend-scoring
 # 1) dependencies only (cached layer)  2) project code
 RUN uv sync --locked --no-dev --no-install-project
-COPY src/trend-scoring/src ./src
+COPY src/trend-scoring/trends ./trends
 # unit tests live with the container and run inside it: just test
 COPY src/trend-scoring/tests ./tests
 RUN uv sync --locked --no-dev

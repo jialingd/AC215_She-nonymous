@@ -1178,7 +1178,7 @@ wheels = [
 [[package]]
 name = "rp-common"
 version = "0.2.0"
-source = { editable = "../shared/rp_common" }
+source = { editable = "../shared" }
 dependencies = [
     { name = "pyyaml" },
 ]
@@ -1202,7 +1202,7 @@ dependencies = [
 requires-dist = [
     { name = "fastembed", specifier = ">=0.6" },
     { name = "numpy", specifier = ">=1.26" },
-    { name = "rp-common", editable = "../shared/rp_common" },
+    { name = "rp-common", editable = "../shared" },
 ]
 
 [[package]]

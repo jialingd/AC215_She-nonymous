@@ -10,6 +10,6 @@ def load_config(path: str | None = None) -> dict[str, Any]:
     path = path or os.environ.get("PIPELINE_CONFIG", "/app/configs/pipeline.yaml")
     p = Path(path)
     if not p.exists():  # running outside docker from repo root
-        p = Path(__file__).resolve().parents[5] / "configs" / "pipeline.yaml"
+        p = Path(__file__).resolve().parents[3] / "configs" / "pipeline.yaml"
     with open(p) as f:
         return yaml.safe_load(f)

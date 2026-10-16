@@ -20,7 +20,7 @@ ingestion:
       low_sample_rate: 0.2     # below the 75th percentile (~2-5 points): keep 20 %, weight 5
     # AI/ML filter, first rule that applies wins (record field ai_check). Any link type is allowed.
     # 1) domain: AI research venues + AI labs (built-in list, see AI_RESEARCH_DOMAINS / DEFAULT_AI_DOMAINS in
-    #    src/data-collector/src/ingestion/sources/hackernews.py) and every site under these top-level domains
+    #    src/data-collector/ingestion/sources/hackernews.py) and every site under these top-level domains
     ai_tlds: [ai]              # meta.ai, liquid.ai, krea.ai, mistral.ai, perplexity.ai, ...
     # 2) arxiv_category: linked arXiv paper has one of these category tags
     arxiv_categories: [cs.LG, cs.CL, cs.CV, cs.AI, cs.RO, cs.IR, cs.NE, stat.ML]
@@ -107,7 +107,7 @@ trends:
   min_topic_posts: 5
   growth_label_ratio: 1.3   # backtest label: next-7-day volume >= 1.3x current 7-day volume
   top_k: 5
-  sequence_model:            # global LSTM shared by all topics (src/trend-scoring/src/trends/sequence.py)
+  sequence_model:            # global LSTM shared by all topics (src/trend-scoring/trends/sequence.py)
     enabled: true              # fixed defaults below, NOT tuned yet (tune with time-series CV later)
     lookback: 28               # days of history in each window
     hidden: 32                 # LSTM hidden units

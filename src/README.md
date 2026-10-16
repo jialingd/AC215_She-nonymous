@@ -9,7 +9,7 @@ src/<name>/
 ├── pyproject.toml    # dependencies + console script `rp-<name>`
 ├── uv.lock           # pinned versions (uv sync --locked)
 ├── README.md         # what the container does, inputs/outputs, how to run it alone
-├── src/<name>/main.py
+├── <package>/main.py
 └── tests/            # unit tests, copied into the image and run inside the container (just test)
                       # (ingestion, preprocessing, rag, trends)
 ```
@@ -24,7 +24,7 @@ src/<name>/
 | `api` (`api-service/`) | long-running | latest snapshots + ChromaDB | HTTP :8000 | [→](api-service/README.md) |
 
 The frontend lives in [`frontend-app/`](frontend-app/README.md), and the shared code (snapshot IDs, manifests,
-logging, embeddings) is in [`shared/rp_common`](shared/rp_common/README.md).
+logging, embeddings) is in [`shared/`](shared/README.md).
 
 **Common environment** (set by `docker-compose.yml`): `DATA_ROOT=/app/data`, `PIPELINE_CONFIG=/app/configs/pipeline.yaml`,
 `LOG_DIR`, `FASTEMBED_CACHE_PATH`, `GIT_COMMIT`. `SNAPSHOT_ID=<sid>` pins any stage to an exact data version.

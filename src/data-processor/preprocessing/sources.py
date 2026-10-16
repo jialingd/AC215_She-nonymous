@@ -1,4 +1,4 @@
-"""Per-source normalizers: raw records (the contract in src/data-collector/src/ingestion/sources/)
+"""Per-source normalizers: raw records (the contract in src/data-collector/ingestion/sources/)
 -> the unified posts schema used by every later stage.
 
 Each normalizer returns the columns

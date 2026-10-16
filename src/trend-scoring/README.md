@@ -38,7 +38,7 @@ next feature to add (search interest for keywords matching a topic), once the co
 **Metric:** precision@5 over the held-out later dates. Results and caveats (including the topic-fit
 leakage that will be fixed in MS3): [`docs/experiments.md`](../../docs/experiments.md).
 
-## Global sequence model (`src/trends/sequence.py`)
+## Global sequence model (`trends/sequence.py`)
 
 Each topic alone is a short, sparse daily series, too little to train a sequence model on, so **one LSTM is
 shared by all topics**: every (topic, as-of date) pair is a training window.
@@ -67,7 +67,7 @@ shared by all topics**: every (topic, as-of date) pair is a training window.
 
 Each run also appends to `data/experiments/trends.jsonl`.
 
-## Code map (`src/trends/main.py`)
+## Code map (`trends/main.py`)
 
 `daily_table()` → `features_at()` → `rule_score()` / logreg → `future_label()` → `precision_at_k()` →
 `backtest()` → `main()`; `sequence.py`: `topic_tensor()` → `future_labels()` → `windows()` → `LSTMClassifier` → `SequenceScorer`.

@@ -28,7 +28,7 @@ If the pipeline has not finished yet, data endpoints return `503 No '<stage>' da
 | `EMBEDDING_BACKEND` | `fastembed` | must match the backend used by `rag` |
 | `GEMINI_API_KEY` | unset | enables LLM explanations |
 
-## Code map (`src/api/main.py`)
+## Code map (`api/main.py`)
 
 `latest()` / `_load()` (cached per snapshot) → `data()`; `_retriever()` / `retrieve()` (query embedding +
 ChromaDB, optional topic filter); `post_card()` formats posts; one function per route.

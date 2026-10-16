@@ -93,7 +93,7 @@ is reused instead of re-embedding every paper.
 - `data/rag/<sid>/chunks.parquet`, `retrieval_examples.json`, `embedder.joblib` (TF-IDF only)
 - `manifest.json`: settings, every KB file with its SHA-256, paper counts per venue, fingerprint, `reused_from`
 
-## Code map (`src/rag/main.py`)
+## Code map (`rag/main.py`)
 
 `kb_files()` → `load_kb_files()` / `normalize_papers()` (+ `pipeline_arxiv_papers()`) → `dedup_papers()` →
 `make_chunks()` / `chunk_text()` → `fingerprint()` → `chroma_client()` / `collection_name()` → `main()`.

@@ -46,7 +46,7 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 ## ⚠️ Open to-dos before submission
 
 - [ ] **Push images to Artifact Registry and data to Cloud Storage** (`just push-images`, `just gcs-push` on the VM; steps in [scripts/README.md](scripts/README.md)), then screenshot both Console pages for the evidence folder.
-- [ ] Collectors for arXiv, Meta Kaggle, Hugging Face and Google Trends (interfaces in `src/data-collector/src/ingestion/sources/`).
+- [ ] Collectors for arXiv, Meta Kaggle, Hugging Face and Google Trends (interfaces in `src/data-collector/ingestion/sources/`).
 - [ ] Commit the conference paper files to `data/kb/raw/` (format in [src/rag-indexer/README.md](src/rag-indexer/README.md)).
 - [ ] Re-run the experiments in `docs/experiments.md` on the new sources.
 - [ ] Set `GEMINI_API_KEY` in `.env` on the VM so *why is it rising* uses the LLM instead of the template.
@@ -60,7 +60,7 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 | read about one container (inputs, outputs, settings, how to run it alone) | the `README.md` in each folder: [ingestion](src/data-collector/README.md) · [preprocessing](src/data-processor/README.md) · [topic_model](src/model-training/README.md) · [trends](src/trend-scoring/README.md) · [rag](src/rag-indexer/README.md) · [api](src/api-service/README.md) · [frontend](src/frontend-app/README.md) |
 | change a parameter | [configs/](configs/README.md) |
 | reproduce a run / see evidence | [docs/](docs/README.md), [scripts/](scripts/README.md) |
-| understand the shared library | [src/shared/rp_common/](src/shared/rp_common/README.md) |
+| understand the shared library | [src/shared/rp_common/](src/shared/README.md) |
 
 ## 1. Repository layout
 
@@ -79,12 +79,12 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 │   ├── rag-indexer/          # rag: paper knowledge base (conference files + arXiv) → chunk → embed → ChromaDB
 │   ├── api-service/          # api: FastAPI backend for the app
 │   ├── frontend-app/         # frontend: static app (3 screens from MS1) served by nginx, proxies /api
-│   ├── shared/rp_common/     # shared lib: snapshot ids, manifests, logging, embeddings
+│   ├── shared/     # shared lib: snapshot ids, manifests, logging, embeddings
 │   ├── mcp-service/          # placeholder (later milestone)
 │   ├── model-deploy/         # placeholder (later milestone)
 │   ├── ml-workflow/          # placeholder (later milestone; MS2 orchestration = docker compose)
 │   └── deployment/           # placeholder (later milestone; MS2 = scripts/push_images.sh, sync_gcs.sh)
-│       (each container: Dockerfile + pyproject.toml + uv.lock + src/ + tests/ + README.md)
+│       (each container: Dockerfile + pyproject.toml + uv.lock + <package>/ + tests/ + README.md)
 ├── notebooks/                  # eda.ipynb: interactive EDA notebook (executed, outputs saved)
 ├── data/sample/                # SYNTHETIC sample (offline demo + known ground truth)
 ├── scripts/                    # make_sample_data.py · run_local.sh · collect_evidence.sh · push_images.sh · sync_gcs.sh
@@ -124,7 +124,7 @@ just pipeline              # collect again → new snapshot (run daily to grow t
 just stop
 ```
 
-Data sources (one collector module each in `src/data-collector/src/ingestion/sources/`):
+Data sources (one collector module each in `src/data-collector/ingestion/sources/`):
 
 | Source | Status | `.env` |
 |---|---|---|

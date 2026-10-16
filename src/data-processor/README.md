@@ -46,7 +46,7 @@ The thresholds are motivated in [`notebooks/eda.ipynb`](../../notebooks/eda.ipyn
 | `near_duplicate_threshold` | 0.92 | Jaccard on word 5-shingles |
 | `author_hash_salt_env` | `AUTHOR_HASH_SALT` | env var that holds the salt |
 
-## Code map (`src/preprocessing/main.py`)
+## Code map (`preprocessing/main.py`)
 
 `normalize_hn` (main.py), `normalize_arxiv / normalize_kaggle / normalize_huggingface / normalize_google_trends`
 (sources.py, one per source, matching the ingestion record contracts) → `validate` → `clean_text`, `_strip_html` →

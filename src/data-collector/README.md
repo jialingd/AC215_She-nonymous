@@ -14,7 +14,7 @@ sample files ───────────┘ (fallback)
 
 ## Sources
 
-One module per source in `src/ingestion/sources/`, so each teammate owns one file.
+One module per source in `ingestion/sources/`, so each teammate owns one file.
 
 | Source (`raw/<sid>/…`) | Module | Status | Needs (in `.env`, never in git) | What is collected (`configs/pipeline.yaml → ingestion.<source>`) |
 |---|---|---|---|---|
@@ -42,7 +42,7 @@ module's docstring; summary:
 
 To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it in
 `sources/__init__.py`, add a config block, and add `normalize_<name>()` in
-`src/data-processor/src/preprocessing/sources.py`. If it needs a new library, add it to
+`src/data-processor/preprocessing/sources.py`. If it needs a new library, add it to
 `pyproject.toml` (the old `praw` / `tweepy` dependencies are already removed) and run `just lock`.
 
 ## Hacker News collection logic

@@ -19,12 +19,12 @@ ENV UV_COMPILE_BYTECODE=1 \
     PIPELINE_CONFIG=/app/configs/pipeline.yaml
 
 WORKDIR /app
-COPY src/shared/rp_common /app/src/shared/rp_common
+COPY src/shared /app/src/shared
 COPY src/model-training/pyproject.toml src/model-training/uv.lock /app/src/model-training/
 WORKDIR /app/src/model-training
 # 1) dependencies only (cached layer)  2) project code
 RUN uv sync --locked --no-dev --no-install-project
-COPY src/model-training/src ./src
+COPY src/model-training/topic_model ./topic_model
 RUN uv sync --locked --no-dev
 COPY configs /app/configs
 
