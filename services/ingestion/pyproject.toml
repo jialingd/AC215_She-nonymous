@@ -1,10 +1,13 @@
 [project]
 name = "rp-ingestion"
-version = "0.2.0"
+version = "0.3.0"
 description = "ResearchPulse ingestion container"
 requires-python = ">=3.10"
 dependencies = [
     "rp-common",
+    # semantic AI/ML check of Hacker News titles (same MiniLM model as topic_model, ONNX, CPU-only)
+    "fastembed>=0.6",
+    "numpy>=1.26",
     # collectors add their libraries here (e.g. arxiv, kaggle, huggingface_hub, pytrends), then run `just lock`
 ]
 
@@ -20,4 +23,3 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ingestion"]
-
