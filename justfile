@@ -80,6 +80,14 @@ local:
 schedule:
     bash scripts/install_cron.sh
 
+# sample HN stories (kept AND rejected by the AI/ML filter) for hand labelling -> docs/hn_filter_sample.csv
+eval-hn-sample days="3":
+    cd services/ingestion && FASTEMBED_CACHE_PATH=$HOME/.cache/fastembed uv run python ../../scripts/eval_hn_filter.py sample --days {{days}} --out ../../docs/hn_filter_sample.csv
+
+# precision / recall of the HN AI/ML filter on the labelled sample (fill the `label` column first)
+eval-hn-score:
+    cd services/ingestion && uv run python ../../scripts/eval_hn_filter.py score ../../docs/hn_filter_sample.csv
+
 # ---- GCP: Artifact Registry (container images) + Cloud Storage (data & model artifacts) ----
 # Settings come from .env: GCP_PROJECT, GCP_REGION, GAR_REPO, GCS_BUCKET. See scripts/README.md.
 
