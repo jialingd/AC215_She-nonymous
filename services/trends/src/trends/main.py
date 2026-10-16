@@ -11,7 +11,7 @@ Scorers compared (proposal "Success and Evaluation"):
   popularity      current 7-day volume                      (baseline 1)
   wow_growth      week-over-week volume growth              (baseline 2)
   ma_zscore       z-score of last-7-day mean vs prior window (baseline 3)
-  rule_score      our rule-based emerging score (growth + acceleration + author growth
+  rule_score      our rule-based emerging score (growth + acceleration + author growth + engagement growth
                   + community diversity + cross-platform, penalised if already large)
   logreg          logistic regression on the same features, trained on earlier as-of dates
 
@@ -38,9 +38,9 @@ from rp_common import (
 )
 
 log = get_logger("trends")
-MODEL_VERSION = "trends-baseline-v0.2"
+MODEL_VERSION = "trends-baseline-v0.3"
 FEATURES = ["log_volume", "log_growth", "acceleration", "ma_zscore", "author_growth",
-            "n_communities", "cross_platform", "share"]
+            "n_communities", "cross_platform", "share", "log_engagement", "engagement_growth"]
 
 
 # platform values written by preprocessing (keep in sync with preprocessing/sources.py)
@@ -55,6 +55,8 @@ def daily_table(posts: pd.DataFrame) -> pd.DataFrame:
     daily = g.agg(
         posts=("post_id", "count"),
         engagement=("engagement", "sum"),
+        points=("score", "sum"),  # HN points (other sources: likes / votes once their collectors exist)
+        comments=("num_comments", "sum"),
         unique_authors=("author_hash", "nunique"),
         communities=("community", "nunique"),
         # one count column per source (hn, arxiv, kaggle, hf), used by the cross-platform feature and the app
@@ -84,7 +86,8 @@ def features_at(daily: pd.DataFrame, posts: pd.DataFrame, t: pd.Timestamp, sw: i
     f["base_mean"] = base.groupby("topic_id")["posts"].mean()
     f["base_std"] = base.groupby("topic_id")["posts"].std()
     f["recent_mean"] = recent.groupby("topic_id")["posts"].mean()
-    f["engagement"] = recent.groupby("topic_id")["engagement"].sum()
+    f["engagement"] = recent.groupby("topic_id")["engagement"].sum()  # points + comments
+    f["prev_engagement"] = prev.groupby("topic_id")["engagement"].sum()
     f["authors"] = p.groupby("topic_id")["author_hash"].nunique()
     f["prev_authors"] = pp.groupby("topic_id")["author_hash"].nunique()
     f["n_communities"] = p.groupby("topic_id")["community"].nunique()
@@ -99,6 +102,8 @@ def features_at(daily: pd.DataFrame, posts: pd.DataFrame, t: pd.Timestamp, sw: i
     f["ma_zscore"] = (f["recent_mean"] - f["base_mean"]) / (f["base_std"].replace(0, np.nan).fillna(1.0))
     f["author_growth"] = np.log((f["authors"] + 1) / (f["prev_authors"] + 1))
     f["share"] = f["volume"] / max(f["volume"].sum(), 1)
+    f["log_engagement"] = np.log1p(f["engagement"])
+    f["engagement_growth"] = np.log((f["engagement"] + 1) / (f["prev_engagement"] + 1))
     return f
 
 
@@ -108,7 +113,8 @@ def rule_score(f: pd.DataFrame) -> pd.Series:
     large = (f["share"] > f["share"].quantile(0.8)).astype(float)
     return (
         1.0 * z(f["log_growth"]) + 0.5 * z(f["acceleration"]) + 0.7 * z(f["author_growth"])
-        + 0.3 * z(f["n_communities"]) + 0.3 * f["cross_platform"] - 0.5 * large
+        + 0.4 * z(f["engagement_growth"]) + 0.3 * z(f["n_communities"]) + 0.3 * f["cross_platform"]
+        - 0.5 * large
     )
 
 
@@ -154,7 +160,8 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None]:
         model.fit(train[FEATURES], train["label"])
         test = test.assign(logreg=model.predict_proba(test[FEATURES])[:, 1])
 
-    scorers = {"popularity": "volume", "wow_growth": "log_growth", "ma_zscore": "ma_zscore", "rule_score": "rule_score"}
+    scorers = {"popularity": "volume", "engagement": "log_engagement", "wow_growth": "log_growth",
+               "ma_zscore": "ma_zscore", "rule_score": "rule_score"}
     if model is not None:
         scorers["logreg"] = "logreg"
     res = {}
@@ -214,6 +221,8 @@ def main() -> None:
             "volume_7d": int(r["volume"]),
             "growth_wow": round(float(np.expm1(r["log_growth"])), 3),
             "unique_authors_7d": int(r["authors"]),
+            "engagement_7d": int(r["engagement"]),
+            "engagement_growth_wow": round(float(np.expm1(r["engagement_growth"])), 3),
             "communities_7d": int(r["n_communities"]),
             "cross_platform": bool(r["cross_platform"]),
             "sparkline_28d": s.astype(int).tolist(),
