@@ -18,7 +18,7 @@ One module per source in `src/ingestion/sources/`, so each teammate owns one fil
 
 | Source (`raw/<sid>/…`) | Module | Status | Needs (in `.env`, never in git) | What is collected (`configs/pipeline.yaml → ingestion.<source>`) |
 |---|---|---|---|---|
-| `hackernews.jsonl` | `hackernews.py` | ✅ implemented | nothing | stories + comments for 15 AI/ML queries, last 35 days |
+| `hackernews.jsonl` | `hackernews.py` | ✅ implemented | nothing | AI/ML stories that **link to research** (arXiv, Hugging Face, OpenReview, NeurIPS / ICML / ICLR; arXiv-linked stories need an AI/ML arXiv category or an AI/ML title) + their comments, **from the past 3 years up to 30 days ago** so points and comments have settled; fetched nightly and incrementally (`just schedule`) |
 | `arxiv.jsonl` | `arxiv.py` | 🟡 interface ready, collector TODO | nothing | new papers in `cs.LG, cs.CL, cs.CV, cs.AI, cs.RO, stat.ML` |
 | `kaggle.jsonl` | `kaggle_meta.py` | 🟡 TODO | `KAGGLE_USERNAME`, `KAGGLE_KEY` | [Meta Kaggle](https://www.kaggle.com/datasets/kaggle/meta-kaggle) tables: Datasets, Competitions, Kernels, ForumTopics |
 | `huggingface.jsonl` | `huggingface.py` | 🟡 TODO | `HF_TOKEN` (optional) | new models, datasets and daily papers |
@@ -34,7 +34,7 @@ module's docstring; summary:
 
 | Source | Fields |
 |---|---|
-| hackernews | `id, kind (post/comment), title, text, author, created_utc, points, num_comments, url, permalink, story_id, query` |
+| hackernews | `id, kind (post/comment), title, text, author, created_utc, points, num_comments, url, permalink, story_id, link_domains, arxiv_ids, ai_check, day_rank, hn_type, collected_day` |
 | arxiv | `id (no version), title, abstract, authors[], categories[], primary_category, published, updated, url, pdf_url` |
 | kaggle | `id ("<kind>:<Id>"), kind (dataset/competition/kernel/forum_topic), title, text, author, created_at, votes, comments, tags[], url` |
 | huggingface | `id ("<kind>:<repo>"), kind (model/dataset/paper), title, text, author, created_at, likes, downloads, tags[], url` |
@@ -44,6 +44,13 @@ To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it i
 `sources/__init__.py`, add a config block, and add `normalize_<name>()` in
 `services/preprocessing/src/preprocessing/sources.py`. If it needs a new library, add it to
 `pyproject.toml` (the old `praw` / `tweepy` dependencies are already removed) and run `just lock`.
+
+## Hacker News collection logic
+
+1. **Which days.** A lagged window: items created between 3 years ago and 30 days ago (`window_start_days_ago: 1095`, `window_end_days_ago: 30`). Posts younger than 30 days are skipped because their points and comment counts are still growing. Collected days are stored in `data/state/hackernews_days.json`: the first run backfills the 3 years (queried in 7-day blocks, `chunk_days`), and each nightly run only fetches the day that has just turned 30 days old. HN is active every day, so weekends are collected like weekdays (they are just quieter). `HN_FORCE_REFETCH=1` re-fetches the whole window.
+2. **Link filter (required).** Algolia is searched for every domain in `link_domains`, and a story is kept only if its URL (or a link in the text of an Ask/Show HN post) really points to arXiv, Hugging Face, OpenReview or the NeurIPS / ICML / ICLR sites. Stories under `min_points` (default 2; 1 point is only the submitter's own vote) are skipped.
+3. **AI/ML filter (no per-query keyword list).** A linked story is kept if any of these holds: it links to Hugging Face / OpenReview / a conference site (`ai_check: domain`); a linked arXiv paper has an AI/ML category tag from `arxiv_categories` (`arxiv_category`); or its title mentions AI/ML, matched as whole words from `title_terms` such as AI, ML, LLM, GPT, neural, diffusion (`title_keyword`). Other arXiv stories (physics, math, ...) are dropped. If the arXiv API is down, stories without an AI title are kept as `unverified`.
+4. **Signals.** `points`, `num_comments`, the comments themselves (one `/items/<id>` request per story, up to `max_comments_per_story`), `day_rank` (rank by points among that day's collected stories) and `hn_type` (story / ask_hn / show_hn). HN's historical front-page position is not available from any public API, so `day_rank` is the rank signal. Downstream, `trends` turns points + comments into engagement features (`log_engagement`, `engagement_growth`).
 
 ## Modes (`INGESTION_MODE` or `ingestion.mode`)
 
