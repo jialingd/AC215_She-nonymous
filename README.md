@@ -124,7 +124,7 @@ Data sources (one collector module each in `services/ingestion/src/ingestion/sou
 
 | Source | Status | `.env` |
 |---|---|---|
-| Hacker News | ✅ implemented: AI/ML **stories with ≥ 10 points** (any link: papers, blogs, news, GitHub), kept if they link to a research / AI lab site, an AI/ML arXiv paper, contain an AI/ML keyword or are semantically close to AI/ML; popularity = points, comment count, daily rank (no comment texts); **from the past 3 years up to 30 days ago**, fetched nightly and incrementally (`just schedule`) | none |
+| Hacker News | ✅ implemented: AI/ML stories of the **past 3 years up to 30 days ago** (any link: papers, blogs, news, GitHub), kept if they link to an AI venue / lab or any *.ai site, an AI/ML arXiv paper, contain an AI/ML keyword or are semantically close to AI/ML; **day-relative popularity tiers** (top 5 % and 75–95th percentile all kept, lower 75 % sampled at 20 % with weight 5); popularity = points, comment count, percentile (no comment texts); fetched nightly and incrementally (`just schedule`) | none |
 | arXiv | interface ready, collector in progress | none |
 | Meta Kaggle | interface ready, collector in progress | `KAGGLE_USERNAME`, `KAGGLE_KEY` |
 | Hugging Face | interface ready, collector in progress | `HF_TOKEN` (optional) |

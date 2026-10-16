@@ -55,9 +55,9 @@ stop:
 sample-data:
     python3 scripts/make_sample_data.py --days 49
 
-# delete generated data (keeps data/sample and data/kb)
+# delete generated data incl. the HN "days done" state (keeps data/sample and data/kb); `just pipeline` then re-collects
 reset-data:
-    rm -rf data/raw data/processed data/warehouse data/topics data/trends data/rag data/experiments data/chroma data/chroma_server data/logs
+    rm -rf data/raw data/processed data/warehouse data/topics data/trends data/rag data/experiments data/chroma data/chroma_server data/logs data/state
 
 # refresh uv.lock for every container
 lock:
