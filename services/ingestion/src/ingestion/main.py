@@ -65,6 +65,13 @@ def write_jsonl(rows: Iterable[dict], path: Path) -> int:
     return n
 
 
+def _count_lines(path: Path) -> int:
+    if not path.exists():
+        return 0
+    with open(path) as f:
+        return sum(1 for line in f if line.strip())
+
+
 def collect_real(cfg: dict, mode: str, out_dir: Path, m: Manifest) -> tuple[dict, int]:
     """Run every enabled collector. A failing or not-yet-implemented source never stops the run."""
     sources, total = {}, 0
@@ -83,7 +90,12 @@ def collect_real(cfg: dict, mode: str, out_dir: Path, m: Manifest) -> tuple[dict
             log.error("%s collection failed: %s", name, e)
             if mode == "api":
                 raise
-            sources[name] = "failed"
+            # keep whatever was written before the failure (incremental collectors already marked it done)
+            n = _count_lines(out_dir / f"{name}.jsonl")
+            if n:
+                m.add_file(out_dir / f"{name}.jsonl", rows=n)
+                total += n
+            sources[name] = "partial" if n else "failed"
             continue
         if n:
             m.add_file(out_dir / f"{name}.jsonl", rows=n)
@@ -96,12 +108,12 @@ def collect_real(cfg: dict, mode: str, out_dir: Path, m: Manifest) -> tuple[dict
 
 
 def needs_sample_fallback(sources: dict, total: int) -> bool:
-    """Fall back to the synthetic sample only if no real source ran successfully.
+    """Fall back to the synthetic sample only when no real source is implemented (offline demo).
 
-    A source that ran fine but had nothing new (e.g. the incremental HN collector when every day in its
-    window is already stored) must NOT trigger the fallback, or synthetic rows would enter a real warehouse.
+    If a real source ran - with data, with nothing new (incremental HN when every day is stored), or even
+    failed (API down) - the run stays real: synthetic rows must never be mixed into a real warehouse.
     """
-    return total == 0 and not any(v in ("api", "empty") for v in sources.values())
+    return total == 0 and not any(v in ("api", "empty", "partial", "failed") for v in sources.values())
 
 
 def main() -> None:
