@@ -111,3 +111,9 @@ def test_day_relative_tiers_and_deterministic_sampling():
     assert all(h["_w"] == 5.0 for h in kept if h["_tier"] == "low") and tiers <= {"high", "mid", "low"}
     # weighted count estimates the 100 stories
     assert 70 <= sum(h["_w"] for h in kept) <= 130
+
+
+def test_broken_urls_do_not_crash():
+    assert host_of("http://[broken") == ""
+    assert url_words("http://[broken/x") .strip() == "x" or isinstance(url_words("http://[broken"), str)
+    assert research_links(["http://[::1", "https://arxiv.org/abs/2501.00001"], RESEARCH_DOMAINS) == ["arxiv.org"]

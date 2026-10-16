@@ -47,6 +47,26 @@ def test_unimplemented_and_failing_sources_are_skipped(tmp_path, monkeypatch):
 
 def test_no_sample_fallback_when_a_source_ran_but_had_nothing_new():
     assert ing.needs_sample_fallback({}, 0)                                   # sample mode / nothing enabled
-    assert ing.needs_sample_fallback({"arxiv": "not_implemented", "hackernews": "failed"}, 0)
+    assert ing.needs_sample_fallback({"arxiv": "not_implemented"}, 0)          # only stubs -> offline demo
+    assert not ing.needs_sample_fallback({"arxiv": "not_implemented", "hackernews": "failed"}, 0)  # API down
     assert not ing.needs_sample_fallback({"hackernews": "empty"}, 0)          # incremental run, all days done
     assert not ing.needs_sample_fallback({"hackernews": "api"}, 12)
+
+
+def test_rows_written_before_a_failure_are_kept(tmp_path):
+    class Flaky:
+        @staticmethod
+        def collect(cfg):
+            yield {"id": "a", "synthetic": False}
+            yield {"id": "b", "synthetic": False}
+            raise RuntimeError("network died")
+
+    ing_sources = {"hn": Flaky}
+    m = ing.Manifest(snapshot_id="t", stage="raw")
+    orig = ing.SOURCES
+    ing.SOURCES = ing_sources
+    try:
+        sources, total = ing.collect_real({"hn": {"enabled": True}}, "auto", tmp_path, m)
+    finally:
+        ing.SOURCES = orig
+    assert sources == {"hn": "partial"} and total == 2
