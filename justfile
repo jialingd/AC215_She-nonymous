@@ -57,7 +57,10 @@ sample-data:
 
 # delete generated data incl. the HN "days done" state (keeps data/sample and data/kb); `just pipeline` then re-collects
 reset-data:
-    rm -rf data/raw data/processed data/warehouse data/topics data/trends data/rag data/experiments data/chroma data/chroma_server data/logs data/state
+    # files under data/ are written by containers as root, so delete them from a container too (no sudo needed)
+    -{{compose}} stop chromadb api
+    docker run --rm -v "$PWD/data:/data" python:3.12-slim sh -c 'cd /data && rm -rf raw processed warehouse topics trends rag experiments chroma chroma_server logs state'
+    @echo "data reset - run: just pipeline"
 
 # refresh uv.lock for every container
 lock:
