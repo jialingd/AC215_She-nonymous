@@ -79,13 +79,16 @@ gcloud compute firewall-rules create allow-rp-8080 --project=unique-voice-511517
 
 Then open `http://<VM external IP>:8080`.
 
-## 5. Daily collection (to grow the time series for backtesting)
+## 5. Nightly collection (grows the time series for backtesting)
 
 ```bash
-crontab -e
-# 7:15 every day: new snapshot + refreshed app
-15 7 * * * cd ~/researchpulse && just pipeline >> data/logs/cron.log 2>&1
+cd ~/researchpulse
+just schedule          # installs a cron job: every night at 03:30 UTC (≈ 23:30 New York) runs `just pipeline`
+crontab -l             # check it
+tail -f data/logs/cron.log
 ```
+
+The HN collector is incremental: the first run backfills the past 3 years (up to 30 days ago) and can take about an hour, and each night only the day that has just turned 30 days old is added (weekends included). Change the time with `CRON_TIME="0 4 * * *" just schedule`; remove the job with `crontab -e`. The VM must be running at that time for the job to fire.
 
 ## 6. Cost control
 

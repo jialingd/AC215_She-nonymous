@@ -32,7 +32,7 @@ One collector module per source in `src/ingestion/sources/`; each yields records
 
 | Source | Status | What |
 |---|---|---|
-| Hacker News | ✅ implemented | Algolia API, no key; stories + comments for 15 AI/ML queries, last 35 days |
+| Hacker News | ✅ implemented | AI/ML stories that **link to research** (arXiv, Hugging Face, OpenReview, NeurIPS / ICML / ICLR; arXiv-linked stories need an AI/ML arXiv category or an AI/ML title) + their comments, **from the past 3 years up to 30 days ago** so points and comments have settled; fetched nightly and incrementally (`just schedule`) |
 | arXiv | interface ready, collector by a teammate | new papers in cs.LG / cs.CL / cs.CV / cs.AI / cs.RO / stat.ML |
 | Meta Kaggle | interface ready, collector by a teammate | Datasets, Competitions, Kernels, ForumTopics tables (Kaggle API key) |
 | Hugging Face | interface ready, collector by a teammate | new models, datasets, daily papers |
