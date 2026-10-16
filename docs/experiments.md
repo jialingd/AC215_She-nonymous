@@ -99,6 +99,21 @@ At the latest date (2026-10-12) the rule score ranks **diffusion LMs #1 and on-d
 
 **Decision.** Set `semantic_threshold` in `configs/pipeline.yaml` to the best F1, and add frequently missed names to `ai_terms`.
 
+## Experiment 4: global sequence model (LSTM) vs baselines (to run)
+
+**Question.** Does a sequence model that reads each topic's last 28 days beat hand-made features (rule_score, logreg)?
+
+**Method.** `lstm` scorer in `services/trends`: one LSTM shared by all topics, same label, 60/40 time split (with a 7-day embargo) and precision@5 as the other scorers; fixed default hyperparameters, no tuning yet. Results are written to `backtest.json` and `data/experiments/trends.jsonl` on every run.
+
+| scorer | precision@5 |
+|---|---|
+| popularity / engagement / wow_growth / ma_zscore | – |
+| rule_score | – |
+| logreg | – |
+| lstm | – |
+
+**Expectation.** With HN alone the series are sparse (~1–3 posts per topic per day), so the LSTM may not beat logreg yet; it is meant to be re-evaluated once arXiv / Kaggle / Hugging Face data is in. Hyperparameters (lookback, hidden size, epochs) will then be tuned with time-series cross-validation.
+
 ## Next iteration (MS3)
 
 1. Daily real collection (HN now; arXiv, Meta Kaggle, Hugging Face and Google Trends as their collectors land) for 3–4 weeks, then rerun both experiments on real data and report coherence (c_v) plus a small human evaluation of topic labels.
