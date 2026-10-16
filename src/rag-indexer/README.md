@@ -44,6 +44,9 @@ Keep it to metadata + abstracts (no PDFs) and split large exports per conference
 GitHub warns above 50 MB per file and rejects files above 100 MB (the web upload limit is 25 MB).
 Three conferences × one year of abstracts is roughly 10–20 MB.
 
+With `DATA_BUCKET` set, `rag` also uploads these files to `kb/raw/` in the shared bucket and reads the bucket's
+copy, so the bucket always holds the full knowledge base.
+
 **Empty knowledge base.** If `data/kb/raw/` has no paper files and the warehouse has no arXiv papers, the
 stage logs `knowledge base is empty`, writes a manifest without a collection and exits successfully, so the
 API still starts. *Why is it rising* and the search page then answer that no papers are available yet.
@@ -116,5 +119,5 @@ docker compose run --rm --no-deps rag uv run --no-sync --with pytest pytest -q t
 
 ```bash
 docker compose up -d chromadb && docker compose run --rm --no-deps rag
-SNAPSHOT_ID=<sid> docker compose run --rm --no-deps rag   # chromadb must be up
+docker compose run --rm -e SNAPSHOT_ID=<sid> --no-deps rag   # chromadb must be up
 ```

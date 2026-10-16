@@ -23,7 +23,9 @@ If the pipeline has not finished yet, data endpoints return `503 No '<stage>' da
 
 | Env var | Default | Purpose |
 |---|---|---|
-| `DATA_ROOT` | `/app/data` | where snapshots are read |
+| `DATA_BUCKET` | from `.env` | shared GCS bucket: the api checks each stage's `LATEST` there every minute and downloads the snapshot's files into `DATA_ROOT` |
+| `GOOGLE_APPLICATION_CREDENTIALS` | `/secrets/data-service-account.json` | service-account key for the bucket |
+| `DATA_ROOT` | `/app/data` | local cache of the snapshots |
 | `CHROMA_HOST`, `CHROMA_PORT` | `chromadb`, `8000` | vector DB service |
 | `EMBEDDING_BACKEND` | `fastembed` | must match the backend used by `rag` |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | unset, `gemini-2.5-flash` | enables LLM explanations |

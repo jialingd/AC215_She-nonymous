@@ -48,9 +48,32 @@ If `docker` is not found, the startup script is still running. Wait 2–3 minute
 ```bash
 git clone https://github.com/<org>/<repo>.git researchpulse
 cd researchpulse && git checkout milestone2-template
-just setup        # creates .env
-nano .env         # set AUTHOR_HASH_SALT; add HF_TOKEN, GEMINI_API_KEY when needed
+just setup        # creates .env and secrets/
+nano .env         # set AUTHOR_HASH_SALT, DATA_BUCKET; add HF_TOKEN, GEMINI_API_KEY when needed
 ```
+
+### Shared data bucket and its service account (once per project)
+
+All containers read and write one GCS bucket (`DATA_BUCKET`, e.g.
+`gs://unique-voice-511517-b8-researchpulse-data/data`). They authenticate as a dedicated service account:
+
+1. GCP Console → **IAM & Admin → Service accounts** → **Create service account**, name `data-service-account`.
+2. Role: **Cloud Storage → Storage Object Admin** (read / write objects; it cannot delete or reconfigure buckets).
+3. Open the account → **Keys → Add key → Create new key → JSON**. The browser downloads the key.
+4. Copy it to `secrets/data-service-account.json` in the repo folder on every machine that runs the pipeline
+   (laptop and VM, e.g. `gcloud compute scp ~/Downloads/<key>.json researchpulse-vm:~/researchpulse/secrets/data-service-account.json --zone us-east1-b`).
+   `secrets/` is git-ignored: the key is a password, never commit it.
+5. In `.env`: `GOOGLE_APPLICATION_CREDENTIALS=/secrets/data-service-account.json` (the path inside the containers;
+   docker-compose mounts `./secrets` at `/secrets`).
+6. Create the bucket once (needs your own account, which can create buckets): `gcloud auth login` then
+   `just gcs-push`. If a local `data/` folder already holds a run (e.g. a finished HN backfill), this also
+   uploads it, so the containers do not collect it again.
+
+*Alternative on the VM without a key file:* give the VM's own service account Storage Object Admin on the bucket,
+stop the VM, set its access scopes to "Allow full access to all Cloud APIs"
+(`gcloud compute instances set-service-account researchpulse-vm --zone us-east1-b --scopes=cloud-platform`),
+start it, and leave `GOOGLE_APPLICATION_CREDENTIALS` empty in `.env`. (With the default scopes the VM can only
+read from Cloud Storage.)
 
 ## 4. Run
 
@@ -96,7 +119,8 @@ The HN collector is incremental: the first run backfills the past 3 years (up to
 
 - Stop the VM when you're not using it: console ⋮ → **Stop**, or `gcloud compute instances stop researchpulse-vm --zone us-east1-b`. A stopped VM only pays for the disk, about $5/month.
 - Set a budget alert under Billing → Budgets & alerts, for example $50.
-- Files under `data/` are created by containers running as root. To delete them, use `just reset-data` (runs the delete inside a container) or `sudo rm -rf data/<dir>`.
+- Files under `data/` are created by containers running as root. To delete them, use `just reset-data` (runs the delete inside a container) or `sudo rm -rf data/<dir>`. This only clears the local cache; the bucket keeps the data.
+- Cloud Storage for this project is a few cents a month (a few hundred MB).
 
 ## 7. Troubleshooting
 
@@ -107,6 +131,8 @@ The HN collector is incremental: the first run backfills the past 3 years (up to
 | `uv sync --locked` fails during build | the lock file is stale: run `just lock` and rebuild |
 | topic_model is slow on its first run | it downloads the MiniLM model (~90 MB) to `data/.model_cache` once; UMAP/numba JIT takes ~20 s |
 | `ingestion` logs `collector not implemented yet -> skipped` | expected for arXiv / Hugging Face / Google Trends until their collectors are merged |
+| `403 … does not have storage.objects.…` or `DefaultCredentialsError` | the key is missing from `secrets/`, `GOOGLE_APPLICATION_CREDENTIALS` in `.env` is wrong, or the account lacks Storage Object Admin on the bucket (section 3) |
+| containers re-collect the whole HN history although `data/` has it | the bucket is empty: run `just gcs-push` once to upload the local data |
 | `ingestion` logs `hackernews collection failed` | the Algolia API was unreachable; rows written before the failure are kept, the rest is fetched on the next run |
 | `rag` logs `knowledge base is empty` | no paper files in `data/kb/raw/` yet; add them (see `data/kb/raw/README.md`) and run `docker compose up -d chromadb && docker compose run --rm --no-deps rag` |
 | `trends` logs `LSTM not available … ranking by rule_score` | not enough history yet to train the LSTM (`min_train_sequences`); it switches over automatically once there is |

@@ -13,8 +13,9 @@ so every output can be traced back to the settings that produced it.
 | `rag` | knowledge base: `kb_dir` (`kb/raw`), `include_pipeline_arxiv`; embedding model, `chunk_words`, `chunk_overlap`, `collection`, `example_queries`, `top_k` |
 
 Secrets and switches that differ per machine (API keys such as `HF_TOKEN`, `GEMINI_API_KEY`, `INGESTION_MODE`,
-`EMBEDDING_BACKEND`, `TOPIC_EXPERIMENTS`, GCP project and bucket) live in `.env` (template: `.env.example`),
-which is never committed. Environment variables override the matching config value.
+`EMBEDDING_BACKEND`, `TOPIC_EXPERIMENTS`, GCP project, the shared bucket `DATA_BUCKET` and
+`GOOGLE_APPLICATION_CREDENTIALS`) live in `.env` (template: `.env.example`), which is never committed; the
+service-account key itself lives in `secrets/`, also never committed. Environment variables override the matching config value.
 
 The data-driven checks behind the preprocessing values and the stop-word list are in
 [`notebooks/eda.ipynb`](../notebooks/eda.ipynb).

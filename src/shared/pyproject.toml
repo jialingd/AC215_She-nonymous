@@ -1,9 +1,13 @@
 [project]
 name = "rp-common"
-version = "0.2.0"
-description = "Shared helpers for ResearchPulse pipeline stages: data snapshots, manifests, logging, config."
+version = "0.3.0"
+description = "Shared helpers for ResearchPulse pipeline stages: data snapshots, manifests, logging, config, GCS data store."
 requires-python = ">=3.10"
-dependencies = ["pyyaml>=6.0"]
+dependencies = [
+    "pyyaml>=6.0",
+    # shared data store: every container reads / writes the GCS bucket in DATA_BUCKET (rp_common/remote.py)
+    "google-cloud-storage>=2.18",
+]
 
 [build-system]
 requires = ["hatchling"]

@@ -2,17 +2,20 @@
 
 ## Snapshot manifests (built-in, always on)
 
-Each pipeline run creates one **snapshot ID** (`<UTC timestamp>-<6 hex>`). Every stage writes to its own folder and records its lineage:
+Each pipeline run creates one **snapshot ID** (`<UTC timestamp>-<6 hex>`). Every stage writes to its own folder and records its lineage.
+The layout is the same in the shared GCS bucket (`DATA_BUCKET`, e.g. `gs://<project>-researchpulse-data/data/`) and in
+each container's local working copy `./data` (a cache: every stage pulls what it reads from the bucket and pushes what it
+writes, see `src/shared/rp_common/remote.py`):
 
 ```
-data/
+<DATA_BUCKET>/   (= data/ locally)
 ├── raw/<sid>/{hackernews,arxiv,huggingface,google_trends}.jsonl + manifest.json   ← ingestion
 ├── processed/<sid>/{posts,rejected,google_trends}.parquet + manifest             ← preprocessing
 ├── warehouse/posts.parquet               ← cumulative, deduplicated across snapshots
 ├── topics/<sid>/{doc_topics.parquet,topics.json,embeddings.npy} + manifest
 ├── trends/<sid>/{topic_daily.parquet,trends.json,backtest.json} + manifest       ← LSTM ranking + backtest
 ├── rag/<sid>/{papers.parquet,chunks.parquet,retrieval_examples.json} + manifest (+ ChromaDB collection)
-├── kb/raw/                               ← paper files for the RAG knowledge base (committed to git)
+├── kb/raw/                               ← paper files for the RAG knowledge base (committed to git, copied to the bucket by rag)
 ├── state/hackernews_days.json            ← HN days already collected (incremental nightly runs)
 ├── experiments/{topic_model,trends}.jsonl   ← append-only experiment log
 └── <stage>/LATEST                        ← newest snapshot id per stage
@@ -37,12 +40,12 @@ Example `manifest.json` (processed, from the 2026-10-13 VM run):
 **Which data version does each container use?**
 
 - `ingestion` creates a new `<sid>`, or uses `SNAPSHOT_ID` if it is set.
-- Every later container reads `<upstream stage>/LATEST`, or `SNAPSHOT_ID` if it is set, and writes its outputs under the same `<sid>`. The `parents` field in its manifest records the exact upstream file hashes it consumed.
+- Every later container reads `<upstream stage>/LATEST` from the bucket, or `SNAPSHOT_ID` if it is set, downloads that snapshot's files, and writes its outputs under the same `<sid>` back to the bucket. The `parents` field in its manifest records the exact upstream file hashes it consumed.
 
 To reproduce a run:
 
 ```bash
-SNAPSHOT_ID=20261013T191658Z-eb705d docker compose run --rm topic_model
+docker compose run --rm -e SNAPSHOT_ID=20261013T191658Z-eb705d topic_model
 ```
 
 `GET /api/meta` shows the snapshot each stage is currently serving.
@@ -54,6 +57,8 @@ SNAPSHOT_ID=20261013T191658Z-eb705d docker compose run --rm topic_model
 - Python dependencies are pinned by each container's `uv.lock`.
 - Model versions (`topics-baseline-v0.2`, `trends-lstm-v0.5`) are stored in the manifests and in `trends.json`
   (which also records `ranked_by`: `lstm`, or `rule_score` if the LSTM could not be trained yet).
+
+Bucket objects are compared by MD5, so a stage only downloads files that changed since its cache was last filled.
 
 ## Optional: DVC with a GCS remote (planned for MS3)
 

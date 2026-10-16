@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
+from rp_common import remote
 from rp_common import (
     DATA_ROOT,
     Manifest,
@@ -122,7 +123,9 @@ def fit_variant(name: str, clustering: str, cfg: dict, docs: list[str], emb: np.
 
 def main() -> None:
     cfg = load_config()["topic_model"]
+    remote.pull_latest("processed")
     snapshot_id = resolve_snapshot("processed")
+    remote.pull(f"processed/{snapshot_id}/manifest.json", "warehouse/posts.parquet", "experiments/topic_model.jsonl")
     out_dir = stage_dir("topics", snapshot_id)
 
     posts = pd.read_parquet(DATA_ROOT / "warehouse" / "posts.parquet")
@@ -200,6 +203,7 @@ def main() -> None:
     m.metrics = {**metrics, "n_docs": len(docs), "embedding_dim": int(emb.shape[1])}
     write_manifest(m)
     set_latest("topics", snapshot_id)
+    remote.push(f"topics/{snapshot_id}", "experiments/topic_model.jsonl", "topics/LATEST")
     log.info("done. %d topics. top: %s", metrics["n_topics"],
              [r["label"] for r in sorted(topic_rows, key=lambda r: -r["size"]) if r["topic_id"] != -1][:8])
 

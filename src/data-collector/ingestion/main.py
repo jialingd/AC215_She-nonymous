@@ -15,6 +15,9 @@ src/data-collector/README.md. Modes (INGESTION_MODE or configs/pipeline.yaml):
   auto   run every enabled source; a failing or not-yet-implemented source is logged and skipped
   api    like auto, but stop with an error as soon as a source fails
 Only real API data is collected; there is no offline sample fallback.
+
+Shared data store: with DATA_BUCKET set, the HN "days done" state is pulled from the GCS bucket first and the
+raw snapshot + state are pushed back at the end (rp_common/remote.py).
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ import os
 from pathlib import Path
 from typing import Iterable
 
+from rp_common import remote
 from rp_common import (
     DATA_ROOT,
     Manifest,
@@ -108,7 +112,11 @@ def main() -> None:
     log.info("snapshot_id=%s mode=%s data_root=%s", snapshot_id, mode, DATA_ROOT)
     m = Manifest(snapshot_id=snapshot_id, stage="raw", params={"mode": mode, **cfg})
 
-    sources, total = collect_real(cfg, mode, out_dir, m)
+    remote.pull("state")  # which HN days are already collected (incremental runs)
+    try:
+        sources, total = collect_real(cfg, mode, out_dir, m)
+    finally:
+        remote.push("state")  # keep the progress of a long backfill even if a source fails
     if total == 0:
         # e.g. a nightly HN run where every day in the window is already stored: downstream stages keep
         # the existing warehouse and simply re-score it
@@ -118,6 +126,7 @@ def main() -> None:
     m.metrics = {f["name"]: f["rows"] for f in m.files}
     write_manifest(m)
     set_latest("raw", snapshot_id)
+    remote.push(f"raw/{snapshot_id}", "raw/LATEST")
     log.info("done. raw snapshot %s sources=%s -> %s", snapshot_id, sources, out_dir)
 
 

@@ -28,13 +28,14 @@ The shared code (snapshot IDs, manifests, logging, embeddings) is the `rp_common
 [`shared/`](shared/README.md). `mcp-service/`, `model-deploy/`, `ml-workflow/` and `deployment/` are
 template placeholders for later milestones.
 
-**Common environment** (set by `docker-compose.yml` and the Dockerfiles): `DATA_ROOT=/app/data`,
-`PIPELINE_CONFIG=/app/configs/pipeline.yaml`, `LOG_DIR`, `FASTEMBED_CACHE_PATH`, `GIT_COMMIT`.
-`SNAPSHOT_ID=<sid>` pins any stage to an exact data version.
+**Common environment** (set by `docker-compose.yml`, `.env` and the Dockerfiles): `DATA_BUCKET` (the shared GCS
+bucket every container pulls its inputs from and pushes its outputs to), `GOOGLE_APPLICATION_CREDENTIALS`
+(service-account key, mounted from `./secrets`), `DATA_ROOT=/app/data` (local cache), `PIPELINE_CONFIG=/app/configs/pipeline.yaml`,
+`LOG_DIR`, `FASTEMBED_CACHE_PATH`, `GIT_COMMIT`. `SNAPSHOT_ID=<sid>` pins any stage to an exact data version.
 
 ```bash
 docker compose run --rm <service>                      # run one stage on the latest data
-SNAPSHOT_ID=<sid> docker compose run --rm <service>    # run one stage on a pinned snapshot
+docker compose run --rm -e SNAPSHOT_ID=<sid> <service>    # run one stage on a pinned snapshot
 scripts/run_local.sh <service>                         # same, without Docker (uv venv)
 just lock                                              # refresh every uv.lock
 just test                                              # unit tests inside the ingestion, preprocessing, rag, trends containers

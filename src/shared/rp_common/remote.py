@@ -1,0 +1,194 @@
+"""Shared data store: one Google Cloud Storage bucket that every container reads from and writes to.
+
+    DATA_BUCKET=gs://<bucket>/<prefix>      e.g. gs://unique-voice-511517-b8-researchpulse-data/data
+
+Every pipeline stage PULLS the objects it needs from the bucket into its local working copy
+(`$DATA_ROOT`, a cache), runs, and PUSHES its outputs back. The bucket is the hand-off between
+containers and the single source of truth; the local folder only avoids re-downloading unchanged files
+(objects are compared by MD5). Object names mirror the local layout:
+
+    gs://<bucket>/<prefix>/raw/<sid>/hackernews.jsonl      <->   $DATA_ROOT/raw/<sid>/hackernews.jsonl
+    gs://<bucket>/<prefix>/trends/LATEST                   <->   $DATA_ROOT/trends/LATEST
+
+If DATA_BUCKET is not set, pull() / push() do nothing and the stages work on the local folder only
+(unit tests, quick local debugging).
+
+Authentication (Application Default Credentials):
+  * on the GCP VM: the VM's attached service account (metadata server), no key file needed;
+  * elsewhere: a service-account key, e.g. secrets/data-service-account.json mounted at /secrets and
+    GOOGLE_APPLICATION_CREDENTIALS=/secrets/data-service-account.json.
+The service account needs the role Storage Object Admin on the bucket.
+
+`file:///some/folder` is also accepted as DATA_BUCKET (a folder that plays the bucket; used in tests).
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import os
+import shutil
+from pathlib import Path
+
+from rp_common.logging_utils import get_logger
+from rp_common.versioning import DATA_ROOT
+
+log = get_logger("remote")
+_STORE = None
+
+
+def bucket_url() -> str:
+    return os.environ.get("DATA_BUCKET", "").strip().rstrip("/")
+
+
+def enabled() -> bool:
+    return bool(bucket_url())
+
+
+def md5_b64(path: Path) -> str:
+    """MD5 of a file, base64-encoded (the format GCS reports for every object)."""
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return base64.b64encode(h.digest()).decode()
+
+
+def _fix_credentials_path() -> None:
+    """GOOGLE_APPLICATION_CREDENTIALS from .env is a path inside the containers (/secrets/<key>.json).
+
+    Running outside Docker (scripts/run_local.sh, notebooks) the same key lives in <repo>/secrets/; an empty value
+    means "use the default credentials" (the VM's service account, or `gcloud auth application-default login`).
+    """
+    key = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+    if key is None:
+        return
+    if not key.strip():
+        os.environ.pop("GOOGLE_APPLICATION_CREDENTIALS")
+        return
+    if not Path(key).exists():
+        local = Path(os.environ.get("REPO_ROOT", Path.cwd())) / "secrets" / Path(key).name
+        if local.exists():
+            os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(local)
+        else:
+            log.warning("service-account key %s not found -> using default credentials", key)
+            os.environ.pop("GOOGLE_APPLICATION_CREDENTIALS")
+
+
+# --------------------------------------------------------------------------- backends
+class _GCSStore:
+    def __init__(self, url: str):
+        _fix_credentials_path()
+        from google.cloud import storage
+
+        bucket, _, prefix = url[len("gs://"):].partition("/")
+        self.prefix = prefix.strip("/")
+        self.bucket = storage.Client().bucket(bucket)
+        self.url = url
+
+    def _name(self, rel: str) -> str:
+        return f"{self.prefix}/{rel}" if self.prefix else rel
+
+    def list(self, rel: str) -> dict[str, str]:
+        """{relative name: md5} for the object `rel` and every object under `rel/`."""
+        out = {}
+        for b in self.bucket.client.list_blobs(self.bucket, prefix=self._name(rel)):
+            name = b.name[len(self.prefix) + 1:] if self.prefix else b.name
+            if name == rel or name.startswith(rel + "/"):  # not "raw/S10" when asking for "raw/S1"
+                out[name] = b.md5_hash
+        return out
+
+    def download(self, rel: str, dest: Path) -> None:
+        self.bucket.blob(self._name(rel)).download_to_filename(str(dest))
+
+    def upload(self, src: Path, rel: str) -> None:
+        self.bucket.blob(self._name(rel)).upload_from_filename(str(src))
+
+
+class _FolderStore:
+    """file:///path - a local folder standing in for the bucket (tests)."""
+
+    def __init__(self, url: str):
+        self.root = Path(url[len("file://"):])
+        self.url = url
+
+    def list(self, rel: str) -> dict[str, str]:
+        p = self.root / rel
+        files = [p] if p.is_file() else sorted(x for x in p.rglob("*") if x.is_file()) if p.is_dir() else []
+        return {f.relative_to(self.root).as_posix(): md5_b64(f) for f in files}
+
+    def download(self, rel: str, dest: Path) -> None:
+        shutil.copyfile(self.root / rel, dest)
+
+    def upload(self, src: Path, rel: str) -> None:
+        (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, self.root / rel)
+
+
+def _store():
+    global _STORE
+    url = bucket_url()
+    if _STORE is None or _STORE.url != url:
+        if url.startswith("gs://"):
+            _STORE = _GCSStore(url)
+        elif url.startswith("file://"):
+            _STORE = _FolderStore(url)
+        else:
+            raise ValueError(f"DATA_BUCKET must start with gs:// or file:// (got {url!r})")
+    return _STORE
+
+
+# --------------------------------------------------------------------------- API used by the stages
+def pull(*rels: str, root: Path | None = None) -> int:
+    """Download objects (a file, or everything under a folder) from the bucket into the local cache.
+
+    Files that are already up to date locally are skipped. Returns the number of files downloaded.
+    """
+    if not enabled():
+        return 0
+    root, store, n = root or DATA_ROOT, _store(), 0
+    for rel in rels:
+        rel = rel.strip("/")
+        for name, md5 in store.list(rel).items():
+            dest = root / name
+            if dest.is_file() and md5_b64(dest) == md5:
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            store.download(name, dest)
+            n += 1
+    if n:
+        log.info("pulled %d file(s) from %s (%s)", n, store.url, ", ".join(rels))
+    return n
+
+
+def push(*rels: str, root: Path | None = None) -> int:
+    """Upload local files (a file, or everything under a folder) to the bucket; unchanged ones are skipped."""
+    if not enabled():
+        return 0
+    root, store, n = root or DATA_ROOT, _store(), 0
+    for rel in rels:
+        rel = rel.strip("/")
+        p = root / rel
+        files = [p] if p.is_file() else sorted(x for x in p.rglob("*") if x.is_file()) if p.is_dir() else []
+        if not files:
+            continue
+        remote = store.list(rel)
+        for f in files:
+            name = f.relative_to(root).as_posix()
+            if remote.get(name) == md5_b64(f):
+                continue
+            store.upload(f, name)
+            n += 1
+    if n:
+        log.info("pushed %d file(s) to %s (%s)", n, store.url, ", ".join(rels))
+    return n
+
+
+def pull_latest(stage: str, root: Path | None = None) -> str | None:
+    """Refresh <stage>/LATEST from the bucket and return the snapshot id it points to (None if there is none)."""
+    root = root or DATA_ROOT
+    if os.environ.get("SNAPSHOT_ID", "").strip():
+        return os.environ["SNAPSHOT_ID"].strip()
+    pull(f"{stage}/LATEST", root=root)
+    p = root / stage / "LATEST"
+    return p.read_text().strip() if p.exists() else None

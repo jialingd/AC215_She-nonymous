@@ -91,5 +91,5 @@ docker compose run --rm --no-deps trends uv run --no-sync --with pytest pytest -
 
 ```bash
 docker compose run --rm trends
-SNAPSHOT_ID=<sid> docker compose run --rm trends
+docker compose run --rm -e SNAPSHOT_ID=<sid> trends
 ```

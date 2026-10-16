@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
+from rp_common import remote
 from rp_common import (
     DATA_ROOT,
     Manifest,
@@ -229,7 +230,10 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
 
 def main() -> None:
     cfg = load_config()["trends"]
+    remote.pull_latest("topics")
     snapshot_id = resolve_snapshot("topics")
+    remote.pull(*(f"topics/{snapshot_id}/{f}" for f in ("manifest.json", "doc_topics.parquet", "topics.json")),
+                "warehouse/posts.parquet", "experiments/trends.jsonl")
     out_dir = stage_dir("trends", snapshot_id)
     posts = pd.read_parquet(DATA_ROOT / "warehouse" / "posts.parquet")
     dt = pd.read_parquet(DATA_ROOT / "topics" / snapshot_id / "doc_topics.parquet")
@@ -306,6 +310,7 @@ def main() -> None:
     m.metrics = {"asof": str(t.date()), "n_ranked_topics": len(ranked), "ranked_by": ranked_by, "backtest": bt}
     write_manifest(m)
     set_latest("trends", snapshot_id)
+    remote.push(f"trends/{snapshot_id}", "experiments/trends.jsonl", "trends/LATEST")
     for r in ranked[:5]:
         log.info("#%d %-45s %s=%6.3f vol7d=%3d wow=%+.0f%% authors=%d xplat=%s", r["rank"], (r["label"] or "")[:45],
                  ranked_by, r["trend_score"] or 0.0, r["volume_7d"], 100 * r["growth_wow"], r["unique_authors_7d"],

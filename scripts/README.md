@@ -11,7 +11,7 @@ Helper scripts. Most of them are wrapped by a `just` target (`just` lists everyt
 | `eval_hn_filter.py` | `just eval-hn-sample`, `just eval-hn-score` | samples HN stories kept *and* rejected by the AI/ML filter for hand labelling, then reports precision / recall and the best `semantic_threshold` (Experiment 3 in `docs/experiments.md`) |
 | `push_images.sh` | `just push-images` | builds all 7 images and pushes them to **Google Artifact Registry** as `:0.2.0` and `:<git sha>` (creates the repository if needed) |
 | `compose_gar.sh` | `just pull-images`, `just run-gar` | runs docker compose with `docker-compose.gar.yml`, so the VM pulls images from GAR instead of building |
-| `sync_gcs.sh` | `just gcs-push`, `just gcs-pull` | syncs versioned data and model artifacts (`data/` minus the model cache, logs and ChromaDB files) with a **GCS bucket** (creates it if needed); add `--dry-run` to preview |
+| `sync_gcs.sh` | `just gcs-push`, `just gcs-pull` | manual copy between the local `data/` and the shared bucket `DATA_BUCKET` (minus the model cache, logs and ChromaDB files). The containers already pull / push their own files; use this once to create the bucket and seed it from an existing local run, or to copy everything to a laptop. `--dry-run` previews |
 
 ## GCP settings (`.env`)
 
@@ -19,7 +19,8 @@ Helper scripts. Most of them are wrapped by a `just` target (`just` lists everyt
 GCP_PROJECT=unique-voice-511517-b8   # our project; any project with Artifact Registry + Storage APIs enabled
 GCP_REGION=us-east1                  # same region as researchpulse-vm
 GAR_REPO=researchpulse
-GCS_BUCKET=                          # default: <GCP_PROJECT>-researchpulse-data
+DATA_BUCKET=gs://unique-voice-511517-b8-researchpulse-data/data   # shared data store of all containers
+GOOGLE_APPLICATION_CREDENTIALS=/secrets/data-service-account.json # key in ./secrets/, mounted into the containers
 ```
 
 One-time setup on the machine that runs the scripts:
@@ -29,5 +30,6 @@ gcloud auth login && gcloud config set project $GCP_PROJECT
 gcloud services enable artifactregistry.googleapis.com storage.googleapis.com
 ```
 
-On the VM, the default compute service account needs *Artifact Registry Reader* (to pull) and
-*Storage Object Admin* on the bucket (to sync). Alternatively, run `gcloud auth login` on the VM.
+The scripts run on the host with your `gcloud` login (pushing images, creating the bucket). The containers use the
+`data-service-account` key instead (Storage Object Admin on the bucket; setup in `docs/setup_vm.md`). To pull images
+on the VM (`just pull-images`), the VM's service account needs *Artifact Registry Reader*.

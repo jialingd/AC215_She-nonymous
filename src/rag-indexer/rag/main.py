@@ -43,6 +43,7 @@ import time
 from pathlib import Path
 
 import pandas as pd
+from rp_common import remote
 from rp_common import (
     DATA_ROOT,
     Manifest,
@@ -249,10 +250,12 @@ def collection_name(base: str, embedder: Embedder) -> str:
 
 
 def previous_run() -> dict | None:
+    sid = remote.pull_latest("rag") if remote.enabled() else None
     p = DATA_ROOT / "rag" / "LATEST"
     if not p.exists():
         return None
-    sid = p.read_text().strip()
+    sid = sid or p.read_text().strip()
+    remote.pull(f"rag/{sid}/manifest.json", f"rag/{sid}/embedder.joblib")
     m = DATA_ROOT / "rag" / sid / "manifest.json"
     return {"snapshot_id": sid, **json.loads(m.read_text())} if m.exists() else None
 
@@ -260,11 +263,16 @@ def previous_run() -> dict | None:
 # --------------------------------------------------------------------------- main
 def main() -> None:
     cfg = load_config()["rag"]
+    snapshot_id = remote.pull_latest("processed") if remote.enabled() else None
     try:
-        snapshot_id = os.environ.get("SNAPSHOT_ID") or (DATA_ROOT / "processed" / "LATEST").read_text().strip()
+        snapshot_id = snapshot_id or os.environ.get("SNAPSHOT_ID") or (DATA_ROOT / "processed" / "LATEST").read_text().strip()
     except FileNotFoundError:  # knowledge-base-only run, no pipeline data yet
         snapshot_id = new_snapshot_id()
     out_dir = stage_dir("rag", snapshot_id)
+    # paper files: the bucket's copy of kb/raw/ plus the files committed to git (bind-mounted data/kb/raw/);
+    # files that exist only locally are uploaded, so the bucket always holds the full knowledge base
+    remote.pull(cfg["kb_dir"], f"processed/{snapshot_id}/manifest.json", "warehouse/posts.parquet")
+    remote.push(cfg["kb_dir"])
 
     files = kb_files(DATA_ROOT / cfg["kb_dir"])
     if not files:
@@ -283,6 +291,7 @@ def main() -> None:
         m.metrics = {"papers": 0, "chunks": 0}
         write_manifest(m)
         set_latest("rag", snapshot_id)
+        remote.push(f"rag/{snapshot_id}", "rag/LATEST")
         return
     log.info("snapshot_id=%s knowledge base: %d papers %s", snapshot_id, len(papers),
              papers.groupby("venue").size().to_dict())
@@ -365,6 +374,7 @@ def main() -> None:
                  "kb_fingerprint": fp, "reused_from": reused_from}
     write_manifest(m)
     set_latest("rag", snapshot_id)
+    remote.push(f"rag/{snapshot_id}", "rag/LATEST")
     log.info("done.")
 
 

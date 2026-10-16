@@ -25,4 +25,5 @@ cd notebooks && uv run --with jupyterlab --with pandas --with pyarrow --with mat
   --with scikit-learn --with pyyaml jupyter lab eda.ipynb
 ```
 
-On the VM, either run Jupyter there through the SSH tunnel, or `just gcs-pull` the data to your laptop first.
+The data lives in the shared bucket: on a laptop run `just gcs-pull` first (copies `DATA_BUCKET` into `data/`),
+or run Jupyter on the VM through the SSH tunnel.

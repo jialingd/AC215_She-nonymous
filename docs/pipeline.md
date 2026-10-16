@@ -20,8 +20,11 @@ flowchart LR
     API --> FE["frontend :8080"]
 ```
 
-Every stage writes `data/<stage>/<sid>/` with a `manifest.json` (see [data_versioning.md](data_versioning.md)).
+Every stage writes `<stage>/<sid>/` with a `manifest.json` (see [data_versioning.md](data_versioning.md)).
 Pipeline containers are one-shot jobs ordered with `depends_on: service_completed_successfully`.
+**Hand-off between containers = one shared GCS bucket** (`DATA_BUCKET`): each stage pulls its inputs from the
+bucket into its local working copy, runs, and pushes its outputs back; the api reads the newest snapshot from
+the bucket. Without `DATA_BUCKET` the stages use the local `./data` folder only.
 All data is real API data; there is no synthetic or offline sample.
 
 ## Stages
@@ -97,7 +100,7 @@ See README §7. The API reads only versioned outputs, so the app always shows on
 | Every night on the VM | `just schedule` (cron → `just pipeline`) |
 | Only the app on existing data | `just app` |
 | One stage | `docker compose run --rm topic_model` |
-| One stage on a pinned data version | `SNAPSHOT_ID=<sid> docker compose run --rm trends` |
+| One stage on a pinned data version | `docker compose run --rm -e SNAPSHOT_ID=<sid> trends` |
 | Rebuild the knowledge base after adding papers | `git pull && docker compose up -d chromadb && docker compose run --rm --no-deps rag` |
 | Without Docker | `just local` (real APIs, TF-IDF embeddings) |
 | Unit tests (inside the containers) | `just test` (or `just test-local` without Docker) |

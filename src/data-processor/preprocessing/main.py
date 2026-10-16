@@ -21,6 +21,7 @@ import re
 from pathlib import Path
 
 import pandas as pd
+from rp_common import remote
 from rp_common import (
     DATA_ROOT,
     Manifest,
@@ -153,7 +154,9 @@ def validate(df: pd.DataFrame) -> pd.Series:
 # --------------------------------------------------------------------------- main
 def main() -> None:
     cfg = load_config()["preprocessing"]
+    remote.pull_latest("raw")
     snapshot_id = resolve_snapshot("raw")
+    remote.pull(f"raw/{snapshot_id}", "warehouse/posts.parquet")
     raw_dir = DATA_ROOT / "raw" / snapshot_id
     out_dir = stage_dir("processed", snapshot_id)
     salt = os.environ.get(cfg["author_hash_salt_env"], "researchpulse-dev-salt")
@@ -176,6 +179,7 @@ def main() -> None:
         m.metrics = {"rows_in": 0, "rows_out": 0}
         write_manifest(m)
         set_latest("processed", snapshot_id)
+        remote.push(f"processed/{snapshot_id}", "processed/LATEST")
         return
     df = pd.concat(frames, ignore_index=True)
     n_in = len(df)
@@ -263,6 +267,7 @@ def main() -> None:
     }
     write_manifest(m)
     set_latest("processed", snapshot_id)
+    remote.push(f"processed/{snapshot_id}", "warehouse/posts.parquet", "processed/LATEST")
     log.info("done. %d -> %d rows. metrics=%s", n_in, len(df), json.dumps(m.metrics, default=str))
 
 

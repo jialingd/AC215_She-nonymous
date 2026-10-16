@@ -1,13 +1,20 @@
-# ResearchPulse – one-command pipeline + app:   just run   (= docker compose up --build)
+# ResearchPulse – one-command pipeline + app: just run (= docker compose up --build)
 #
 #   ingestion -> preprocessing -> topic_model -> trends ─┐
-#                                     └────────> rag ────┴─> api -> frontend (http://<host>:8080)
-#                                                 │
-#                                              chromadb (vector DB server)
+#                     └────────> rag ────────────────────┴─> api -> frontend (http://<host>:8080)
+#                                 │
+#                              chromadb (vector DB server)
 #
 # Pipeline containers run once and exit 0; each starts only after the previous one
 # completed successfully (depends_on: service_completed_successfully).
-# All containers share ./data (bind mount) where every stage writes a versioned snapshot.
+#
+# Shared data store = ONE GCS bucket (DATA_BUCKET in .env, e.g. gs://<project>-researchpulse-data/data):
+# every container pulls its inputs from the bucket and pushes its outputs back (src/shared/rp_common/remote.py).
+# ./data is each container's local working copy (cache) and holds the paper files committed to git (data/kb/raw).
+# Without DATA_BUCKET the containers only use ./data.
+#
+# GCP credentials: on the GCP VM the VM's service account is used automatically. Elsewhere, put a service-account
+# key in ./secrets/ and set GOOGLE_APPLICATION_CREDENTIALS=/secrets/<key>.json in .env (secrets/ is git-ignored).
 
 x-pipeline-common: &pipeline
   env_file: [.env]
@@ -21,6 +28,7 @@ x-pipeline-common: &pipeline
   volumes:
     - ./data:/app/data
     - ./configs:/app/configs:ro
+    - ./secrets:/secrets:ro
   restart: "no"
 
 services:
@@ -51,7 +59,7 @@ services:
     image: chromadb/chroma:${CHROMA_IMAGE_TAG:-1.5.9}   # keep in sync with the python client in uv.lock
     environment: { IS_PERSISTENT: "TRUE", ANONYMIZED_TELEMETRY: "False" }
     volumes: [./data/chroma_server:/data]
-    ports: ["8001:8000"]   # http://localhost:8001/api/v2/heartbeat
+    ports: ["8001:8000"]           # http://localhost:8001/api/v2/heartbeat
     restart: unless-stopped
 
   rag:
@@ -81,8 +89,8 @@ services:
       CHROMA_HOST: chromadb
       CHROMA_PORT: "8000"
       ANONYMIZED_TELEMETRY: "False"
-    volumes: [./data:/app/data, ./configs:/app/configs:ro]
-    ports: ["8000:8000"]   # http://localhost:8000/docs (Swagger UI)
+    volumes: [./data:/app/data, ./configs:/app/configs:ro, ./secrets:/secrets:ro]
+    ports: ["8000:8000"]           # http://localhost:8000/docs (Swagger UI)
     depends_on:
       trends: { condition: service_completed_successfully }
       rag: { condition: service_completed_successfully }

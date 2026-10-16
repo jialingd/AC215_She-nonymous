@@ -29,8 +29,10 @@ flowchart TB
 ```
 
 Blue boxes are one-shot pipeline containers. Each one starts only after the previous one exits
-successfully, and each writes a versioned snapshot `data/<stage>/{sid}/` with a `manifest.json`.
-Green boxes are long-running services. Detailed design: [docs/architecture.md](docs/architecture.md)
+successfully, and each writes a versioned snapshot `<stage>/{sid}/` with a `manifest.json`.
+Green boxes are long-running services. **All containers share one Google Cloud Storage bucket**
+(`DATA_BUCKET`): every stage pulls its inputs from the bucket and pushes its outputs back, and the api
+reads the latest snapshots from it (see §4). Detailed design: [docs/architecture.md](docs/architecture.md)
 (solution and technical architecture) and [docs/pipeline.md](docs/pipeline.md).
 
 ```bash
@@ -52,7 +54,8 @@ All data is real public API data. There is no synthetic or offline sample data i
 - [ ] Re-run the pipeline with the current HN collector and the LSTM, then `just evidence` and fill in the result tables in [docs/experiments.md](docs/experiments.md).
 - [ ] Run `notebooks/eda.ipynb` on that data and commit it with its outputs.
 - [ ] New screenshots of the running app and of `docker compose ps -a` on the VM into `docs/evidence/screenshots/`.
-- [ ] **Push images to Artifact Registry and data to Cloud Storage** (`just push-images`, `just gcs-push` on the VM; steps in [scripts/README.md](scripts/README.md)), then screenshot both Console pages for the evidence folder.
+- [ ] **Create the `data-service-account` key** (Storage Object Admin) and put it in `secrets/` on the machines that run the pipeline ([docs/setup_vm.md](docs/setup_vm.md#3-get-the-code-and-configure)); set `DATA_BUCKET` in `.env`.
+- [ ] **Push images to Artifact Registry** (`just push-images`), then screenshot the Artifact Registry and Cloud Storage bucket Console pages for the evidence folder.
 - [ ] Set `GEMINI_API_KEY` in `.env` on the VM so *why is it rising* uses the LLM instead of the template.
 
 ### Where to find what
@@ -71,10 +74,11 @@ All data is real public API data. There is no synthetic or offline sample data i
 
 ```
 .
-├── docker-compose.yml      # the whole pipeline + app, one command
+├── docker-compose.yml      # the whole pipeline + app, one command (all containers share one GCS bucket)
 ├── docker-compose.gar.yml  # same stack, images pulled from Artifact Registry (just run-gar)
 ├── justfile                # just run | pipeline | app | logs | evidence | test | local
-├── .env.example            # API keys & switches (copy to .env, never commit .env)
+├── .env.example            # API keys, DATA_BUCKET & switches (copy to .env, never commit .env)
+├── secrets/                # service-account key(s) for GCS (git-ignored, never committed)
 ├── configs/pipeline.yaml   # every stage's parameters (recorded in each manifest)
 ├── src/                    # one folder per container (course template layout)
 │   ├── data-collector/     # ingestion: Hacker News (implemented) · arXiv · Hugging Face · Google Trends → raw jsonl
@@ -84,7 +88,7 @@ All data is real public API data. There is no synthetic or offline sample data i
 │   ├── rag-indexer/        # rag: paper knowledge base (conference files + arXiv) → chunk → embed → ChromaDB
 │   ├── api-service/        # api: FastAPI backend for the app
 │   ├── frontend-app/       # frontend: static app (3 screens from MS1) served by nginx, proxies /api
-│   ├── shared/             # shared lib rp_common: snapshot ids, manifests, logging, embeddings
+│   ├── shared/             # shared lib rp_common: snapshot ids, manifests, GCS data store, logging, embeddings
 │   ├── mcp-service/        # placeholder (later milestone)
 │   ├── model-deploy/       # placeholder (later milestone)
 │   ├── ml-workflow/        # placeholder (later milestone; MS2 orchestration = docker compose)
@@ -100,7 +104,7 @@ All data is real public API data. There is no synthetic or offline sample data i
 
 | Container | Input | Output (`data/<stage>/<snapshot_id>/`) | Key libraries |
 |---|---|---|---|
-| `ingestion` | HN Algolia / arXiv / Hugging Face Hub / Google Trends APIs | `raw/…/{hackernews,arxiv,huggingface,google_trends}.jsonl` | urllib, fastembed (semantic AI/ML check of HN titles) (+ the collectors' libraries as they land) |
+| `ingestion` | HN Algolia / arXiv / Hugging Face Hub / Google Trends APIs (+ HN progress `state/` from the bucket) | `raw/…/{hackernews,arxiv,huggingface,google_trends}.jsonl` | urllib, fastembed (semantic AI/ML check of HN titles) (+ the collectors' libraries as they land) |
 | `preprocessing` | raw snapshot | `processed/…/posts.parquet`, `rejected.parquet`, `google_trends.parquet`, plus the cumulative `warehouse/posts.parquet` | pandas, pyarrow, langdetect |
 | `topic_model` | warehouse | `topics/…/{doc_topics.parquet, topics.json, embeddings.npy}` | fastembed (ONNX MiniLM), BERTopic, UMAP, HDBSCAN |
 | `trends` | warehouse + topics | `trends/…/{topic_daily.parquet, trends.json, backtest.json}` | JAX + optax (LSTM), pandas, scikit-learn |
@@ -109,7 +113,7 @@ All data is real public API data. There is no synthetic or offline sample data i
 | `api` | latest snapshots + ChromaDB | REST API on :8000 | FastAPI, uvicorn |
 | `frontend` | `/api/*` | web app on :8080 | nginx, vanilla JS |
 
-Each Python container has its own `pyproject.toml` and `uv.lock`, and installs with `uv sync --locked` in its Dockerfile. All images build from the repo root as the build context, so they can share `src/shared` (the `rp_common` package).
+Each Python container has its own `pyproject.toml` and `uv.lock`, and installs with `uv sync --locked` in its Dockerfile. All images build from the repo root as the build context, so they can share `src/shared` (the `rp_common` package, which also holds the GCS client every container uses).
 
 The pipeline containers are one-shot jobs. Each one starts only after the previous one has `service_completed_successfully`, so `docker compose up` always runs the stages in order.
 
@@ -121,7 +125,7 @@ Commands are run with [`just`](https://just.systems) (install: `sudo apt-get ins
 
 ```bash
 git clone <repo> researchpulse && cd researchpulse && git checkout milestone2-template
-just setup      # creates .env from .env.example; add HF_TOKEN / GEMINI_API_KEY if you have them
+just setup      # creates .env and secrets/; set DATA_BUCKET, put the service-account key in secrets/ (docs/setup_vm.md)
 just run        # build + run pipeline + start app (first build ≈ 5–10 min; first HN backfill 30–60 min)
 just logs       # follow all container logs
 just evidence   # copy logs + outputs of this run into docs/evidence/<snapshot_id>/
@@ -149,30 +153,48 @@ A source whose collector is not written yet is skipped with a log line, so the p
 
 Without Docker (debugging): `just local` runs every stage in its own uv venv on real API data, with TF-IDF embeddings so no model download is needed.
 
-### GCP: Artifact Registry and Cloud Storage
+### GCP: Cloud Storage (shared data store) and Artifact Registry
 
-Images and data can live in GCP instead of only on the VM. Set `GCP_PROJECT` (plus optionally
-`GCP_REGION`, `GAR_REPO`, `GCS_BUCKET`) in `.env`, run `gcloud auth login` once, then:
+**Data and models live in one GCS bucket that every container reads and writes**, like the course's
+shared-bucket pattern:
+
+```
+gs://<project>-researchpulse-data/data/
+├── state/hackernews_days.json   ← ingestion (HN days done)
+├── raw/<sid>/ · raw/LATEST      ← ingestion
+├── processed/<sid>/ · warehouse/posts.parquet   ← preprocessing
+├── topics/<sid>/                ← topic_model (model artifacts)
+├── trends/<sid>/                ← trends (LSTM ranking, backtest)
+├── rag/<sid>/ · kb/raw/         ← rag (paper files + index metadata)
+└── experiments/*.jsonl          ← experiment logs
+```
+
+Each stage pulls the objects it needs into its local working copy (`./data`, a cache), runs, and pushes its
+outputs back (`src/shared/rp_common/remote.py`); the api checks the bucket's `LATEST` pointers every minute.
+So the containers do not depend on sharing a disk. Containers authenticate as the **`data-service-account`**
+(role *Storage Object Admin* on the bucket) through its key in `secrets/`, mounted at `/secrets`
+(`GOOGLE_APPLICATION_CREDENTIALS` in `.env`); see [docs/setup_vm.md](docs/setup_vm.md). Without `DATA_BUCKET`
+everything stays in the local `./data` folder.
 
 ```bash
+just gcs-push      # once: create the bucket and upload an existing local data/ (e.g. a finished HN backfill)
+just gcs-pull      # copy the whole bucket into data/ (e.g. for the notebook)
 just push-images   # build the 7 images and push them to Artifact Registry (:0.2.0 and :<git sha>)
 just run-gar       # on any VM: pull those images and run without building
-just gcs-push      # upload data/ snapshots, warehouse, model artifacts, experiment logs to GCS
-just gcs-pull      # restore them on a fresh VM
 ```
 
 See [scripts/README.md](scripts/README.md) and [docs/architecture.md](docs/architecture.md#3-technical-architecture-gcp).
 
 ## 4. Data versioning
 
-Every pipeline run gets one snapshot ID, for example `20261013T191658Z-eb705d`. Each stage writes `data/<stage>/<snapshot_id>/manifest.json` with:
+Every pipeline run gets one snapshot ID, for example `20261013T191658Z-eb705d`. Each stage writes `<stage>/<snapshot_id>/manifest.json` (in the bucket and in the local cache) with:
 
 - the parameters used
 - the SHA-256 and row count of every output file
 - the parent snapshot and file hashes it consumed
 - the image version and git commit
 
-`data/<stage>/LATEST` points to the newest snapshot. Set `SNAPSHOT_ID=<id>` to re-run any downstream stage on an exact data version. The API exposes all of this at `GET /api/meta`.
+`<stage>/LATEST` points to the newest snapshot. Set `SNAPSHOT_ID=<id>` to re-run any downstream stage on an exact data version. The API exposes all of this at `GET /api/meta`.
 
 See [docs/data_versioning.md](docs/data_versioning.md), which also covers the optional DVC + GCS remote.
 
@@ -224,11 +246,12 @@ There is also an evidence-search page that shows the RAG retrieval directly.
 | App mock-up + minimal working skeleton | `src/frontend-app/`, `src/api-service`, §7 |
 | Solution and technical architecture (Lecture 12) | [`docs/architecture.md`](docs/architecture.md) |
 | Interactive notebook (EDA) | [`notebooks/eda.ipynb`](notebooks/eda.ipynb) |
-| Images in Artifact Registry, data and models in GCS | `just push-images`, `just gcs-push`, [`scripts/`](scripts/README.md) |
+| Images in Artifact Registry, data and models in GCS | every container reads/writes the GCS bucket (`DATA_BUCKET`, `rp_common/remote.py`); `just push-images`; [`scripts/`](scripts/README.md) |
 | Per-folder documentation | `README.md` in every folder |
 
 ## 9. Responsible data use
 
 - We collect only public data: HN stories (no comment texts), arXiv papers, public Hugging Face metadata and aggregated Google Trends interest.
 - Author names are replaced by salted SHA-256 hashes during preprocessing; raw usernames are never written past the raw layer.
-- `.env` and all generated data are git-ignored; only the curated paper files in `data/kb/raw/` are committed.
+- `.env`, `secrets/` (service-account keys) and all generated data are git-ignored; only the curated paper files in `data/kb/raw/` are committed.
+- The containers' service account has only *Storage Object Admin* on the data bucket (least privilege).

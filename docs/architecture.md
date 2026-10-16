@@ -48,8 +48,9 @@ and why?* To answer it the app needs to:
 |---|---|---|
 | **Source control**: GitHub | code, Dockerfiles, `uv.lock`, configs, docs, evidence, paper files in `data/kb/raw/` | ✅ |
 | **Artifact registry**: Google Artifact Registry | the 7 container images, tagged `0.2.0` and `<git sha>` | ✅ script: `just push-images` |
-| **Data store**: `data/` on the VM's persistent disk, mirrored to a **GCS bucket** | raw / processed snapshots, cumulative warehouse, Google Trends tables, manifests, experiment logs | ✅ on disk; `just gcs-push` / `gcs-pull` |
-| **Model artifacts** | `topics/<sid>/` (topic assignments, keywords, `embeddings.npy`, `embedder.joblib`), `trends/<sid>/` (LSTM ranking, backtest, model version in manifest) | ✅ versioned by snapshot ID, synced to GCS |
+| **Data store**: one **GCS bucket** shared by all containers (`DATA_BUCKET`) | HN collection state, raw / processed snapshots, cumulative warehouse, Google Trends tables, manifests, experiment logs, paper files | ✅ every stage pulls its inputs and pushes its outputs (`rp_common/remote.py`); `./data` is each container's cache |
+| **Model artifacts** | `topics/<sid>/` (topic assignments, keywords, `embeddings.npy`, `embedder.joblib`), `trends/<sid>/` (LSTM ranking, backtest, model version in manifest) | ✅ in the same bucket, versioned by snapshot ID |
+| **Secrets** | `data-service-account` key (Storage Object Admin) in `secrets/`, mounted read-only at `/secrets` | ✅ git-ignored |
 | **Knowledge base**: ChromaDB | paper chunks (NeurIPS / ICML / ICLR + arXiv) + MiniLM embeddings + metadata (venue, year, title, url); source paper files committed to git in `data/kb/raw/` | ✅ persisted in `data/chroma_server` (empty until paper files are added) |
 
 ### Diagram
@@ -86,7 +87,7 @@ flowchart TB
         direction LR
         GH[("Source control<br/>GitHub")]
         GAR[("Artifact registry<br/>GAR images")]
-        DATA[("Data store<br/>data/ snapshots ⇄ GCS")]
+        DATA[("Data store<br/>GCS bucket (shared by all containers)")]
         KB[("Knowledge base<br/>paper files · ChromaDB")]
     end
 
@@ -118,7 +119,7 @@ flowchart LR
 
     subgraph GCP["Google Cloud Platform · project researchpulse"]
         GAR[("Artifact Registry<br/>us-east1 · researchpulse/*")]
-        GCS[("Cloud Storage bucket<br/>data/ snapshots + model artifacts")]
+        GCS[("Cloud Storage bucket DATA_BUCKET<br/>snapshots + model artifacts<br/>(read/write by every container)")]
         GEM["Gemini API<br/>(optional)"]
         subgraph VM["Compute Engine VM · researchpulse-vm (e2-standard-2, Ubuntu 24.04)"]
             subgraph COMPOSE["docker compose · network researchpulse_default"]
@@ -132,7 +133,7 @@ flowchart LR
                 A["api (FastAPI)<br/>:8000"]
                 F["frontend (nginx)<br/>:80 → host :8080"]
             end
-            PD[("Persistent disk<br/>./data bind mount")]
+            PD[("Persistent disk<br/>./data = local cache<br/>secrets/ = SA key")]
             CRON["cron (just schedule)<br/>nightly just pipeline"]
         end
     end
@@ -148,10 +149,10 @@ flowchart LR
     R -->|HTTP 8000| C
     A -.->|HTTPS 443| GEM
     CRON --> JOBS
+    JOBS <-->|pull inputs / push outputs<br/>as data-service-account| GCS
+    A -->|pull latest snapshot| GCS
     JOBS --> PD
-    A --> PD
     C --> PD
-    PD <-->|just gcs-push / gcs-pull| GCS
     I -->|HTTPS 443| EXT["HN Algolia · arXiv · Hugging Face · Google Trends"]
     JUP -.->|reads snapshots| GCS
 ```
@@ -163,7 +164,8 @@ flowchart LR
 | chromadb | host 8001 → container 8000 | persistent (`IS_PERSISTENT=TRUE`), data in `data/chroma_server` |
 | pipeline jobs | none | one-shot; ordered with `depends_on: service_completed_successfully`; nightly via cron |
 | external APIs | HTTPS 443 | HN Algolia, arXiv API, Hugging Face Hub, Google Trends, Gemini |
-| GAR / GCS | HTTPS 443 | `just push-images`, `just pull-images`, `just gcs-push`, `just gcs-pull` |
+| GCS bucket | HTTPS 443 | every pipeline container and the api, via `google-cloud-storage` (`rp_common/remote.py`), authenticated as `data-service-account` |
+| GAR | HTTPS 443 | `just push-images`, `just pull-images` |
 
 ## 4. Lecture 12 checklist
 
@@ -177,7 +179,7 @@ flowchart LR
 | Frontend / backend / vector DB | `frontend`, `api`, `chromadb` | ✅ |
 | Source control | GitHub | ✅ |
 | Artifact registry | `just push-images` (GAR) | ✅ scripted |
-| Data store / model store | `data/` snapshots + manifests, `just gcs-push` | ✅ scripted |
+| Data store / model store | one GCS bucket read / written by every container, snapshots + manifests | ✅ |
 | Knowledge base | ChromaDB over `data/kb/raw/` + arXiv | 🟡 code ✅; paper files still to be committed |
 | Secrets outside git | `.env` is git-ignored; never committed | ✅ |
 | Kubernetes (GKE) for scaling | single VM for MS2 | ⏭ later milestone |

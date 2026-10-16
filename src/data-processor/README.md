@@ -73,5 +73,5 @@ docker compose run --rm --no-deps preprocessing uv run --no-sync --with pytest p
 
 ```bash
 docker compose run --rm preprocessing
-SNAPSHOT_ID=<sid> docker compose run --rm preprocessing   # re-process an exact raw snapshot
+docker compose run --rm -e SNAPSHOT_ID=<sid> preprocessing   # re-process an exact raw snapshot
 ```

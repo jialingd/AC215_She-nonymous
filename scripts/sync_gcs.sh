@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Sync versioned pipeline data (snapshots, warehouse, model artifacts, experiment logs) with a
-# Google Cloud Storage bucket, so data and models live outside the VM and outside git.
+# Manual sync between the local data/ folder and the shared GCS bucket (the same place the containers read and
+# write when DATA_BUCKET is set). Normally not needed: every pipeline stage pulls / pushes its own files.
+# Useful to seed the bucket once from an existing local data/ folder, or to copy everything to a new machine.
 #
-#   just gcs-push        # data/  -> gs://$GCS_BUCKET/data/
-#   just gcs-pull        # gs://$GCS_BUCKET/data/ -> data/   (e.g. on a fresh VM)
+#   just gcs-push     # data/ -> $DATA_BUCKET
+#   just gcs-pull     # $DATA_BUCKET -> data/
 #   scripts/sync_gcs.sh push --dry-run
 #
-# What is synced: raw/ processed/ warehouse/ topics/ trends/ rag/ experiments/ (+ LATEST pointers
-# and manifest.json files). Model artifacts (embeddings.npy, embedder.joblib, topics.json) live
-# inside topics/<snapshot_id>/ and rag/<snapshot_id>/, so they are versioned the same way.
+# Bucket: DATA_BUCKET from .env (e.g. gs://<project>-researchpulse-data/data); if it is not set,
+# gs://$GCS_BUCKET/data with GCS_BUCKET defaulting to <GCP_PROJECT>-researchpulse-data.
 # Not synced: the model download cache, logs and the ChromaDB server files (rebuilt by `rag`).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,17 +19,18 @@ DIRECTION="${1:-push}"
 DRY="${2:-}"
 PROJECT="${GCP_PROJECT:-$(gcloud config get-value project 2>/dev/null)}"
 REGION="${GCP_REGION:-us-east1}"
-BUCKET="${GCS_BUCKET:-${PROJECT}-researchpulse-data}"
-DEST="gs://$BUCKET/data"
+DEST="${DATA_BUCKET:-gs://${GCS_BUCKET:-${PROJECT}-researchpulse-data}/data}"
+DEST="${DEST%/}"
+BUCKET="${DEST#gs://}"; BUCKET="gs://${BUCKET%%/*}"
 EXCLUDE='^(\.model_cache|logs|chroma|chroma_server)/'   # regex on relative paths
 
 # create the bucket once (uniform access, same region as the VM)
-if ! gcloud storage buckets describe "gs://$BUCKET" >/dev/null 2>&1; then
+if ! gcloud storage buckets describe "$BUCKET" >/dev/null 2>&1; then
   if [ "$DIRECTION" = "push" ]; then
-    gcloud storage buckets create "gs://$BUCKET" --project "$PROJECT" --location "$REGION" \
+    gcloud storage buckets create "$BUCKET" --project "$PROJECT" --location "$REGION" \
       --uniform-bucket-level-access
   else
-    echo "bucket gs://$BUCKET does not exist"; exit 1
+    echo "bucket $BUCKET does not exist"; exit 1
   fi
 fi
 

@@ -8,19 +8,23 @@ Serves the pipeline outputs to the frontend:
   GET  /api/topics/{topic_id}/explain  evidence-grounded explanation (retrieval + optional LLM)
   GET  /api/search?q=...&k=5         RAG retrieval from ChromaDB
   GET/POST/DELETE /api/watchlist     Screen 3: researcher watchlist (in-memory placeholder)
+
+With DATA_BUCKET set, the api reads the pipeline outputs from the shared GCS bucket: it checks each stage's
+LATEST pointer in the bucket (at most once a minute) and downloads that snapshot's files into its local cache.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import time
 from functools import lru_cache
 
 import httpx
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from rp_common import DATA_ROOT, get_logger, load_config
+from rp_common import DATA_ROOT, get_logger, load_config, remote
 from rp_common.embeddings import Embedder
 
 log = get_logger("api")
@@ -31,7 +35,16 @@ PLATFORMS = ("hn", "arxiv", "hf")  # per-source columns in trends/topic_daily.pa
 
 
 # --------------------------------------------------------------------------- data access
+_LATEST_CHECKED: dict[str, float] = {}
+
+
 def latest(stage: str) -> str:
+    if remote.enabled() and time.time() - _LATEST_CHECKED.get(stage, 0) > 60:
+        try:
+            remote.pull_latest(stage)  # a new pipeline run in the bucket is picked up within a minute
+        except Exception as e:  # noqa: BLE001 - keep serving the cached snapshot if the bucket is unreachable
+            log.warning("could not refresh %s/LATEST from the bucket: %s", stage, e)
+        _LATEST_CHECKED[stage] = time.time()
     p = DATA_ROOT / stage / "LATEST"
     if not p.exists():
         raise HTTPException(503, f"No '{stage}' data yet - run the pipeline first (just run)")
@@ -40,6 +53,9 @@ def latest(stage: str) -> str:
 
 @lru_cache(maxsize=4)
 def _load(snapshot_id: str) -> dict:
+    remote.pull(*(f"trends/{snapshot_id}/{f}" for f in ("trends.json", "topic_daily.parquet")),
+                *(f"topics/{snapshot_id}/{f}" for f in ("topics.json", "doc_topics.parquet")),
+                "warehouse/posts.parquet")
     trends = json.loads((DATA_ROOT / "trends" / snapshot_id / "trends.json").read_text())
     topics = {t["topic_id"]: t for t in json.loads((DATA_ROOT / "topics" / snapshot_id / "topics.json").read_text())}
     daily = pd.read_parquet(DATA_ROOT / "trends" / snapshot_id / "topic_daily.parquet")
@@ -55,6 +71,7 @@ def data() -> dict:
 
 @lru_cache(maxsize=2)
 def _retriever(snapshot_id: str):
+    remote.pull(f"rag/{snapshot_id}/manifest.json", f"rag/{snapshot_id}/embedder.joblib")
     manifest = json.loads((DATA_ROOT / "rag" / snapshot_id / "manifest.json").read_text())
     if not manifest["params"].get("collection_name"):
         return None  # the knowledge base was empty when rag ran: no papers to retrieve yet
@@ -103,6 +120,7 @@ def meta():
     for stage in ("raw", "processed", "topics", "trends", "rag"):
         try:
             sid = latest(stage)
+            remote.pull(f"{stage}/{sid}/manifest.json")
             m = json.loads((DATA_ROOT / stage / sid / "manifest.json").read_text())
             out[stage] = {"snapshot_id": sid, "created_at": m["created_at"], "metrics": m.get("metrics"),
                           "code_version": m.get("code_version")}

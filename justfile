@@ -16,7 +16,7 @@ default:
 # create .env from the template (edit it afterwards)
 setup:
     @test -f .env || (cp .env.example .env && echo "created .env - add your API keys")
-    @mkdir -p data/logs data/kb/raw
+    @mkdir -p data/logs data/kb/raw secrets
 
 # ONE COMMAND: build all images, run the pipeline end-to-end, start api + frontend
 run: setup
@@ -51,7 +51,9 @@ evidence:
 stop:
     {{compose}} down
 
-# delete generated data incl. the HN "days done" state (keeps data/kb); `just pipeline` then re-collects
+# delete the LOCAL generated data incl. the HN "days done" state (keeps data/kb). With DATA_BUCKET set, the
+# next run pulls everything back from the bucket; to really start over also empty the bucket prefix
+# (gcloud storage rm -r "$DATA_BUCKET/**").
 reset-data:
     # files under data/ are written by containers as root, so delete them from a container too (no sudo needed)
     -{{compose}} stop chromadb api
@@ -89,7 +91,7 @@ eval-hn-score:
     cd src/data-collector && uv run python ../../scripts/eval_hn_filter.py score ../../docs/hn_filter_sample.csv
 
 # ---- GCP: Artifact Registry (container images) + Cloud Storage (data & model artifacts) ----
-# Settings come from .env: GCP_PROJECT, GCP_REGION, GAR_REPO, GCS_BUCKET. See scripts/README.md.
+# Settings come from .env: GCP_PROJECT, GCP_REGION, GAR_REPO, DATA_BUCKET. See scripts/README.md.
 
 # build all 7 images and push them to Google Artifact Registry
 push-images:
@@ -103,11 +105,11 @@ pull-images:
 run-gar: setup
     bash scripts/compose_gar.sh up -d --no-build
 
-# upload versioned data + model artifacts (data/) to the GCS bucket
+# create the GCS bucket if needed and upload the local data/ to DATA_BUCKET (seeds the shared store once)
 gcs-push:
     bash scripts/sync_gcs.sh push
 
-# download versioned data + model artifacts from the GCS bucket into data/
+# download everything in DATA_BUCKET into the local data/ (e.g. for the notebook)
 gcs-pull:
     bash scripts/sync_gcs.sh pull
 
