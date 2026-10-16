@@ -8,22 +8,29 @@ ingestion:
   # "sample": always use the synthetic sample (offline demo / tests).
   # Each source writes data/raw/<sid>/<name>.jsonl; record formats: services/ingestion/README.md
   mode: auto
-  hackernews:    # official HN Algolia API, free, no key  (IMPLEMENTED; nightly + incremental, see `just schedule`)
+  hackernews:    # official HN Algolia API, free, no key (IMPLEMENTED; nightly + incremental, see `just schedule`)
     enabled: true
-    # Relevance = the link, not keywords: keep only stories whose URL (or Ask/Show HN text) links to these
-    # research domains, plus all their comments. arXiv links must be AI/ML papers (category check below).
+    # 1) Link filter: keep only stories whose URL (or Ask/Show HN text) links to these research domains.
     link_domains: [arxiv.org, huggingface.co, hf.co, openreview.net, neurips.cc, papers.nips.cc, nips.cc,
                    icml.cc, proceedings.mlr.press, iclr.cc]
+    # 2) AI/ML filter: HF / OpenReview / conference links always pass; arXiv-linked stories pass if the paper
+    #    has one of these category tags OR the HN title contains one of title_terms (whole words).
     arxiv_categories: [cs.LG, cs.CL, cs.CV, cs.AI, cs.RO, cs.IR, cs.NE, stat.ML]
-    # Lagged window: items 60..30 days old, so points / comment counts have settled.
-    # First run backfills the whole window; each nightly run adds only the day that just turned 30 days old
-    # (collected days are remembered in data/state/hackernews_days.json; HN_FORCE_REFETCH=1 ignores it).
-    window_start_days_ago: 60
+    title_terms: [ai, ml, llm, llms, gpt, artificial intelligence, machine learning, deep learning, neural,
+                  transformer, transformers, language model, language models, diffusion, reinforcement learning,
+                  rlhf, agent, agents, agentic, embedding, embeddings, fine-tuning, lora, rag, multimodal,
+                  vision-language, vlm, chatbot, bert, mixture of experts, moe, reasoning model, pretraining,
+                  computer vision]
+    min_points: 2           # 1 point = only the submitter's own vote
+    # 3) Lagged window: the past 3 years up to 30 days ago (points / comments have settled by then).
+    #    First run backfills the window in chunk_days blocks; each nightly run adds the day that just turned
+    #    30 days old (done days: data/state/hackernews_days.json; HN_FORCE_REFETCH=1 ignores it).
+    window_start_days_ago: 1095
     window_end_days_ago: 30
-    max_days_per_run: 31
-    min_points: 0
+    chunk_days: 7
+    max_days_per_run: 1100
     include_comments: true
-    max_comments_per_story: 200
+    max_comments_per_story: 50   # num_comments still records the full count
   arxiv:         # arXiv API, no key  (collector: TODO)
     enabled: true
     categories: [cs.LG, cs.CL, cs.CV, cs.AI, cs.RO, stat.ML]
