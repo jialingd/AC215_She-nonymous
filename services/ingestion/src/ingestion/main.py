@@ -95,6 +95,15 @@ def collect_real(cfg: dict, mode: str, out_dir: Path, m: Manifest) -> tuple[dict
     return sources, total
 
 
+def needs_sample_fallback(sources: dict, total: int) -> bool:
+    """Fall back to the synthetic sample only if no real source ran successfully.
+
+    A source that ran fine but had nothing new (e.g. the incremental HN collector when every day in its
+    window is already stored) must NOT trigger the fallback, or synthetic rows would enter a real warehouse.
+    """
+    return total == 0 and not any(v in ("api", "empty") for v in sources.values())
+
+
 def main() -> None:
     cfg = load_config()["ingestion"]
     mode = os.environ.get("INGESTION_MODE", cfg["mode"])
@@ -105,7 +114,7 @@ def main() -> None:
 
     sources, total = ({}, 0) if mode == "sample" else collect_real(cfg, mode, out_dir, m)
 
-    if total == 0:
+    if needs_sample_fallback(sources, total):
         if mode == "api":
             raise SystemExit("INGESTION_MODE=api but no real source returned data")
         log.info("no real data collected -> using bundled SYNTHETIC sample files")
