@@ -34,7 +34,7 @@ module's docstring; summary:
 
 | Source | Fields |
 |---|---|
-| hackernews | `id, kind (post), title, text, author, created_utc, points, num_comments, day_rank, hn_type, url, domain, link_type, link_domains, arxiv_ids, ai_check, ai_score, permalink, collected_day` (stories only) |
+| hackernews | `id, kind (post), title, text, author, created_utc, points, num_comments, points_pct, pop_tier, sample_weight, day_rank, hn_type, url, domain, link_type, link_domains, arxiv_ids, ai_check, ai_score, permalink, collected_day` (stories only) |
 | arxiv | `id (no version), title, abstract, authors[], categories[], primary_category, published, updated, url, pdf_url` |
 | kaggle | `id ("<kind>:<Id>"), kind (dataset/competition/kernel/forum_topic), title, text, author, created_at, votes, comments, tags[], url` |
 | huggingface | `id ("<kind>:<repo>"), kind (model/dataset/paper), title, text, author, created_at, likes, downloads, tags[], url` |
@@ -47,17 +47,18 @@ To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it i
 
 ## Hacker News collection logic
 
-1. **Which days.** A lagged window: stories created between 3 years ago and 30 days ago (`window_start_days_ago: 1095`, `window_end_days_ago: 30`). Posts younger than 30 days are skipped because their points and comment counts are still growing. Collected days are stored in `data/state/hackernews_days.json`: the first run backfills the 3 years (one API query per 7-day block, `chunk_days`), and each nightly run only fetches the day that has just turned 30 days old. HN is active every day, so weekends are collected like weekdays. `HN_FORCE_REFETCH=1` re-fetches the whole window.
-2. **Popularity.** Only stories with at least `min_points` (10) points. Comment texts are not collected; popularity is measured by `points`, `num_comments` and `day_rank` (rank by points among that day's kept stories). HN's historical front-page position is not available from any public API.
-3. **Any link.** Papers, blogs, news, GitHub, social posts or Ask/Show HN text are all allowed; `link_type` records which (research / github / ai_org / social / web / text).
-4. **AI/ML filter** (`ai_check`, first rule that applies wins):
-   - `domain`: links to Hugging Face, OpenReview, NeurIPS / ICML / ICLR / PMLR or an AI lab site (`ai_domains`).
+1. **Which days.** A lagged window: stories created between 3 years ago and 30 days ago (`window_start_days_ago: 1095`, `window_end_days_ago: 30`). Posts younger than 30 days are skipped because their points and comment counts are still growing. Collected days are stored in `data/state/hackernews_days.json`: the first run backfills the 3 years, each nightly run only fetches the day that has just turned 30 days old. Weekends are collected like weekdays. `just reset-data` clears the state so the next `just pipeline` re-collects everything with new rules.
+2. **Popularity tiers, relative to the same day.** HN points are extremely skewed (one sample day: median 3 points, 90th percentile ~35, 95th ~100, 99th ~350; the few-hundred-point stories on the front page are the top ~3 %). So there is no fixed points cut-off. Among the day's stories with ≥ 2 points (1 point = only the submitter's vote), `points_pct` is the percentile of a story's points; stories at or above the 95th percentile are **high**, 75th to 95th **mid**, the rest **low**. High and mid stories are all kept; low ones are sampled at 20 % (deterministic hash of the id) with `sample_weight = 5`, so weighted counts still estimate the real volume and the first low-traction posts of a new topic are not lost.
+3. **Signals.** Stories only; comment texts are not collected. Popularity = `points`, `num_comments`, `points_pct`, `day_rank`. HN's historical front-page position is not available from any public API.
+4. **Any link.** Papers, blogs, news, GitHub, social posts or Ask/Show HN text are all allowed; `link_type` records which (research / github / ai_org / social / web / text).
+5. **AI/ML filter** (`ai_check`, first rule that applies wins):
+   - `domain`: links to an AI research venue (Hugging Face, OpenReview, NeurIPS / ICML / ICLR / PMLR, ACL Anthology, CVF, AAAI, IJCAI, JMLR, Distill), an AI lab (openai.com, anthropic.com, deepmind, ...) or **any `*.ai` site** (`ai_tlds`: meta.ai, liquid.ai, krea.ai, ...).
    - `arxiv_category`: links to an arXiv paper whose category tag is AI/ML (`arxiv_categories`).
-   - `keyword`: the title or the link URL contains an AI/ML term as a whole word: ~150 built-in terms (techniques, tools, model and lab names), extendable via `ai_terms`. Ambiguous names only count as phrases ("Gemini protocol" and "to grok" are not AI).
-   - `semantic`: no keyword, but the title is close to AI/ML descriptions in MiniLM embedding space (cosine ≥ `semantic_threshold`, stored as `ai_score`). If the model cannot be loaded, this step is skipped with a warning.
-   - Everything else is dropped, including arXiv papers from other fields.
-5. **Tags.** HN has no topic tags, only item types. Only `story` is queried, so job ads and polls are excluded; Ask HN / Show HN are kept (`hn_type`).
-6. **Checking the filter.** `scripts/eval_hn_filter.py` samples kept *and* rejected stories for hand labelling, then reports precision / recall and the best `semantic_threshold` (results go into `docs/experiments.md`).
+   - `keyword`: the title or link URL contains an AI/ML term as a whole word (~180 built-in terms incl. *image model*, *coding agent*, *vibe coding*, model and lab names). Ambiguous names only count as phrases ("Gemini protocol", "to grok" are not AI).
+   - `semantic`: no keyword, but the title is close to AI/ML descriptions in MiniLM space (cosine ≥ 0.45; ≥ 0.35 for links to general research sites such as IEEE, ACM, Nature, Science, which publish a lot of AI but not only AI). Stored as `ai_score`.
+   - Everything else is dropped.
+6. **Tags.** HN has no topic tags, only item types. Only `story` is queried (no job ads / polls); Ask HN / Show HN are kept (`hn_type`).
+7. **Checking the filter.** `just eval-hn-sample` / `just eval-hn-score` (`scripts/eval_hn_filter.py`): hand-label a sample of kept *and* rejected stories, get precision / recall and the best thresholds (Experiment 3 in `docs/experiments.md`).
 
 ## Modes (`INGESTION_MODE` or `ingestion.mode`)
 
