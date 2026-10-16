@@ -7,7 +7,6 @@ __pycache__/
 
 # generated pipeline data (versioned by manifests / DVC, not git)
 data/*
-!data/sample/
 # RAG knowledge base: manually imported paper files (abstracts only, < 50 MB per file)
 !data/kb/
 !data/README.md

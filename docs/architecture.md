@@ -9,11 +9,11 @@ and cloud services connect from development to deployment.
 ResearchPulse answers one question for researchers: *which AI/ML topics are still small but growing,
 and why?* To answer it the app needs to:
 
-1. collect public AI/ML activity every day: **arXiv** papers, **Meta Kaggle** (datasets, competitions,
-   notebooks, forum topics), **Hugging Face** (models, datasets, daily papers), **Hacker News**
-   discussion, and **Google Trends** search interest,
+1. collect public AI/ML activity every day: **Hacker News** discussion (AI/ML stories), **arXiv** papers,
+   **Hugging Face** (models, datasets, daily papers) and **Google Trends** search interest,
 2. clean it and group the documents into topics,
-3. score topics by how fast they are emerging across these sources,
+3. predict which topics are about to grow, with an **LSTM** trained on every topic's daily history
+   (compared against simpler baselines in a backtest),
 4. explain each trend with evidence from a **paper knowledge base** (NeurIPS / ICML / ICLR papers
    plus arXiv), and show the ranking, evidence and explanation in a web app.
 
@@ -24,7 +24,7 @@ and why?* To answer it the app needs to:
 | Who | What they do |
 |---|---|
 | **Users** (researchers, students) | open the trends dashboard, filter by research area, open a topic to see its growth curve and evidence posts, ask *why is it rising?*, keep a watchlist |
-| **Data scientists** | EDA in the notebook, topic-model experiments (BERTopic vs KMeans grid), trend-score backtests (precision@5), RAG retrieval checks |
+| **Data scientists** | EDA in the notebook, topic-model experiments (BERTopic vs KMeans grid), LSTM vs baseline backtests (precision@5), HN filter evaluation, RAG retrieval checks |
 | **Developers** | build and containerize the services, API and frontend; run the pipeline on the GCP VM; manage images and data versions |
 
 ### Execution (code)
@@ -32,9 +32,9 @@ and why?* To answer it the app needs to:
 | Block | Where | Interface |
 |---|---|---|
 | Interactive notebook (EDA) | `notebooks/eda.ipynb` | human, Jupyter |
-| ML pipeline: data collector | `src/data-collector`: one module per source (HN implemented; arXiv, Kaggle, Hugging Face, Google Trends interfaces ready for teammates) | CLI / Docker Compose (one-shot job) |
+| ML pipeline: data collector | `src/data-collector`: one module per source (Hacker News implemented; arXiv, Hugging Face, Google Trends in progress by teammates) | CLI / Docker Compose (one-shot job) |
 | ML pipeline: data processor | `src/data-processor` | CLI / Docker Compose |
-| ML pipeline: model training | `src/model-training` (BERTopic), `src/trend-scoring` (emerging score + backtest) | CLI / Docker Compose |
+| ML pipeline: model training | `src/model-training` (BERTopic topics), `src/trend-scoring` (LSTM trend model + baselines + backtest) | CLI / Docker Compose |
 | ML pipeline: knowledge-base builder | `src/rag-indexer`: conference + arXiv papers → chunk → embed → ChromaDB | CLI / Docker Compose |
 | Model deploy | the api loads the **latest versioned snapshot** of every stage (`data/<stage>/LATEST`); a new pipeline run = a new model version served on next request | file contract |
 | Backend: API service | `src/api-service` (FastAPI) | HTTP :8000 |
@@ -46,11 +46,11 @@ and why?* To answer it the app needs to:
 
 | Store | What it holds | Status |
 |---|---|---|
-| **Source control**: GitHub | code, Dockerfiles, `uv.lock`, configs, docs, evidence | ✅ |
+| **Source control**: GitHub | code, Dockerfiles, `uv.lock`, configs, docs, evidence, paper files in `data/kb/raw/` | ✅ |
 | **Artifact registry**: Google Artifact Registry | the 7 container images, tagged `0.2.0` and `<git sha>` | ✅ script: `just push-images` |
 | **Data store**: `data/` on the VM's persistent disk, mirrored to a **GCS bucket** | raw / processed snapshots, cumulative warehouse, Google Trends tables, manifests, experiment logs | ✅ on disk; `just gcs-push` / `gcs-pull` |
-| **Model artifacts** | `topics/<sid>/` (topic assignments, keywords, `embeddings.npy`, `embedder.joblib`), `trends/<sid>/` (scores, backtest, model version in manifest) | ✅ versioned by snapshot ID, synced to GCS |
-| **Knowledge base**: ChromaDB | paper chunks (NeurIPS / ICML / ICLR + arXiv) + MiniLM embeddings + metadata (venue, year, title, url); source paper files committed to git in `data/kb/raw/` | ✅ persisted in `data/chroma_server` |
+| **Model artifacts** | `topics/<sid>/` (topic assignments, keywords, `embeddings.npy`, `embedder.joblib`), `trends/<sid>/` (LSTM ranking, backtest, model version in manifest) | ✅ versioned by snapshot ID, synced to GCS |
+| **Knowledge base**: ChromaDB | paper chunks (NeurIPS / ICML / ICLR + arXiv) + MiniLM embeddings + metadata (venue, year, title, url); source paper files committed to git in `data/kb/raw/` | ✅ persisted in `data/chroma_server` (empty until paper files are added) |
 
 ### Diagram
 
@@ -70,7 +70,7 @@ flowchart TB
             direction TB
             ING["ingestion<br/>Data collector"] --> PRE["preprocessing<br/>Data processor"]
             PRE --> TM["topic_model<br/>BERTopic"]
-            TM --> TR["trends<br/>emerging score"]
+            TM --> TR["trends<br/>LSTM + baselines"]
             PRE -->|arXiv papers| RAG["rag<br/>papers · chunk · embed"]
         end
         subgraph BACK["Backend"]
@@ -125,7 +125,7 @@ flowchart LR
                 direction TB
                 subgraph JOBS["one-shot pipeline jobs (exit 0 → next starts)"]
                     direction LR
-                    I["ingestion"] --> P["preprocessing"] --> T["topic_model"] --> TRD["trends"]
+                    I["ingestion"] --> P["preprocessing"] --> T["topic_model"] --> TRD["trends (LSTM)"]
                     P --> R["rag"]
                 end
                 C["chromadb<br/>:8000 → host :8001"]
@@ -133,9 +133,10 @@ flowchart LR
                 F["frontend (nginx)<br/>:80 → host :8080"]
             end
             PD[("Persistent disk<br/>./data bind mount")]
+            CRON["cron (just schedule)<br/>nightly just pipeline"]
         end
     end
-    GH[("GitHub<br/>milestone2")]
+    GH[("GitHub<br/>milestone2-template")]
 
     IDE -->|git push| GH
     GH -->|git clone · just run| VM
@@ -146,11 +147,12 @@ flowchart LR
     A -->|HTTP 8000| C
     R -->|HTTP 8000| C
     A -.->|HTTPS 443| GEM
+    CRON --> JOBS
     JOBS --> PD
     A --> PD
     C --> PD
     PD <-->|just gcs-push / gcs-pull| GCS
-    I -->|HTTPS 443| EXT["HN Algolia · arXiv · Kaggle · Hugging Face · Google Trends"]
+    I -->|HTTPS 443| EXT["HN Algolia · arXiv · Hugging Face · Google Trends"]
     JUP -.->|reads snapshots| GCS
 ```
 
@@ -159,8 +161,8 @@ flowchart LR
 | frontend (nginx) | host 8080 → container 80 | serves static app, proxies `/api`, `/docs`, `/health` to `api:8000` |
 | api (FastAPI) | 8000 | Swagger at `/docs`; reads `data/` and queries ChromaDB |
 | chromadb | host 8001 → container 8000 | persistent (`IS_PERSISTENT=TRUE`), data in `data/chroma_server` |
-| pipeline jobs | none | one-shot; ordered with `depends_on: service_completed_successfully` |
-| external APIs | HTTPS 443 | HN Algolia, arXiv API, Kaggle API (Meta Kaggle), Hugging Face Hub, Google Trends, Gemini |
+| pipeline jobs | none | one-shot; ordered with `depends_on: service_completed_successfully`; nightly via cron |
+| external APIs | HTTPS 443 | HN Algolia, arXiv API, Hugging Face Hub, Google Trends, Gemini |
 | GAR / GCS | HTTPS 443 | `just push-images`, `just pull-images`, `just gcs-push`, `just gcs-pull` |
 
 ## 4. Lecture 12 checklist
@@ -169,13 +171,13 @@ flowchart LR
 |---|---|---|
 | Screenflow & wireframes | 3 screens from the MS1 mock-up, implemented in `src/frontend-app/` | ✅ |
 | Process: users / data scientists / developers | §2 | ✅ |
-| Interactive notebooks | `notebooks/eda.ipynb` (executed, outputs saved) | ✅ |
-| ML pipeline: collector → processor → training → deploy | `ingestion → preprocessing → topic_model/trends`, `rag` builds the paper index, served by `api` | ✅ (HN collector live; 4 collectors pending from teammates) |
+| Interactive notebooks | `notebooks/eda.ipynb` (on the real pipeline data) | ✅ |
+| ML pipeline: collector → processor → training → deploy | `ingestion → preprocessing → topic_model → trends (LSTM)`, `rag` builds the paper index, served by `api` | ✅ (HN collector live; arXiv, Hugging Face, Google Trends in progress) |
 | LLMs | Gemini explanation endpoint (optional key) | 🟡 placeholder without key; MS3 |
 | Frontend / backend / vector DB | `frontend`, `api`, `chromadb` | ✅ |
 | Source control | GitHub | ✅ |
 | Artifact registry | `just push-images` (GAR) | ✅ scripted |
 | Data store / model store | `data/` snapshots + manifests, `just gcs-push` | ✅ scripted |
-| Knowledge base | ChromaDB | ✅ |
+| Knowledge base | ChromaDB over `data/kb/raw/` + arXiv | 🟡 code ✅; paper files still to be committed |
 | Secrets outside git | `.env` is git-ignored; never committed | ✅ |
 | Kubernetes (GKE) for scaling | single VM for MS2 | ⏭ later milestone |

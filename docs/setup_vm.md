@@ -41,24 +41,26 @@ docker run --rm hello-world
 
 If `docker` is not found, the startup script is still running. Wait 2–3 minutes, or check its progress with `sudo journalctl -u google-startup-scripts -f`.
 
-**Already-created VM:** install the command runner once with `sudo apt-get install -y just` (the project switched from `make` to [`just`](https://just.systems); run `just` to list all commands).
+**Already-created VM:** install the command runner once with `sudo apt-get install -y just` (run `just` to list all commands).
 
 ## 3. Get the code and configure
 
 ```bash
 git clone https://github.com/<org>/<repo>.git researchpulse
-cd researchpulse && git checkout milestone2
-just setup            # creates .env
-nano .env             # add KAGGLE_USERNAME / KAGGLE_KEY, HF_TOKEN, GEMINI_API_KEY when needed; set AUTHOR_HASH_SALT
+cd researchpulse && git checkout milestone2-template
+just setup        # creates .env
+nano .env         # set AUTHOR_HASH_SALT; add HF_TOKEN, GEMINI_API_KEY when needed
 ```
 
 ## 4. Run
 
 ```bash
-just run              # builds 7 images, runs the pipeline, starts chromadb + api + frontend
-docker compose ps -a  # pipeline containers: "Exited (0)", api/frontend/chromadb: "Up"  ← screenshot this
-just evidence         # docs/evidence/<snapshot_id>/ (commit it)
+just run                 # builds 7 images, runs the pipeline, starts chromadb + api + frontend
+docker compose ps -a     # pipeline containers: "Exited (0)", api/frontend/chromadb: "Up"  ← screenshot this
+just evidence            # docs/evidence/<snapshot_id>/ (commit it)
 ```
+
+The first run backfills 3 years of Hacker News (about 30 to 60 minutes for ingestion) and then trains the LSTM on that history.
 
 To view the app, use either option.
 
@@ -79,22 +81,22 @@ gcloud compute firewall-rules create allow-rp-8080 --project=unique-voice-511517
 
 Then open `http://<VM external IP>:8080`.
 
-## 5. Nightly collection (grows the time series for backtesting)
+## 5. Nightly collection (grows the time series)
 
 ```bash
 cd ~/researchpulse
-just schedule          # installs a cron job: every night at 03:30 UTC (≈ 23:30 New York) runs `just pipeline`
-crontab -l             # check it
+just schedule            # installs a cron job: every night at 03:30 UTC (≈ 23:30 New York) runs `just pipeline`
+crontab -l               # check it
 tail -f data/logs/cron.log
 ```
 
-The HN collector is incremental: the first run backfills the past 3 years (up to 30 days ago, about 30 to 60 minutes), and each night only the day that has just turned 30 days old is added (weekends included). Change the time with `CRON_TIME="0 4 * * *" just schedule`; remove the job with `crontab -e`. The VM must be running at that time for the job to fire.
+The HN collector is incremental: the first run backfills the past 3 years (up to 30 days ago), and each night only the day that has just turned 30 days old is added (weekends included). Change the time with `CRON_TIME="0 4 * * *" just schedule`; remove the job with `crontab -e`. The VM must be running at that time for the job to fire.
 
 ## 6. Cost control
 
 - Stop the VM when you're not using it: console ⋮ → **Stop**, or `gcloud compute instances stop researchpulse-vm --zone us-east1-b`. A stopped VM only pays for the disk, about $5/month.
 - Set a budget alert under Billing → Budgets & alerts, for example $50.
-- Files under `data/` are created by containers running as root. If you need to delete them, use `sudo rm -rf data/<dir>`, or `just reset-data` with sudo.
+- Files under `data/` are created by containers running as root. To delete them, use `just reset-data` (runs the delete inside a container) or `sudo rm -rf data/<dir>`.
 
 ## 7. Troubleshooting
 
@@ -104,6 +106,9 @@ The HN collector is incremental: the first run backfills the past 3 years (up to
 | `chromadb/chroma:<tag> not found` | set `CHROMA_IMAGE_TAG` in `.env` to the version in `src/rag-indexer/uv.lock` (`grep -A1 'name = "chromadb"' src/rag-indexer/uv.lock`), or `latest` |
 | `uv sync --locked` fails during build | the lock file is stale: run `just lock` and rebuild |
 | topic_model is slow on its first run | it downloads the MiniLM model (~90 MB) to `data/.model_cache` once; UMAP/numba JIT takes ~20 s |
-| `ingestion` says "using SYNTHETIC sample" | no real source returned data; check the per-source errors above that line in `docker compose logs ingestion` |
+| `ingestion` logs `collector not implemented yet -> skipped` | expected for arXiv / Hugging Face / Google Trends until their collectors are merged |
+| `ingestion` logs `hackernews collection failed` | the Algolia API was unreachable; rows written before the failure are kept, the rest is fetched on the next run |
+| `rag` logs `knowledge base is empty` | no paper files in `data/kb/raw/` yet; add them (see `data/kb/raw/README.md`) and run `docker compose up -d chromadb && docker compose run --rm --no-deps rag` |
+| `trends` logs `LSTM not available … ranking by rule_score` | not enough history yet to train the LSTM (`min_train_sequences`); it switches over automatically once there is |
 | API returns 503 "No 'trends' data yet" | the pipeline has not finished, or a stage failed: `docker compose ps -a` (look for non-zero exit codes) |
 | Out of memory while building or fitting | `docker compose build --parallel 1`, or temporarily resize the VM to e2-standard-4 |

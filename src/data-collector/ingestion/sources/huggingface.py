@@ -16,7 +16,6 @@ Record (one per model / dataset / paper) - preprocessing.normalize_huggingface()
     downloads     int   (0 for papers)
     tags          list[str]   e.g. pipeline tag, library, task
     url           str   https://huggingface.co/...
-    synthetic     bool  False
 """
 
 from __future__ import annotations

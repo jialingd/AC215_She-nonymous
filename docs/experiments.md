@@ -1,94 +1,111 @@
-# Baseline models, experiments and next steps
+# Models, experiments and next steps
+
+All experiments run on **real** data collected by the pipeline. Every run appends its results to
+`data/experiments/topic_model.jsonl` and `data/experiments/trends.jsonl`; `just evidence` copies them to
+`docs/evidence/<snapshot_id>/`.
+
+> **Status (Oct 16).** The only full run so far is `docs/evidence/20261013T191658Z-eb705d/` on the GCP VM.
+> It used the **earlier** HN collector (15 keyword queries, stories + comments, last 35 days, no AI/ML filter)
+> and the earlier trend model (`trends-baseline-v0.2`, no LSTM). Its numbers are reported below as the first
+> real-data baseline. All tables marked *to fill* are produced by the next run with the current collector
+> (3-year lagged window, AI/ML filter, popularity tiers) and the LSTM.
 
 ## Datasets
 
-> **Source switch (Oct 15).** The data sources changed from Reddit / X / HN to **arXiv, Meta Kaggle, Hugging Face, Hacker News and Google Trends**, and the RAG knowledge base is now a corpus of NeurIPS / ICML / ICLR + arXiv papers. The numbers below come from the earlier synthetic Reddit/X sample and the HN run on the VM; both experiments will be re-run on the new sources (the new synthetic sample is in `data/sample/`, and `notebooks/eda.ipynb` already uses it).
-
-| Dataset | Source | Size (MS2) | Notes |
+| Dataset | Source | Size | Notes |
 |---|---|---|---|
-| **Synthetic sample** (`data/sample/`) | `scripts/make_sample_data.py --days 49 --seed 215` | 1,490 raw → 1,022 clean posts (Reddit-like 581, X-like 441; the earlier sample, generated before the source switch), 2026-08-25 to 2026-10-12 | 8 known topics: 3 growing (test-time compute, diffusion LMs, on-device VLMs), 4 flat, 1 fading (SSMs). Gives a **ground truth** for clustering (ARI) and trend detection. Includes junk rows (duplicates, short, Spanish) to exercise preprocessing |
-| **Hacker News** | Algolia API, 15 AI/ML queries, stories + comments, last 35 days | collected on the VM run | real public discussion; no key needed |
+| **Hacker News** | Algolia API, AI/ML stories of the past 3 years up to 30 days ago, collected nightly | *to fill* after the next run (the 2026-10-13 run with the earlier collector: 3,304 raw → 3,257 clean documents, 2026-09-08 to 2026-10-13) | real public discussion; no key needed |
 | **arXiv** | arXiv API, AI/ML categories | collector in progress | papers per topic per day; also feeds the RAG knowledge base |
-| **Meta Kaggle** | Kaggle API, Datasets / Competitions / Kernels / ForumTopics tables | collector in progress | needs `KAGGLE_USERNAME` / `KAGGLE_KEY` |
 | **Hugging Face** | Hub API: models, datasets, daily papers | collector in progress | `HF_TOKEN` optional |
 | **Google Trends** | pytrends, keyword × day interest | collector in progress | time series, used as a trend feature, not documents |
 
-Each run appends to `data/warehouse/posts.parquet`. Daily runs (cron, see setup_vm.md) build up the time series that real backtesting needs.
+Each run appends to `data/warehouse/posts.parquet`. The first HN run backfills 3 years, which gives the
+trend models a long daily history from the start; nightly runs (cron, see setup_vm.md) extend it by one day.
 
 ## Experiment 1: topic discovery
 
-**Model versions:** `topics-baseline-v0.2` (BERTopic 0.17.4, umap-learn 0.5.12, hdbscan 0.8.44, fastembed 0.9.0).
+**Model version:** `topics-baseline-v0.2` (BERTopic 0.17.4, umap-learn 0.5, hdbscan 0.8, fastembed 0.9).
 
 **Fixed hyperparameters:**
 
-- Embeddings: all-MiniLM-L6-v2 (384-d). The offline run used TF-IDF+SVD (128-d).
+- Embeddings: all-MiniLM-L6-v2 (384-d).
 - UMAP: `n_neighbors=15`, `n_components=5`, `min_dist=0`, cosine.
 - HDBSCAN: `eom`. Outliers are reassigned by c-TF-IDF (threshold 0.1).
 - Vectorizer: 1–2 grams, sklearn stop words plus discussion stop words. `min_df=1`, because the vectorizer runs per topic in c-TF-IDF.
 - `random_state=42`.
 
-**Grid** (`TOPIC_EXPERIMENTS=1`; every variant is logged to `data/experiments/topic_model.jsonl`):
+**Grid** (`TOPIC_EXPERIMENTS=1`; every variant is logged to `data/experiments/topic_model.jsonl`).
+First real-data run (2026-10-13, earlier HN collector, 3,257 documents, MiniLM):
 
-| Variant | #topics | silhouette (cos) | topic diversity | ARI vs truth | fit s |
+| Variant | #topics | outlier fraction | silhouette (cos) | topic diversity | fit s |
 |---|---|---|---|---|---|
-| BERTopic `min_topic_size=5` | 20 | 0.087 | 0.54 | 0.880 | 2.6 |
-| BERTopic `min_topic_size=8` | 11 | 0.168 | 0.83 | 0.951 | 2.6 |
-| **BERTopic `min_topic_size=15` (selected)** | **8** | **0.229** | **1.00** | **1.000** | 22.5* |
-| KMeans k=6 | 6 | 0.150 | 0.92 | 0.587 | 0.2 |
-| KMeans k=8 | 8 | 0.229 | 1.00 | 1.000 | 0.2 |
-| KMeans k=12 | 12 | 0.210 | 0.98 | 0.706 | 0.2 |
+| BERTopic `min_topic_size=5` | 114 | 0.38 | 0.067 | 0.87 | 34.6 |
+| BERTopic `min_topic_size=8` | 45 | 0.30 | 0.062 | 0.87 | 31.5 |
+| **BERTopic `min_topic_size=15` (selected)** | **31** | **0.42** | **0.083** | **0.85** | 84.9* |
+| KMeans k=6 | 6 | 0 | 0.042 | 0.79 | 3.9 |
+| KMeans k=8 | 8 | 0 | 0.042 | 0.83 | 4.3 |
+| KMeans k=12 | 12 | 0 | 0.043 | 0.94 | 4.5 |
 
-*Source: offline sample run (TF-IDF embeddings), `docs/evidence/local-offline-sample_20261013T182521Z-fe0185/topic_model.jsonl`. \*The first variant fitted in a run includes about 20 s of numba JIT warm-up for UMAP/HDBSCAN.*
+*Source: `docs/evidence/20261013T191658Z-eb705d/topic_model.jsonl`. \*The first variant fitted in a run includes the numba JIT warm-up for UMAP/HDBSCAN.*
 
 **Takeaways:**
 
-1. Smaller `min_topic_size` splits the broad career/advice topic into several sub-topics: more topics, lower silhouette and lower diversity.
-2. KMeans only matches BERTopic when k is set to the true number of topics. On real data we do not know k, which is why BERTopic/HDBSCAN is the default.
-3. Sample posts are template-generated, so separating them is easy. **Real-data numbers will be lower**, and that is the next measurement.
+1. On real data the clusters are much less separated than any curated example: silhouette is below 0.1 for every variant, and HDBSCAN leaves 30–40 % of documents as outliers before reassignment.
+2. That run's largest topics were off-topic (cars, the war in Ukraine, Apple devices), because the earlier collector kept every story and comment that matched a broad keyword query. This is why the current collector keeps **stories only** and applies the four-rule AI/ML filter (Experiment 3).
+3. **Next run (*to fill*):** repeat the grid on the filtered 3-year HN data and re-check `min_topic_size`. Also report topic coherence (c_v) and a small human check of topic labels.
 
-## Experiment 2: emerging-trend scoring and backtest
+## Experiment 2: trend model, LSTM vs baselines
 
-**Model version:** `trends-baseline-v0.2`.
+**Model version:** `trends-lstm-v0.5`. **Primary model: LSTM** (ranks `trends.json`).
 
-**Features per topic at as-of date t:**
+**Label:** a topic is "emerging at as-of date t" if its next-7-day volume is ≥ **1.3×** its last-7-day volume, and ≥ 5 posts.
 
-- 7-day volume (log), week-over-week growth (log), acceleration (last 3 days vs previous 3)
-- moving-average z-score (7-day mean vs the prior 14 days)
-- unique-author growth, number of communities, cross-platform flag, share of all posts
+**Backtest:** every day with 21 days of history before it and 7 days after it is an as-of date. The first 60 % of
+as-of dates train the learned models, the remaining 40 % test every scorer. Metric: **precision@5** (share of
+the top-5 ranked topics that really grew), averaged over the test dates.
 
 **Scorers:**
 
-- **popularity:** 7-day volume (MS1 baseline 1)
-- **wow_growth:** MS1 baseline 2
-- **ma_zscore:** MS1 baseline 3
-- **rule_score:** z(growth) + 0.5·z(acceleration) + 0.7·z(author growth) + 0.3·z(communities) + 0.3·cross-platform − 0.5·[already in the top 20% by share]
-- **logreg:** logistic regression (balanced classes, standardized) on all features, trained on the first 60% of as-of dates
-
-**Label:** next-7-day volume ≥ **1.3×** the current 7-day volume, and ≥ 5 posts.
-
-**Backtest:** 21 as-of dates; train 2026-09-15 to 09-26, test 09-27 to 10-05; 26% of test cases are positive.
-
-| Scorer | precision@5 (test) |
+| Scorer | What it is |
 |---|---|
-| popularity | 0.178 |
-| wow_growth | 0.156 |
-| ma_zscore | 0.200 |
-| rule_score | 0.178 |
-| **logreg** | **0.311** |
+| **lstm (primary)** | one LSTM shared by all topics. Input: the last 28 days of a topic, 7 features per day (log volume, log engagement, log unique authors, share of the day's posts, log count per source hn / arxiv / hf), standardised on the training set. LSTM with 32 hidden units → last hidden state → logistic output. Loss: binary cross-entropy weighted for class imbalance; Adam (lr 0.001), 20 epochs, batch 256, seed 42. Training as-of dates stop 7 days before the test period (embargo), so no training label overlaps the test period. After the backtest it is refit on all labelled dates to rank the latest day. Written in JAX + optax (no PyTorch). |
+| popularity | 7-day volume (MS1 baseline 1) |
+| wow_growth | week-over-week growth (MS1 baseline 2) |
+| ma_zscore | 7-day mean vs the prior 14 days, as a z-score (MS1 baseline 3) |
+| engagement | 7-day points + comments |
+| rule_score | z(growth) + 0.5·z(acceleration) + 0.7·z(author growth) + 0.4·z(engagement growth) + 0.3·z(communities) + 0.3·cross-platform − 0.5·[already in the top 20 % by share] |
+| logreg | logistic regression (balanced classes, standardised) on the 10 hand-made features, same training dates |
 
-At the latest date (2026-10-12) the rule score ranks **diffusion LMs #1 and on-device VLMs #2**. Both are true growing topics. The third growing topic, test-time compute, ranks #4: it is already the largest topic, so the "not yet established" penalty pushes it down, which is the behavior we want for "emerging". The fading SSM topic and the flat ViT and career topics are at the bottom.
+**Why a global LSTM:** each topic alone is a short, sparse series (often 0–3 posts a day), far too little to
+train a sequence model on. Pooling the windows of all topics gives one training set of (topic, day) windows,
+so the model learns what the weeks before a take-off look like across topics. Volumes are sample-weighted
+(HN low-popularity stories count 5×).
 
-**Takeaways:**
+**Results (*to fill* from `backtest.json` of the next run):**
 
-1. Single-signal baselines are noisy at a weekly horizon. Small topics swing ±40% week to week, so growth-only scoring has low precision.
-2. The learned combination (logreg) is about 1.7× better than every hand-made baseline, even with 12 training dates. That supports the MS1 plan to learn the score instead of hand-tuning it.
-3. **Leakage caveat:** topics are fit on the whole warehouse, including dates after t. MS3 will refit topics using only data up to t (rolling refit) or assign new posts with `transform()` on a frozen model.
+| scorer | precision@5 |
+|---|---|
+| **lstm** | – |
+| logreg | – |
+| rule_score | – |
+| popularity / engagement / wow_growth / ma_zscore | – |
+
+For reference, the 2026-10-13 run (earlier collector, no LSTM, only 35 days of data → 8 as-of dates, 4 test
+dates, 74 % positive test cases) gave precision@5: popularity 0.25, ma_zscore 0.35, wow_growth 0.50,
+rule_score 0.50, logreg 0.80. With so few dates and that many positives the numbers are not reliable,
+which is the main reason for the 3-year backfill.
+
+**Known limits:**
+
+1. **Leakage from the topic fit:** topics are fit on the whole warehouse, including dates after t. MS3 will refit topics using only data up to t (rolling refit) or assign new posts with `transform()` on a frozen model.
+2. Topic IDs are only stable within one run, so the LSTM is retrained on every run.
+3. LSTM hyperparameters (lookback, hidden size, epochs, learning rate) are fixed defaults, not tuned. MS3: time-series cross-validation.
 
 ## Experiment 3: Hacker News AI/ML filter (to run)
 
 **Question.** HN stories are kept only if they are about AI/ML (see [src/data-collector/README.md](../src/data-collector/README.md#hacker-news-collection-logic)). How much does each rule add, and where should the semantic threshold be?
 
-**Method.** `just eval-hn-sample` pulls *all* stories with ≥ 10 points for 3 days (kept and rejected), applies the four rules and writes 200 random stories to `docs/hn_filter_sample.csv`. Two team members label each story 1 (AI/ML) or 0; disagreements are resolved together. `just eval-hn-score` then reports precision, recall and F1 for:
+**Method.** `just eval-hn-sample` pulls *all* stories with ≥ 2 points for 3 days (kept and rejected), applies the four rules and writes 200 random stories to `docs/hn_filter_sample.csv`. Two team members label each story 1 (AI/ML) or 0; disagreements are resolved together. `just eval-hn-score` then reports precision, recall and F1 for:
 
 | filter | precision | recall | F1 |
 |---|---|---|---|
@@ -99,25 +116,10 @@ At the latest date (2026-10-12) the rule score ranks **diffusion LMs #1 and on-d
 
 **Decision.** Set `semantic_threshold` in `configs/pipeline.yaml` to the best F1, and add frequently missed names to `ai_terms`.
 
-## Experiment 4: global sequence model (LSTM) vs baselines (to run)
-
-**Question.** Does a sequence model that reads each topic's last 28 days beat hand-made features (rule_score, logreg)?
-
-**Method.** `lstm` scorer in `src/trend-scoring`: one LSTM shared by all topics, same label, 60/40 time split (with a 7-day embargo) and precision@5 as the other scorers; fixed default hyperparameters, no tuning yet. Results are written to `backtest.json` and `data/experiments/trends.jsonl` on every run.
-
-| scorer | precision@5 |
-|---|---|
-| popularity / engagement / wow_growth / ma_zscore | – |
-| rule_score | – |
-| logreg | – |
-| lstm | – |
-
-**Expectation.** With HN alone the series are sparse (~1–3 posts per topic per day), so the LSTM may not beat logreg yet; it is meant to be re-evaluated once arXiv / Kaggle / Hugging Face data is in. Hyperparameters (lookback, hidden size, epochs) will then be tuned with time-series cross-validation.
-
 ## Next iteration (MS3)
 
-1. Daily real collection (HN now; arXiv, Meta Kaggle, Hugging Face and Google Trends as their collectors land) for 3–4 weeks, then rerun both experiments on real data and report coherence (c_v) plus a small human evaluation of topic labels.
-2. Topic tracking over time: `topics_over_time` or a frozen model with `transform()` to remove the leakage above. Merge and split detection.
-3. Prediction model: gradient-boosted trees vs logistic regression. Add multivariate features (co-rising neighbor topics, linked-paper velocity). Report precision@K, recall and lead time, as defined in MS1.
+1. arXiv, Hugging Face and Google Trends collectors in the pipeline; Google Trends interest as an extra LSTM input for topics whose keywords match.
+2. Tune the LSTM with time-series cross-validation; compare with a gradient-boosted-trees baseline; report precision@K, recall and lead time, as defined in MS1.
+3. Topic tracking over time (`topics_over_time` or a frozen model with `transform()`) to remove the leakage above; merge and split detection.
 4. LLM topic labels and evidence-grounded explanations (Gemini), deployed on Cloud Run.
 5. Swap the in-memory watchlist for persistent storage; replace the research-area filter with an embedding classifier.

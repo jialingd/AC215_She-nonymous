@@ -85,9 +85,8 @@ def build_topic_model(clustering: str, cfg: dict, n_docs: int):
     )
 
 
-def evaluate(topics: np.ndarray, embeddings: np.ndarray, keywords: dict[int, list[str]],
-             truth: pd.Series | None) -> dict:
-    from sklearn.metrics import adjusted_rand_score, silhouette_score
+def evaluate(topics: np.ndarray, embeddings: np.ndarray, keywords: dict[int, list[str]]) -> dict:
+    from sklearn.metrics import silhouette_score
 
     mask = topics != -1
     m = {
@@ -99,12 +98,10 @@ def evaluate(topics: np.ndarray, embeddings: np.ndarray, keywords: dict[int, lis
                                                           sample_size=min(5000, int(mask.sum())), random_state=42)), 4)
     words = [w for k, ws in keywords.items() if k != -1 for w in ws[:10]]
     m["topic_diversity"] = round(len(set(words)) / max(len(words), 1), 4)  # 1.0 = no repeated keywords
-    if truth is not None and truth.notna().all():
-        m["ari_vs_synthetic_truth"] = round(float(adjusted_rand_score(truth.values, topics)), 4)
     return m
 
 
-def fit_variant(name: str, clustering: str, cfg: dict, docs: list[str], emb: np.ndarray, truth):
+def fit_variant(name: str, clustering: str, cfg: dict, docs: list[str], emb: np.ndarray):
     t0 = time.time()
     tm = build_topic_model(clustering, cfg, len(docs))
     topics, _ = tm.fit_transform(docs, embeddings=emb)
@@ -117,7 +114,7 @@ def fit_variant(name: str, clustering: str, cfg: dict, docs: list[str], emb: np.
         int(t): [w for w, _ in (tm.get_topic(t) or [])]
         for t in sorted(set(topics.tolist()))
     }
-    metrics = evaluate(topics, emb, keywords, truth)
+    metrics = evaluate(topics, emb, keywords)
     metrics["fit_seconds"] = round(time.time() - t0, 2)
     log.info("variant %-28s %s", name, metrics)
     return tm, topics, keywords, metrics
@@ -139,7 +136,6 @@ def main() -> None:
     log.info("embedded %d docs with %s (%s) dim=%d in %.1fs", len(docs), embedder.backend, embedder.name,
              emb.shape[1], time.time() - t0)
 
-    truth = posts["synthetic_topic"] if "synthetic_topic" in posts else None
     primary = f"{cfg['clustering']}_mts{cfg['min_topic_size']}"
     variants = {primary: (cfg["clustering"], cfg)}
     if os.environ.get("TOPIC_EXPERIMENTS") == "1":
@@ -152,7 +148,7 @@ def main() -> None:
     exp_dir.mkdir(parents=True, exist_ok=True)
     result = None
     for name, (clustering, vcfg) in variants.items():
-        tm, topics, keywords, metrics = fit_variant(name, clustering, vcfg, docs, emb, truth)
+        tm, topics, keywords, metrics = fit_variant(name, clustering, vcfg, docs, emb)
         with open(exp_dir / "topic_model.jsonl", "a") as f:
             f.write(json.dumps({
                 "ts": datetime.now(timezone.utc).isoformat(),

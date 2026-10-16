@@ -8,7 +8,7 @@ dependencies = [
     # semantic AI/ML check of Hacker News titles (same MiniLM model as topic_model, ONNX, CPU-only)
     "fastembed>=0.6",
     "numpy>=1.26",
-    # collectors add their libraries here (e.g. arxiv, kaggle, huggingface_hub, pytrends), then run `just lock`
+    # collectors add their libraries here (e.g. arxiv, huggingface_hub, pytrends), then run `just lock`
 ]
 
 [project.scripts]

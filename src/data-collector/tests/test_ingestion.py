@@ -8,7 +8,7 @@ from ingestion.sources import SOURCES
 
 
 def test_registry_has_all_sources():
-    assert set(SOURCES) == {"hackernews", "arxiv", "kaggle", "huggingface", "google_trends"}
+    assert set(SOURCES) == {"hackernews", "arxiv", "huggingface", "google_trends"}
     assert all(callable(m.collect) for m in SOURCES.values())
 
 
@@ -24,7 +24,7 @@ def test_unimplemented_and_failing_sources_are_skipped(tmp_path, monkeypatch):
     class Ok:
         @staticmethod
         def collect(cfg):
-            yield {"id": "a", "synthetic": False}
+            yield {"id": "a"}
 
     class Todo:
         @staticmethod
@@ -45,20 +45,12 @@ def test_unimplemented_and_failing_sources_are_skipped(tmp_path, monkeypatch):
         ing.collect_real(cfg, "api", tmp_path, ing.Manifest(snapshot_id="t", stage="raw"))
 
 
-def test_no_sample_fallback_when_a_source_ran_but_had_nothing_new():
-    assert ing.needs_sample_fallback({}, 0)                                   # sample mode / nothing enabled
-    assert ing.needs_sample_fallback({"arxiv": "not_implemented"}, 0)          # only stubs -> offline demo
-    assert not ing.needs_sample_fallback({"arxiv": "not_implemented", "hackernews": "failed"}, 0)  # API down
-    assert not ing.needs_sample_fallback({"hackernews": "empty"}, 0)          # incremental run, all days done
-    assert not ing.needs_sample_fallback({"hackernews": "api"}, 12)
-
-
 def test_rows_written_before_a_failure_are_kept(tmp_path):
     class Flaky:
         @staticmethod
         def collect(cfg):
-            yield {"id": "a", "synthetic": False}
-            yield {"id": "b", "synthetic": False}
+            yield {"id": "a"}
+            yield {"id": "b"}
             raise RuntimeError("network died")
 
     ing_sources = {"hn": Flaky}

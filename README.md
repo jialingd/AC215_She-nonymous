@@ -2,17 +2,17 @@
 
 **AC215 Milestone 2: MLOps infrastructure** · Haoyang Yu, Esther Li, Bernice Yuan, Jialing Deng
 
-ResearchPulse collects public AI/ML activity from arXiv, Meta Kaggle, Hugging Face, Hacker News and Google Trends. It groups the documents into semantic topics and ranks the topics that are small now but growing. Each trend is explained with evidence retrieved from a knowledge base of NeurIPS, ICML, ICLR and arXiv papers.
+ResearchPulse collects public AI/ML activity from Hacker News, arXiv, Hugging Face and Google Trends. It groups the documents into semantic topics and ranks the topics that are small now but likely to grow, using an LSTM trained on every topic's daily history. Each trend is explained with evidence retrieved from a knowledge base of NeurIPS, ICML, ICLR and arXiv papers.
 
 MS2 delivers a reproducible, containerized pipeline. One command runs everything:
 
 ```mermaid
 flowchart TB
-    SRC["<b>data sources</b><br/>arXiv · Meta Kaggle · Hugging Face<br/>Hacker News · Google Trends<br/>(or synthetic sample offline)"]
+    SRC["<b>data sources</b><br/>Hacker News (implemented)<br/>arXiv · Hugging Face · Google Trends<br/>(collectors in progress)"]
     SRC --> ING["<b>ingestion</b><br/>raw/{sid}/*.jsonl"]
     ING --> PRE["<b>preprocessing</b><br/>normalize · clean · dedup · hash authors<br/>warehouse/posts.parquet"]
     PRE --> TM["<b>topic_model</b><br/>MiniLM → BERTopic<br/>topics/{sid}"]
-    TM --> TR["<b>trends</b><br/>features · emerging score · backtest<br/>trends/{sid}"]
+    TM --> TR["<b>trends</b><br/>LSTM ranking + baselines · backtest<br/>trends/{sid}"]
     PRE -->|arXiv papers| RAG["<b>rag</b><br/>paper knowledge base<br/>chunk · embed"]
     KB[("<b>paper files</b><br/>NeurIPS · ICML · ICLR<br/>data/kb/raw")] --> RAG
     RAG --> CH[("<b>chromadb</b><br/>vector DB")]
@@ -34,21 +34,25 @@ Green boxes are long-running services. Detailed design: [docs/architecture.md](d
 (solution and technical architecture) and [docs/pipeline.md](docs/pipeline.md).
 
 ```bash
-just run        # = docker compose up --build  (pipeline runs start-to-finish, then the app starts)
+just run   # = docker compose up --build (pipeline runs start-to-finish, then the app starts)
 ```
 
 Open http://localhost:8080 for the app and http://localhost:8000/docs for the API (Swagger).
 
-We built both tracks of the milestone. The core of the project is a non-LLM pipeline: ingestion, preprocessing, then a baseline topic model and trend model. The LLM explanation layer needs retrieval, so we also built a RAG pipeline: chunking, vectorization, ChromaDB, and an end-to-end retrieval example.
+We built both tracks of the milestone. The core of the project is a non-LLM pipeline: ingestion, preprocessing, a topic model and an LSTM trend model compared against baselines. The LLM explanation layer needs retrieval, so we also built a RAG pipeline: chunking, vectorization, ChromaDB, and an end-to-end retrieval example.
+
+All data is real public API data. There is no synthetic or offline sample data in the pipeline.
 
 ---
 
 ## ⚠️ Open to-dos before submission
 
+- [ ] Collectors for **arXiv, Hugging Face and Google Trends** (teammates; interfaces in `src/data-collector/ingestion/sources/`).
+- [ ] **Commit the conference paper files to `data/kb/raw/`** (format in [src/rag-indexer/README.md](src/rag-indexer/README.md)). Until then the `rag` stage finds no papers and *why is it rising* returns no evidence.
+- [ ] Re-run the pipeline with the current HN collector and the LSTM, then `just evidence` and fill in the result tables in [docs/experiments.md](docs/experiments.md).
+- [ ] Run `notebooks/eda.ipynb` on that data and commit it with its outputs.
+- [ ] New screenshots of the running app and of `docker compose ps -a` on the VM into `docs/evidence/screenshots/`.
 - [ ] **Push images to Artifact Registry and data to Cloud Storage** (`just push-images`, `just gcs-push` on the VM; steps in [scripts/README.md](scripts/README.md)), then screenshot both Console pages for the evidence folder.
-- [ ] Collectors for arXiv, Meta Kaggle, Hugging Face and Google Trends (interfaces in `src/data-collector/ingestion/sources/`).
-- [ ] Commit the conference paper files to `data/kb/raw/` (format in [src/rag-indexer/README.md](src/rag-indexer/README.md)).
-- [ ] Re-run the experiments in `docs/experiments.md` on the new sources.
 - [ ] Set `GEMINI_API_KEY` in `.env` on the VM so *why is it rising* uses the LLM instead of the template.
 
 ### Where to find what
@@ -58,53 +62,54 @@ We built both tracks of the milestone. The core of the project is a non-LLM pipe
 | understand the app design (Process / Execution / State, ports, GCP services) | [docs/architecture.md](docs/architecture.md) |
 | see the data exploration behind our preprocessing and modelling choices | [notebooks/eda.ipynb](notebooks/eda.ipynb) |
 | read about one container (inputs, outputs, settings, how to run it alone) | the `README.md` in each folder: [ingestion](src/data-collector/README.md) · [preprocessing](src/data-processor/README.md) · [topic_model](src/model-training/README.md) · [trends](src/trend-scoring/README.md) · [rag](src/rag-indexer/README.md) · [api](src/api-service/README.md) · [frontend](src/frontend-app/README.md) |
+| add papers to the RAG knowledge base | [data/kb/raw/](data/kb/raw/README.md) |
 | change a parameter | [configs/](configs/README.md) |
 | reproduce a run / see evidence | [docs/](docs/README.md), [scripts/](scripts/README.md) |
-| understand the shared library | [src/shared/rp_common/](src/shared/README.md) |
+| understand the shared library | [src/shared/](src/shared/README.md) |
 
 ## 1. Repository layout
 
 ```
 .
-├── docker-compose.yml          # the whole pipeline + app, one command
-├── docker-compose.gar.yml      # same stack, images pulled from Artifact Registry (just run-gar)
-├── justfile                    # just run | pipeline | app | logs | evidence | test | local
-├── .env.example                # API keys & switches (copy to .env, never commit .env)
-├── configs/pipeline.yaml       # every stage's parameters (recorded in each manifest)
-└── src/                      # one folder per container (course template layout)
-│   ├── data-collector/       # ingestion: HN (implemented) · arXiv · Meta Kaggle · Hugging Face · Google Trends → raw jsonl
-│   ├── data-processor/       # preprocessing: normalize · validate · clean · language filter · dedup · hash authors → parquet
-│   ├── model-training/       # topic_model: fastembed MiniLM embeddings → BERTopic (UMAP+HDBSCAN+c-TF-IDF) | KMeans
-│   ├── trend-scoring/        # trends: topic×day features → rule score, 3 baselines, logistic regression, backtest
-│   ├── rag-indexer/          # rag: paper knowledge base (conference files + arXiv) → chunk → embed → ChromaDB
-│   ├── api-service/          # api: FastAPI backend for the app
-│   ├── frontend-app/         # frontend: static app (3 screens from MS1) served by nginx, proxies /api
-│   ├── shared/     # shared lib: snapshot ids, manifests, logging, embeddings
-│   ├── mcp-service/          # placeholder (later milestone)
-│   ├── model-deploy/         # placeholder (later milestone)
-│   ├── ml-workflow/          # placeholder (later milestone; MS2 orchestration = docker compose)
-│   └── deployment/           # placeholder (later milestone; MS2 = scripts/push_images.sh, sync_gcs.sh)
-│       (each container: Dockerfile + pyproject.toml + uv.lock + <package>/ + tests/ + README.md)
-├── notebooks/                  # eda.ipynb: interactive EDA notebook (executed, outputs saved)
-├── data/sample/                # SYNTHETIC sample (offline demo + known ground truth)
-├── scripts/                    # make_sample_data.py · run_local.sh · collect_evidence.sh · push_images.sh · sync_gcs.sh
-└── docs/                       # architecture.md · setup_vm.md · pipeline.md · data_versioning.md · rag.md · experiments.md · evidence/
+├── docker-compose.yml      # the whole pipeline + app, one command
+├── docker-compose.gar.yml  # same stack, images pulled from Artifact Registry (just run-gar)
+├── justfile                # just run | pipeline | app | logs | evidence | test | local
+├── .env.example            # API keys & switches (copy to .env, never commit .env)
+├── configs/pipeline.yaml   # every stage's parameters (recorded in each manifest)
+├── src/                    # one folder per container (course template layout)
+│   ├── data-collector/     # ingestion: Hacker News (implemented) · arXiv · Hugging Face · Google Trends → raw jsonl
+│   ├── data-processor/     # preprocessing: normalize · validate · clean · language filter · dedup · hash authors → parquet
+│   ├── model-training/     # topic_model: fastembed MiniLM embeddings → BERTopic (UMAP+HDBSCAN+c-TF-IDF) | KMeans
+│   ├── trend-scoring/      # trends: topic×day series → LSTM (primary) vs rule score, 3 MS1 baselines, logistic regression; backtest
+│   ├── rag-indexer/        # rag: paper knowledge base (conference files + arXiv) → chunk → embed → ChromaDB
+│   ├── api-service/        # api: FastAPI backend for the app
+│   ├── frontend-app/       # frontend: static app (3 screens from MS1) served by nginx, proxies /api
+│   ├── shared/             # shared lib rp_common: snapshot ids, manifests, logging, embeddings
+│   ├── mcp-service/        # placeholder (later milestone)
+│   ├── model-deploy/       # placeholder (later milestone)
+│   ├── ml-workflow/        # placeholder (later milestone; MS2 orchestration = docker compose)
+│   └── deployment/         # placeholder (later milestone; MS2 = scripts/push_images.sh, sync_gcs.sh)
+│   (each container: Dockerfile + pyproject.toml + uv.lock + <package>/ + tests/ + README.md)
+├── notebooks/              # eda.ipynb: interactive EDA notebook on the real pipeline data
+├── data/kb/raw/            # RAG knowledge base: conference paper files (committed to git)
+├── scripts/                # run_local.sh · collect_evidence.sh · push_images.sh · sync_gcs.sh · eval_hn_filter.py
+└── docs/                   # architecture.md · setup_vm.md · pipeline.md · data_versioning.md · rag.md · experiments.md · evidence/
 ```
 
 ## 2. Containers
 
 | Container | Input | Output (`data/<stage>/<snapshot_id>/`) | Key libraries |
 |---|---|---|---|
-| `ingestion` | HN / arXiv / Kaggle / Hugging Face / Google Trends APIs, or `data/sample` | `raw/…/{hackernews,arxiv,kaggle,huggingface,google_trends}.jsonl` | urllib (+ the collectors' libraries as they land) |
+| `ingestion` | HN Algolia / arXiv / Hugging Face Hub / Google Trends APIs | `raw/…/{hackernews,arxiv,huggingface,google_trends}.jsonl` | urllib, fastembed (semantic AI/ML check of HN titles) (+ the collectors' libraries as they land) |
 | `preprocessing` | raw snapshot | `processed/…/posts.parquet`, `rejected.parquet`, `google_trends.parquet`, plus the cumulative `warehouse/posts.parquet` | pandas, pyarrow, langdetect |
 | `topic_model` | warehouse | `topics/…/{doc_topics.parquet, topics.json, embeddings.npy}` | fastembed (ONNX MiniLM), BERTopic, UMAP, HDBSCAN |
-| `trends` | warehouse + topics | `trends/…/{topic_daily.parquet, trends.json, backtest.json}` | pandas, scikit-learn |
+| `trends` | warehouse + topics | `trends/…/{topic_daily.parquet, trends.json, backtest.json}` | JAX + optax (LSTM), pandas, scikit-learn |
 | `rag` | paper files in `data/kb/raw/` + arXiv from the warehouse | ChromaDB collection + `rag/…/{papers.parquet, chunks.parquet, retrieval_examples.json}` | chromadb, fastembed |
 | `chromadb` | n/a | vector DB server (`chromadb/chroma:1.5.9`) | n/a |
 | `api` | latest snapshots + ChromaDB | REST API on :8000 | FastAPI, uvicorn |
 | `frontend` | `/api/*` | web app on :8080 | nginx, vanilla JS |
 
-Each Python container has its own `pyproject.toml` and `uv.lock`, and installs with `uv sync --locked` in its Dockerfile. All images build from the repo root as the build context, so they can share `src/shared/rp_common`.
+Each Python container has its own `pyproject.toml` and `uv.lock`, and installs with `uv sync --locked` in its Dockerfile. All images build from the repo root as the build context, so they can share `src/shared` (the `rp_common` package).
 
 The pipeline containers are one-shot jobs. Each one starts only after the previous one has `service_completed_successfully`, so `docker compose up` always runs the stages in order.
 
@@ -112,15 +117,15 @@ The pipeline containers are one-shot jobs. Each one starts only after the previo
 
 Full GCP VM walkthrough: [docs/setup_vm.md](docs/setup_vm.md).
 
-Commands are run with [`just`](https://just.systems) (install: `sudo apt-get install -y just`, `brew install just`, or `uv tool install rust-just`); `just` alone lists every recipe.
+Commands are run with [`just`](https://just.systems) (install: `sudo apt-get install -y just`, `brew install just`, or `uv tool install rust-just`); `just` alone lists every recipe. Without `just`, use the `docker compose` commands it wraps (see the `justfile`).
 
 ```bash
-git clone <repo> researchpulse && cd researchpulse && git checkout milestone2
-just setup                 # creates .env from .env.example; add API keys (Kaggle, Hugging Face, Gemini) if you have them
-just run                   # build + run pipeline + start app   (first build ≈ 5–8 min)
-just logs                  # follow all container logs
-just evidence              # copy logs + outputs of this run into docs/evidence/<snapshot_id>/
-just pipeline              # collect again → new snapshot (run daily to grow the time series)
+git clone <repo> researchpulse && cd researchpulse && git checkout milestone2-template
+just setup      # creates .env from .env.example; add HF_TOKEN / GEMINI_API_KEY if you have them
+just run        # build + run pipeline + start app (first build ≈ 5–10 min; first HN backfill 30–60 min)
+just logs       # follow all container logs
+just evidence   # copy logs + outputs of this run into docs/evidence/<snapshot_id>/
+just pipeline   # collect again → new snapshot (run nightly to grow the time series: just schedule)
 just stop
 ```
 
@@ -128,15 +133,21 @@ Data sources (one collector module each in `src/data-collector/ingestion/sources
 
 | Source | Status | `.env` |
 |---|---|---|
-| Hacker News | ✅ implemented: AI/ML stories of the **past 3 years up to 30 days ago** (any link: papers, blogs, news, GitHub), kept if they link to an AI venue / lab or any *.ai site, an AI/ML arXiv paper, contain an AI/ML keyword or are semantically close to AI/ML; **day-relative popularity tiers** (top 5 % and 75–95th percentile all kept, lower 75 % sampled at 20 % with weight 5); popularity = points, comment count, percentile (no comment texts); fetched nightly and incrementally (`just schedule`) | none |
-| arXiv | interface ready, collector in progress | none |
-| Meta Kaggle | interface ready, collector in progress | `KAGGLE_USERNAME`, `KAGGLE_KEY` |
-| Hugging Face | interface ready, collector in progress | `HF_TOKEN` (optional) |
-| Google Trends | interface ready, collector in progress | none |
+| Hacker News | ✅ implemented (details below) | none |
+| arXiv | collector in progress (teammate) | none |
+| Hugging Face | collector in progress (teammate) | `HF_TOKEN` (optional) |
+| Google Trends | collector in progress (teammate) | none |
 
-A source whose collector is not written yet is skipped with a log line. If no source returns data, the synthetic sample is used; `INGESTION_MODE=sample` forces it (offline demo).
+A source whose collector is not written yet is skipped with a log line, so the pipeline runs today with Hacker News only.
 
-Without Docker (debugging): `just local` runs every stage in its own uv venv. It uses the TF-IDF embedding fallback, so no model download is needed.
+**How Hacker News is collected** (full logic in [src/data-collector/README.md](src/data-collector/README.md#hacker-news-collection-logic)):
+
+- **Stories only** (no comment texts). Popularity = points, comment count, the story's points percentile within its day, and its rank that day.
+- **Window:** stories from the **past 3 years up to 30 days ago**, so points and comments have settled. The first run backfills the 3 years; every nightly run (`just schedule`) adds the one day that has just turned 30 days old.
+- **AI/ML filter** (first matching rule wins): the story links to an AI research venue, an AI lab or any `*.ai` site; or to an arXiv paper with an AI/ML category; or its title / link contains an AI/ML keyword; or its title is semantically close to AI/ML descriptions (MiniLM cosine ≥ 0.45). Any link type is allowed (papers, blogs, news, GitHub, Ask/Show HN).
+- **Day-relative popularity tiers:** the top 5 % and the 75th–95th percentile of each day are all kept; the lower 75 % are sampled at 20 % with `sample_weight = 5`, so weighted counts still estimate the true volume.
+
+Without Docker (debugging): `just local` runs every stage in its own uv venv on real API data, with TF-IDF embeddings so no model download is needed.
 
 ### GCP: Artifact Registry and Cloud Storage
 
@@ -154,7 +165,7 @@ See [scripts/README.md](scripts/README.md) and [docs/architecture.md](docs/archi
 
 ## 4. Data versioning
 
-Every pipeline run gets one snapshot ID, for example `20261013T182521Z-fe0185`. Each stage writes `data/<stage>/<snapshot_id>/manifest.json` with:
+Every pipeline run gets one snapshot ID, for example `20261013T191658Z-eb705d`. Each stage writes `data/<stage>/<snapshot_id>/manifest.json` with:
 
 - the parameters used
 - the SHA-256 and row count of every output file
@@ -165,35 +176,35 @@ Every pipeline run gets one snapshot ID, for example `20261013T182521Z-fe0185`. 
 
 See [docs/data_versioning.md](docs/data_versioning.md), which also covers the optional DVC + GCS remote.
 
-## 5. Baseline model and experiments (non-LLM track)
+## 5. Models and experiments (non-LLM track)
 
-- **Topics:** 384-dimensional all-MiniLM-L6-v2 embeddings, then BERTopic (UMAP to 5 dimensions, HDBSCAN, c-TF-IDF keywords). We compare it against KMeans.
-  - With `TOPIC_EXPERIMENTS=1`, a small grid runs and every variant is logged to `data/experiments/topic_model.jsonl`.
-  - We chose `min_topic_size=15`.
-- **Trends:** topic × day features (volume, week-over-week growth, acceleration, moving-average z-score, author growth, community diversity, cross-platform).
-  - The rule-based emerging score is compared with the three baselines from MS1 (popularity, week-over-week growth, MA z-score) and with a logistic regression.
-  - Evaluation is a time-ordered backtest using precision@5.
+- **Topics:** 384-dimensional all-MiniLM-L6-v2 embeddings, then BERTopic (UMAP to 5 dimensions, HDBSCAN, c-TF-IDF keywords). KMeans is the simpler baseline. With `TOPIC_EXPERIMENTS=1`, a small grid runs and every variant is logged to `data/experiments/topic_model.jsonl`.
+- **Trends, primary model: LSTM.** One LSTM is shared by all topics (each topic alone is too short a series). It reads the last 28 days of a topic (volume, engagement, authors, share of the day's posts, per-source counts) and outputs the probability that the topic's next-7-day volume will be ≥ 1.3× its last 7 days. `trends.json` and the dashboard are ranked by this probability. If there is not enough history to train it yet, the ranking falls back to the rule score and `trends.json` says so (`ranked_by`).
+- **Baselines** it is compared with: the three MS1 baselines (popularity, week-over-week growth, moving-average z-score), engagement, a hand-made rule score, and a logistic regression on topic × day features.
+- **Evaluation:** time-ordered backtest (first 60 % of as-of dates train, the rest test, with a 7-day embargo for the LSTM), metric precision@5.
 
-Results, datasets, hyperparameters, model versions and next steps are in [docs/experiments.md](docs/experiments.md).
+Datasets, hyperparameters, results and next steps are in [docs/experiments.md](docs/experiments.md).
 
 ## 6. RAG pipeline (LLM track)
 
-The knowledge base is a corpus of **papers**, separate from the daily trend data: NeurIPS / ICML / ICLR papers imported manually by the team and committed to git in `data/kb/raw/`, plus the arXiv papers collected by the pipeline. Papers are normalized, deduplicated (the conference version wins over its arXiv preprint), chunked (200-word windows, 40 overlap), embedded with MiniLM and stored in ChromaDB with their metadata (venue, year, title, url). If nothing changed since the last run, the collection is reused. Each run writes `retrieval_examples.json`. How to add your papers and the file format: [src/rag-indexer/README.md](src/rag-indexer/README.md).
+The knowledge base is a corpus of **papers**, separate from the daily trend data: NeurIPS / ICML / ICLR papers imported manually by the team and committed to git in **`data/kb/raw/`**, plus the arXiv papers collected by the pipeline. Papers are normalized, deduplicated (the conference version wins over its arXiv preprint), chunked (200-word windows, 40 overlap), embedded with MiniLM and stored in ChromaDB with their metadata (venue, year, title, url). If nothing changed since the last run, the collection is reused. Each run writes `retrieval_examples.json`. How to add your papers and the file format: [src/rag-indexer/README.md](src/rag-indexer/README.md).
+
+If the knowledge base is empty (no files in `data/kb/raw/` and no arXiv papers yet), `rag` logs a warning and finishes without an index; the app keeps working and says that no papers are available yet.
 
 The API uses the same retriever:
 
 - `GET /api/search?q=` returns the top-k matching chunks.
 - `GET /api/topics/{id}/explain` retrieves papers from the knowledge base for one topic's keywords. If `GEMINI_API_KEY` is set, it asks Gemini for a grounded explanation; otherwise it returns a placeholder explanation along with the evidence.
 
-A worked query → context example is in [docs/rag.md](docs/rag.md).
+Design details: [docs/rag.md](docs/rag.md).
 
 ## 7. App skeleton
 
 The app implements the three screens from the MS1 mock-up with real backend calls:
 
-1. **Emerging trends dashboard:** ranked cards with score, confidence, 7-day volume, week-over-week change, source coverage and a 28-day sparkline. Filters by research area.
+1. **Emerging trends dashboard:** cards ranked by the LSTM, with P(grow), rule score, 7-day volume, week-over-week change, source coverage and a 28-day sparkline. Filters by research area.
 2. **Topic detail:** growth curve by source, a "why is it rising" panel (RAG evidence plus optional LLM), representative posts, linked arXiv papers, communities and related topics.
-3. **Researcher view:** re-ranks the topics for a persona and keeps a watchlist (in-memory for now).
+3. **Researcher view:** puts the topics of a persona's research area first and keeps a watchlist (in-memory for now).
 
 There is also an evidence-search page that shows the RAG retrieval directly.
 
@@ -201,7 +212,7 @@ There is also an evidence-search page that shows the RAG retrieval directly.
 
 | Requirement | Where |
 |---|---|
-| Screenshot of running instances | `docs/evidence/screenshots/` (GCP VM `researchpulse-vm`, `docker compose ps`) |
+| Screenshot of running instances | `docs/evidence/screenshots/` (GCP VM `researchpulse-vm`, `docker compose ps -a`) |
 | Dockerfiles + build instructions | `src/*/Dockerfile`, §3, `docs/setup_vm.md` |
 | `pyproject.toml` (uv) per container | `src/*/pyproject.toml` + `uv.lock` |
 | `docker-compose.yml`, one-command run | `docker-compose.yml`, `just run` |
@@ -209,7 +220,7 @@ There is also an evidence-search page that shows the RAG retrieval directly.
 | Evidence it works (logs + sample input → output) | `docs/evidence/<snapshot>/` (`just evidence`) |
 | Data / version tracking | manifests, `docs/data_versioning.md` |
 | RAG: chunking, vectorization, DB, retrieval example | `src/rag-indexer`, `docs/rag.md`, `retrieval_examples.json` |
-| Ingestion/preprocessing + baseline model + experiment logs | `src/{data-collector,data-processor,model-training,trend-scoring}`, `docs/experiments.md`, `*.jsonl` |
+| Ingestion/preprocessing + model + experiment logs | `src/{data-collector,data-processor,model-training,trend-scoring}`, `docs/experiments.md`, `data/experiments/*.jsonl` |
 | App mock-up + minimal working skeleton | `src/frontend-app/`, `src/api-service`, §7 |
 | Solution and technical architecture (Lecture 12) | [`docs/architecture.md`](docs/architecture.md) |
 | Interactive notebook (EDA) | [`notebooks/eda.ipynb`](notebooks/eda.ipynb) |
@@ -218,7 +229,6 @@ There is also an evidence-search page that shows the RAG retrieval directly.
 
 ## 9. Responsible data use
 
-- We collect only public data: papers, public Kaggle and Hugging Face metadata, HN posts and comments, and aggregated Google Trends interest.
+- We collect only public data: HN stories (no comment texts), arXiv papers, public Hugging Face metadata and aggregated Google Trends interest.
 - Author names are replaced by salted SHA-256 hashes during preprocessing; raw usernames are never written past the raw layer.
-- `.env` and all generated data are git-ignored.
-- The synthetic sample is labelled `synthetic: true` and is never mixed into a warehouse that contains real data.
+- `.env` and all generated data are git-ignored; only the curated paper files in `data/kb/raw/` are committed.

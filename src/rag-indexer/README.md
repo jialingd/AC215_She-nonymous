@@ -1,31 +1,31 @@
 # rag: paper knowledge base → vector DB (LLM track)
 
 Builds the retrieval index that grounds the app's *why is this topic rising?* explanations. The
-index is built from **research papers**, not from the daily social data:
+index is built from **research papers**, not from the daily trend data:
 
 | Knowledge-base source | How it gets here |
 |---|---|
-| Conference papers: NeurIPS, ICML, ICLR | imported manually (no crawler): the team commits paper files to `data/kb/raw/` in git (format below) |
-| arXiv papers | collected daily by `ingestion` → cleaned by `preprocessing` → read from the warehouse (`include_pipeline_arxiv: true`) |
+| Conference papers: NeurIPS, ICML, ICLR | imported manually (no crawler): the team commits paper files to **`data/kb/raw/`** in git (format below) |
+| arXiv papers | collected by `ingestion` → cleaned by `preprocessing` → read from the warehouse (`include_pipeline_arxiv: true`), once the arXiv collector is in |
 
-The daily HN / Kaggle / Hugging Face / Google Trends data is used to **detect** trends
+The daily Hacker News / Hugging Face / Google Trends data is used to **detect** trends
 (`topic_model`, `trends`). The papers are used to **explain** them.
 
 ```
 data/kb/raw/*.jsonl|csv|json|parquet ─┐
 warehouse (platform == arxiv) ────────┼─► normalize + dedup ─► chunk (200 words, 40 overlap) ─► embed (MiniLM) ─► ChromaDB
-                                      │                                                                     └─► data/rag/<sid>/
+                                      │                                                                   └─► data/rag/<sid>/
 ```
 
-## This folder vs the knowledge base
+## Where do the paper files go?
 
 `src/rag-indexer/` holds only **code** (load, normalize, chunk, embed, index, retrieve). The paper
-files are the **knowledge base**: a static, curated corpus that the team imports manually (there is
-no crawler for it) and **commits to git** in `data/kb/raw/` (the only `data/` folder besides
-`sample/` that is tracked):
+files are the **knowledge base**: a static, curated corpus that the team imports manually and
+**commits to git** in `data/kb/raw/` (the only `data/` folder that is tracked):
 
 ```
-data/kb/raw/                    ← put files here (any sub-folders, any of the 4 formats)
+data/kb/raw/                 ← put files here (any sub-folders, any of the 4 formats)
+├── README.md
 ├── neurips_2024.jsonl
 ├── icml_2025.csv
 └── iclr/2025.parquet
@@ -36,14 +36,17 @@ How to add the papers your teammates already scraped:
 ```bash
 cp ~/Downloads/neurips_2024.jsonl data/kb/raw/
 git add data/kb/raw/neurips_2024.jsonl && git commit -m "kb: NeurIPS 2024 papers" && git push
-# on the VM
-git pull && docker compose run --rm rag     # (re)build the index; or wait for the next `just pipeline`
+# locally, or on the VM after git pull:
+docker compose up -d chromadb && docker compose run --rm --no-deps rag      # (re)build the index; or wait for the next `just pipeline`
 ```
 
 Keep it to metadata + abstracts (no PDFs) and split large exports per conference and year:
 GitHub warns above 50 MB per file and rejects files above 100 MB (the web upload limit is 25 MB).
-Three conferences × one year of abstracts is roughly 10–20 MB. If `data/kb/raw/` is empty, the stage
-uses the synthetic sample in `data/sample/kb/` so it still runs offline.
+Three conferences × one year of abstracts is roughly 10–20 MB.
+
+**Empty knowledge base.** If `data/kb/raw/` has no paper files and the warehouse has no arXiv papers, the
+stage logs `knowledge base is empty`, writes a manifest without a collection and exits successfully, so the
+API still starts. *Why is it rising* and the search page then answer that no papers are available yet.
 
 ## Paper file format
 
@@ -57,8 +60,8 @@ One paper per row (jsonl line / json list item / csv row / parquet row). Column 
 | `authors` | no | `["A. Author", "B. Author"]` or `"A. Author; B. Author"` |
 | `venue` [`conference`, `source`] | no; otherwise guessed from the file or folder name (`neurips`, `icml`, `iclr`, `arxiv`) | `NeurIPS` |
 | `year` | no (taken from `published` if missing) | `2024` |
-| `published` [`date`, `created_at`] | no | `2024-12-10` |
-| `url` [`link`, `pdf_url`] | no | `https://openreview.net/forum?id=…` |
+| `published` [`date`, `created_at`, `publication_date`] | no | `2024-12-10` |
+| `url` [`link`, `pdf_url`, `abs_url`] | no | `https://openreview.net/forum?id=…` |
 
 Example jsonl line:
 
@@ -73,9 +76,9 @@ preprint and as a conference paper, the conference version is kept.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `kb_dir` / `kb_sample_dir` | `kb/raw` / `sample/kb` | paths under `DATA_ROOT` (= `./data` in the repo) |
+| `kb_dir` | `kb/raw` | path under `DATA_ROOT` (= `./data` in the repo) |
 | `include_pipeline_arxiv` | `true` | also index arXiv papers from the warehouse |
-| `embedding_backend`, `embedding_model` | fastembed, all-MiniLM-L6-v2 | TF-IDF fallback with `EMBEDDING_BACKEND=tfidf` |
+| `embedding_backend`, `embedding_model` | fastembed, all-MiniLM-L6-v2 | TF-IDF + SVD with `EMBEDDING_BACKEND=tfidf` |
 | `chunk_words`, `chunk_overlap` | 200, 40 | an abstract is usually one chunk |
 | `collection` | `researchpulse_papers` | ChromaDB collection (the embedder name is appended) |
 | `example_queries`, `top_k` | 2 queries, 5 | retrieval demo written on every run |
@@ -112,6 +115,6 @@ docker compose run --rm --no-deps rag uv run --no-sync --with pytest pytest -q t
 ## Run
 
 ```bash
-docker compose up -d chromadb && docker compose run --rm rag
-curl "http://localhost:8000/api/search?q=diffusion%20models%20for%20text&k=5"   # via the api
+docker compose up -d chromadb && docker compose run --rm --no-deps rag
+SNAPSHOT_ID=<sid> docker compose run --rm --no-deps rag   # chromadb must be up
 ```

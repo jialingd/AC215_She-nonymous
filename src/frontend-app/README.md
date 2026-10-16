@@ -5,9 +5,9 @@ the MS1 mock-up against the real backend, plus an evidence-search page.
 
 | Screen | What it shows | API calls |
 |---|---|---|
-| 1. Emerging trends dashboard | ranked topic cards: score, confidence, 7-day volume, week-over-week change, sources, 28-day sparkline; research-area filter | `/api/trends` |
-| 2. Topic detail | growth curve by source (community activity: HN / Kaggle / Hugging Face vs arXiv papers), *why is it rising* (papers retrieved from the knowledge base + optional LLM), representative posts, arXiv papers, communities, related topics | `/api/topics/{id}`, `/api/topics/{id}/explain` |
-| 3. Researcher view | topics re-ranked for a persona, watchlist | `/api/trends`, `/api/watchlist` |
+| 1. Emerging trends dashboard | topic cards ranked by the LSTM: P(grow) (LSTM probability that the topic grows ≥ 1.3× next week), rule score, 7-day volume, week-over-week change, sources, 28-day sparkline; which model ranked the list; research-area filter | `/api/trends` |
+| 2. Topic detail | P(grow), growth curve by source (community activity: Hacker News / Hugging Face vs arXiv papers), *why is it rising* (papers retrieved from the knowledge base + optional LLM), representative posts, arXiv papers, communities, related topics | `/api/topics/{id}`, `/api/topics/{id}/explain` |
+| 3. Researcher view | the same ranking with the persona's research area first, watchlist | `/api/trends`, `/api/watchlist` |
 | Search evidence | raw RAG retrieval for any query | `/api/search` |
 
 ## Files
@@ -25,7 +25,7 @@ Because nginx proxies `/api`, the browser only talks to one origin (no CORS setu
 ## Run
 
 ```bash
-docker compose up -d frontend          # http://localhost:8080 (FRONTEND_PORT to change)
+docker compose up -d frontend     # http://localhost:8080 (FRONTEND_PORT to change)
 ```
 
 On the GCP VM, open port 8080 to your IP or use an SSH tunnel (see [`docs/setup_vm.md`](../../docs/setup_vm.md)).

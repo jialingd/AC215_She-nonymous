@@ -3,7 +3,7 @@
 
 Each normalizer returns the columns
     post_id, platform, kind, community, author_raw, created_at, title, text,
-    score, num_comments, url, synthetic, synthetic_topic
+    score, num_comments, url
 Cleaning, filtering, dedup and author hashing happen afterwards in main.py for all sources alike.
 
 Google Trends is a keyword x day time series, not documents, so it gets its own table.
@@ -15,10 +15,10 @@ import pandas as pd
 
 POST_COLUMNS = [
     "post_id", "platform", "kind", "community", "author_raw", "created_at", "title", "text",
-    "score", "num_comments", "url", "synthetic", "synthetic_topic",
+    "score", "num_comments", "url",
 ]
 # platform value per source; also the per-platform count columns in trends/topic_daily.parquet
-PLATFORMS = ("hn", "arxiv", "kaggle", "hf")
+PLATFORMS = ("hn", "arxiv", "hf")
 
 
 def _empty() -> pd.DataFrame:
@@ -35,13 +35,6 @@ def _str(df: pd.DataFrame, col: str) -> pd.Series:
     if col not in df:
         return pd.Series("", index=df.index, dtype=object)
     return df[col].fillna("").astype(str)
-
-
-def _common(df: pd.DataFrame) -> dict:
-    return {
-        "synthetic": df["synthetic"].fillna(False).astype(bool) if "synthetic" in df else False,
-        "synthetic_topic": df["_true_topic"] if "_true_topic" in df else None,
-    }
 
 
 def _first(v):
@@ -67,28 +60,6 @@ def normalize_arxiv(rows: list[dict]) -> pd.DataFrame:
         "score": 0,
         "num_comments": 0,
         "url": _str(df, "url"),
-        **_common(df),
-    })
-
-
-def normalize_kaggle(rows: list[dict]) -> pd.DataFrame:
-    """Datasets, competitions, notebooks and forum topics from Meta Kaggle. community = kaggle/<kind>."""
-    df = pd.DataFrame(rows)
-    if df.empty:
-        return _empty()
-    return pd.DataFrame({
-        "post_id": "kaggle:" + df["id"].astype(str),
-        "platform": "kaggle",
-        "kind": _str(df, "kind").replace("", "dataset"),
-        "community": "kaggle/" + _str(df, "kind").replace("", "dataset"),
-        "author_raw": df["author"] if "author" in df else None,
-        "created_at": pd.to_datetime(df["created_at"], utc=True, errors="coerce"),
-        "title": _str(df, "title"),
-        "text": (_str(df, "title") + "\n" + _str(df, "text")).str.strip(),
-        "score": _int(df, "votes"),
-        "num_comments": _int(df, "comments"),
-        "url": _str(df, "url"),
-        **_common(df),
     })
 
 
@@ -110,13 +81,12 @@ def normalize_huggingface(rows: list[dict]) -> pd.DataFrame:
         "score": _int(df, "likes"),
         "num_comments": 0,
         "url": _str(df, "url"),
-        **_common(df),
     })
 
 
 def normalize_google_trends(rows: list[dict]) -> pd.DataFrame:
-    """keyword x day interest table: keyword, date, interest, geo, timeframe, synthetic."""
-    cols = ["keyword", "date", "interest", "geo", "timeframe", "synthetic"]
+    """keyword x day interest table: keyword, date, interest, geo, timeframe."""
+    cols = ["keyword", "date", "interest", "geo", "timeframe"]
     df = pd.DataFrame(rows)
     if df.empty:
         return pd.DataFrame(columns=cols)
@@ -126,7 +96,6 @@ def normalize_google_trends(rows: list[dict]) -> pd.DataFrame:
         "interest": _int(df, "interest").clip(0, 100),
         "geo": _str(df, "geo"),
         "timeframe": _str(df, "timeframe"),
-        "synthetic": df["synthetic"].fillna(False).astype(bool) if "synthetic" in df else False,
     })
     out = out.dropna(subset=["date"])
     out = out[out["keyword"] != ""]

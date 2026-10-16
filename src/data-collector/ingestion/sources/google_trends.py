@@ -14,7 +14,6 @@ Record (one per keyword per day) - preprocessing.normalize_google_trends():
     interest   int   0-100 (Google's relative scale within one request)
     geo        str   "" = worldwide
     timeframe  str   e.g. "today 3-m"
-    synthetic  bool  False
 """
 
 from __future__ import annotations

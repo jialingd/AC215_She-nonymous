@@ -15,7 +15,6 @@ Record (one per paper) - preprocessing.normalize_arxiv() expects exactly these f
     updated           str        ISO 8601 (latest version)
     url               str        https://arxiv.org/abs/<id>
     pdf_url           str
-    synthetic         bool       False
 
 arXiv papers are used twice: as a trend signal (papers per topic per day) and, via the warehouse,
 as part of the RAG knowledge base (see src/rag-indexer).

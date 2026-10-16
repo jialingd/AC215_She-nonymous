@@ -1,4 +1,4 @@
-"""Trends container (baseline trend models): topics over time -> ranked emerging topics.
+"""Trends container: topics over time -> ranked emerging topics.
 
 Input : data/warehouse/posts.parquet + data/topics/<snapshot_id>/doc_topics.parquet
 Output: data/trends/<snapshot_id>/
@@ -8,16 +8,19 @@ Output: data/trends/<snapshot_id>/
           backtest.json         precision@K of each scorer over historical as-of dates
           manifest.json
 
-Scorers compared (proposal "Success and Evaluation"):
+PRIMARY MODEL: `lstm`, a global sequence model (one LSTM shared by all topics, trends/sequence.py) that reads the
+last `lookback` days of each topic's daily series and outputs P(topic grows >= growth_label_ratio x in the next
+7 days). trends.json is ranked by this probability. If the LSTM cannot be trained yet (too little history,
+or one label class only), the ranking falls back to `rule_score` and trends.json says so (`ranked_by`).
+
+Baselines it is compared with in the backtest (proposal "Success and Evaluation"):
   popularity   current 7-day volume (baseline 1)
   engagement   current 7-day points + comments
   wow_growth   week-over-week volume growth (baseline 2)
   ma_zscore    z-score of last-7-day mean vs prior window (baseline 3)
-  rule_score   our rule-based emerging score (growth + acceleration + author growth + engagement growth
+  rule_score   hand-made emerging score (growth + acceleration + author growth + engagement growth
                + community diversity + cross-platform, penalised if already large)
   logreg       logistic regression on the same hand-made features, trained on earlier as-of dates
-  lstm         global sequence model: one LSTM shared by all topics, reads the last `lookback` days of
-               each topic's daily series (trends/sequence.py)
 
 Backtest label for topic k at as-of date t: volume in (t, t+7d] >= growth_label_ratio x volume in
 (t-7d, t] and at least min_topic_posts posts. Precision@K = share of top-K topics that grew.
@@ -46,13 +49,13 @@ from rp_common import (
 )
 
 log = get_logger("trends")
-MODEL_VERSION = "trends-baseline-v0.4"
+MODEL_VERSION = "trends-lstm-v0.5"
 FEATURES = ["log_volume", "log_growth", "acceleration", "ma_zscore", "author_growth",
             "n_communities", "cross_platform", "share", "log_engagement", "engagement_growth"]
 
 
 # platform values written by preprocessing (keep in sync with preprocessing/sources.py)
-PLATFORMS = ("hn", "arxiv", "kaggle", "hf")
+PLATFORMS = ("hn", "arxiv", "hf")
 
 
 def daily_table(posts: pd.DataFrame) -> pd.DataFrame:
@@ -68,11 +71,11 @@ def daily_table(posts: pd.DataFrame) -> pd.DataFrame:
     daily = g.agg(
         posts=("w", "sum"),
         engagement=("engagement", "sum"),
-        points=("points_w", "sum"),  # HN points (other sources: likes / votes once their collectors exist)
+        points=("points_w", "sum"),  # HN points (Hugging Face: likes, once that collector exists)
         comments=("comments_w", "sum"),
         unique_authors=("author_hash", "nunique"),
         communities=("community", "nunique"),
-        # one count column per source (hn, arxiv, kaggle, hf), used by the cross-platform feature and the app
+        # one count column per source (hn, arxiv, hf), used by the cross-platform feature, the LSTM and the app
         **{p: ("platform", (lambda s, p=p: int((s == p).sum()))) for p in PLATFORMS},
     ).reset_index()
     # fill missing days with zeros so windows are calendar-aligned
@@ -192,7 +195,7 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
     if model is not None:
         scorers["logreg"] = "logreg"
 
-    # global sequence model: trained on the same early dates (minus an embargo), scored on the test dates
+    # primary model: trained on the same early dates (minus an embargo), scored on the test dates
     seq, seq_info = sequence_model(daily, cfg), {"skipped": "disabled or JAX not installed"}
     if seq is not None:
         from trends.sequence import embargoed
@@ -210,6 +213,7 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
               for _, g in test.groupby("asof")]
         res[name] = round(float(np.mean(ps)), 4)
     out = {
+        "primary_model": "lstm" if "lstm" in scorers else "rule_score",
         "n_asof_dates": len(dates),
         "train_dates": [str(dates[0].date()), str((split - pd.Timedelta(days=1)).date())],
         "test_dates": [str(split.date()), str(dates[-1].date())],
@@ -240,16 +244,22 @@ def main() -> None:
     (out_dir / "backtest.json").write_text(json.dumps(bt, indent=2))
     log.info("backtest: %s", json.dumps(bt))
 
-    # ---- rank topics as of the latest day
+    # ---- rank topics as of the latest day: LSTM probability first, rule_score only as a fallback
     t = daily["day"].max()
     f = features_at(daily, posts, t, cfg["short_window"], cfg["long_window"])
     f["rule_score"] = rule_score(f)
-    f["confidence"] = model.predict_proba(f[FEATURES])[:, 1] if model is not None else np.nan
+    f["logreg"] = model.predict_proba(f[FEATURES])[:, 1] if model is not None else np.nan
     if seq is not None:
-        f["seq_confidence"] = seq.scores([t]).set_index("topic_id")["lstm"].reindex(f.index)
+        f["lstm"] = seq.scores([t]).set_index("topic_id")["lstm"].reindex(f.index)
+        ranked_by = "lstm"
     else:
-        f["seq_confidence"] = np.nan
-    f = f[f["volume"] >= cfg["min_topic_posts"]].sort_values("rule_score", ascending=False)
+        f["lstm"] = np.nan
+        ranked_by = "rule_score"
+        log.warning("LSTM not available (%s) -> ranking by rule_score", bt.get("lstm", {}).get("skipped", bt.get("note")))
+    f = f[f["volume"] >= cfg["min_topic_posts"]].sort_values([ranked_by, "rule_score"], ascending=False)
+
+    def num(v):
+        return None if pd.isna(v) else round(float(v), 3)
 
     spark_days = pd.date_range(t - pd.Timedelta(days=27), t, freq="D", tz="UTC")
     ranked = []
@@ -261,9 +271,11 @@ def main() -> None:
             "topic_id": int(tid),
             "label": meta.get("label"),
             "keywords": meta.get("keywords", [])[:8],
-            "trend_score": round(float(r["rule_score"]), 3),
-            "confidence": None if np.isnan(r["confidence"]) else round(float(r["confidence"]), 3),
-            "seq_confidence": None if pd.isna(r["seq_confidence"]) else round(float(r["seq_confidence"]), 3),
+            # trend_score = the value the ranking uses: LSTM P(grow) (0-1), or rule_score in the fallback
+            "trend_score": num(r[ranked_by]),
+            "confidence": num(r["lstm"]),  # LSTM P(topic grows >= 1.3x in the next 7 days)
+            "rule_score": num(r["rule_score"]),
+            "logreg_confidence": num(r["logreg"]),
             "volume_7d": int(round(r["volume"])),
             "growth_wow": round(float(np.expm1(r["log_growth"])), 3),
             "unique_authors_7d": int(r["authors"]),
@@ -276,8 +288,7 @@ def main() -> None:
             "arxiv_ids": meta.get("arxiv_ids", {}),
         })
     payload = {"asof": str(t.date()), "snapshot_id": snapshot_id, "model_version": MODEL_VERSION,
-               "synthetic_data": bool(posts["synthetic"].any()),
-               "platforms": posts["platform"].value_counts().to_dict(), "topics": ranked}
+               "ranked_by": ranked_by, "platforms": posts["platform"].value_counts().to_dict(), "topics": ranked}
     (out_dir / "trends.json").write_text(json.dumps(payload, indent=2))
 
     exp_dir = DATA_ROOT / "experiments"
@@ -286,17 +297,19 @@ def main() -> None:
         fh.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), "snapshot_id": snapshot_id,
                              "model_version": MODEL_VERSION, "params": cfg, "backtest": bt}) + "\n")
 
-    m = Manifest(snapshot_id=snapshot_id, stage="trends", params={**cfg, "model_version": MODEL_VERSION})
+    m = Manifest(snapshot_id=snapshot_id, stage="trends",
+                 params={**cfg, "model_version": MODEL_VERSION, "ranked_by": ranked_by})
     m.add_parent("topics", snapshot_id)
     m.add_file(out_dir / "topic_daily.parquet", rows=len(daily))
     m.add_file(out_dir / "trends.json", rows=len(ranked))
     m.add_file(out_dir / "backtest.json")
-    m.metrics = {"asof": str(t.date()), "n_ranked_topics": len(ranked), "backtest": bt}
+    m.metrics = {"asof": str(t.date()), "n_ranked_topics": len(ranked), "ranked_by": ranked_by, "backtest": bt}
     write_manifest(m)
     set_latest("trends", snapshot_id)
     for r in ranked[:5]:
-        log.info("#%d %-45s score=%6.2f vol7d=%3d wow=%+.0f%% authors=%d xplat=%s", r["rank"], r["label"][:45],
-                 r["trend_score"], r["volume_7d"], 100 * r["growth_wow"], r["unique_authors_7d"], r["cross_platform"])
+        log.info("#%d %-45s %s=%6.3f vol7d=%3d wow=%+.0f%% authors=%d xplat=%s", r["rank"], (r["label"] or "")[:45],
+                 ranked_by, r["trend_score"] or 0.0, r["volume_7d"], 100 * r["growth_wow"], r["unique_authors_7d"],
+                 r["cross_platform"])
 
 
 if __name__ == "__main__":

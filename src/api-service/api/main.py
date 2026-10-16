@@ -27,7 +27,7 @@ log = get_logger("api")
 app = FastAPI(title="ResearchPulse API", version="0.2.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 WATCHLIST: set[int] = set()
-PLATFORMS = ("hn", "arxiv", "kaggle", "hf")  # per-source columns in trends/topic_daily.parquet
+PLATFORMS = ("hn", "arxiv", "hf")  # per-source columns in trends/topic_daily.parquet
 
 
 # --------------------------------------------------------------------------- data access
@@ -55,9 +55,11 @@ def data() -> dict:
 
 @lru_cache(maxsize=2)
 def _retriever(snapshot_id: str):
+    manifest = json.loads((DATA_ROOT / "rag" / snapshot_id / "manifest.json").read_text())
+    if not manifest["params"].get("collection_name"):
+        return None  # the knowledge base was empty when rag ran: no papers to retrieve yet
     import chromadb
 
-    manifest = json.loads((DATA_ROOT / "rag" / snapshot_id / "manifest.json").read_text())
     cfg = load_config()["rag"]
     emb = Embedder(cfg["embedding_backend"], cfg["embedding_model"])
     emb.load(DATA_ROOT / "rag" / snapshot_id / "embedder.joblib")
@@ -68,7 +70,10 @@ def _retriever(snapshot_id: str):
 
 
 def retrieve(q: str, k: int = 5, topic_id: int | None = None) -> list[dict]:
-    emb, col = _retriever(latest("rag"))
+    r = _retriever(latest("rag"))
+    if r is None:
+        return []
+    emb, col = r
     where = {"topic_id": topic_id} if topic_id is not None else None
     res = col.query(query_embeddings=[emb.embed([q])[0].tolist()], n_results=k, where=where,
                     include=["documents", "metadatas", "distances"])
@@ -153,8 +158,14 @@ def explain(topic_id: int, k: int = 5):
     if not key:
         text = (f"[LLM not configured - placeholder] Topic '{meta['label']}' has {trend.get('volume_7d', '?')} posts "
                 f"in the last 7 days ({100 * trend.get('growth_wow', 0):+.0f}% week-over-week) from "
-                f"{trend.get('unique_authors_7d', '?')} authors. See the retrieved evidence below.")
+                f"{trend.get('unique_authors_7d', '?')} authors. "
+                + ("See the retrieved evidence below." if evidence else
+                   "No papers in the knowledge base yet (add files to data/kb/raw/)."))
         return {"topic_id": topic_id, "query": query, "explanation": text, "llm": None, "evidence": evidence}
+    if not evidence:
+        return {"topic_id": topic_id, "query": query, "llm": None, "evidence": [],
+                "explanation": "No papers in the knowledge base yet (add files to data/kb/raw/), so there is no "
+                               "evidence to ground an explanation."}
     prompt = (
         "You explain emerging AI/ML research trends. Using ONLY the evidence papers, write 3-4 sentences: "
         "what the topic is and why activity around it is rising. Cite papers as [1], [2].\n\n"

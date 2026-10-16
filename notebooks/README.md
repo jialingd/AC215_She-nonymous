@@ -6,11 +6,15 @@ pipeline outputs.
 
 | Notebook | What it covers |
 |---|---|
-| [`eda.ipynb`](eda.ipynb) | exploratory data analysis: schema and coverage, data quality (duplicates, length, language), text length vs RAG chunk size, topic volume over time, popularity vs growth baselines, author and community signals, engagement, c-TF-IDF keywords and stop words, embedding separability (KMeans vs ground truth), and takeaways for the pipeline |
+| [`eda.ipynb`](eda.ipynb) | exploratory data analysis of the **real** pipeline data: what ingestion collected per source, schema and missing values, what preprocessing rejected and why, text length vs RAG chunk size, HN popularity tiers and the AI/ML filter rules, volume over time and the weekday cycle, authors and link types, vocabulary vs `extra_stopwords`, topics and their daily series, the LSTM vs baseline backtest, Google Trends (once collected), and takeaways for the pipeline |
 
-The notebook is committed **with its outputs**, so the figures and tables are visible on GitHub without
-running it. By default it uses the synthetic sample in `data/sample/` (HN, arXiv, Kaggle, Hugging Face, Google Trends). After a pipeline run, Section 11
-also profiles the real cleaned warehouse (`data/warehouse/posts.parquet`).
+There is no synthetic data: the notebook reads `data/raw/`, `data/processed/`, `data/warehouse/`,
+`data/topics/` and `data/trends/`, so **run the pipeline first** (`just run` or `just pipeline`). Each
+section checks that its input exists and prints a hint otherwise. Sections for arXiv, Hugging Face and
+Google Trends fill in automatically once those collectors write data.
+
+After a pipeline run, execute all cells and commit the notebook **with its outputs**, so the figures and
+tables are visible on GitHub without running it.
 
 ## Run it
 
@@ -18,7 +22,7 @@ also profiles the real cleaned warehouse (`data/warehouse/posts.parquet`).
 just notebook
 # or
 cd notebooks && uv run --with jupyterlab --with pandas --with pyarrow --with matplotlib \
-  --with scikit-learn --with langdetect --with pyyaml jupyter lab eda.ipynb
+  --with scikit-learn --with pyyaml jupyter lab eda.ipynb
 ```
 
-It also runs on Colab: upload the repo's `data/sample/` and `configs/` folders next to the notebook.
+On the VM, either run Jupyter there through the SSH tunnel, or `just gcs-pull` the data to your laptop first.

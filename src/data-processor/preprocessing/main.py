@@ -1,6 +1,6 @@
 """Preprocessing container: raw snapshot -> clean, unified, deduplicated posts table.
 
-Input : data/raw/<snapshot_id>/{hackernews,arxiv,kaggle,huggingface,google_trends}.jsonl
+Input : data/raw/<snapshot_id>/{hackernews,arxiv,huggingface,google_trends}.jsonl
 Output: data/processed/<snapshot_id>/posts.parquet       (this snapshot only)
         data/processed/<snapshot_id>/rejected.parquet    (dropped rows + reason, for auditing)
         data/processed/<snapshot_id>/google_trends.parquet  (keyword x day search interest, not posts)
@@ -36,15 +36,14 @@ from preprocessing.sources import (
     normalize_arxiv,
     normalize_google_trends,
     normalize_huggingface,
-    normalize_kaggle,
 )
 
 log = get_logger("preprocessing")
 
 SCHEMA = [
     "post_id", "platform", "kind", "community", "author_hash", "created_at", "text",
-    "title", "score", "num_comments", "day_rank", "points_pct", "sample_weight", "url", "arxiv_ids", "github_urls", "synthetic",
-    "synthetic_topic", "snapshot_id",
+    "title", "score", "num_comments", "day_rank", "points_pct", "sample_weight", "url", "arxiv_ids", "github_urls",
+    "snapshot_id",
 ]
 URL_RE = re.compile(r"https?://\S+")
 ARXIV_RE = re.compile(r"arxiv\.org/(?:abs|pdf)/(\d{4}\.\d{4,5})")
@@ -73,20 +72,17 @@ def normalize_hn(rows: list[dict]) -> pd.DataFrame:
         "author_raw": df["author"],
         "created_at": pd.to_datetime(df["created_utc"], unit="s", utc=True),
         "title": df["title"].where(is_post, ""),
-        # stories: title + optional text + linked url (often an arXiv/GitHub link); comments: comment body
+        # stories only (no comment texts are collected): title + Ask/Show HN text + linked url
         "text": (df["title"].where(is_post, "") + "\n" + df["text"].fillna("").map(_strip_html) + " "
                  + df["url"].where(is_post, "").fillna("")).str.strip(),
         "score": pd.to_numeric(df["points"], errors="coerce").fillna(0).astype(int),
         "num_comments": pd.to_numeric(df["num_comments"], errors="coerce").fillna(0).astype(int),
-        # HN rank signal: rank by points among that day's collected stories (comments: parent's rank)
+        # HN rank signal: rank by points among that day's collected AI/ML stories
         "day_rank": pd.to_numeric(df["day_rank"], errors="coerce") if "day_rank" in df else None,
         # day-relative popularity percentile and the stratified-sampling weight (1 / sampling rate)
         "points_pct": pd.to_numeric(df["points_pct"], errors="coerce") if "points_pct" in df else None,
         "sample_weight": pd.to_numeric(df["sample_weight"], errors="coerce").fillna(1.0) if "sample_weight" in df else 1.0,
         "url": df["permalink"],
-        "synthetic": df["synthetic"].fillna(False).astype(bool) if "synthetic" in df else False,
-        # ground-truth topic exists only in the synthetic sample (used to score clustering)
-        "synthetic_topic": df["_true_topic"] if "_true_topic" in df else None,
     })
 
 
@@ -167,7 +163,6 @@ def main() -> None:
         # hn.jsonl = file name used by snapshots taken before the source switch
         normalize_hn(read_jsonl(raw_dir / "hackernews.jsonl") + read_jsonl(raw_dir / "hn.jsonl")),
         normalize_arxiv(read_jsonl(raw_dir / "arxiv.jsonl")),
-        normalize_kaggle(read_jsonl(raw_dir / "kaggle.jsonl")),
         normalize_huggingface(read_jsonl(raw_dir / "huggingface.jsonl")),
     ]
     frames = [f for f in frames if not f.empty]
@@ -218,7 +213,6 @@ def main() -> None:
     df["arxiv_ids"] = df["text"].map(lambda t: sorted(set(ARXIV_RE.findall(t))))
     df["github_urls"] = df["text"].map(lambda t: sorted(set(GITHUB_RE.findall(t))))
     df["snapshot_id"] = snapshot_id
-    df["synthetic"] = df["synthetic"].fillna(False).astype(bool)
     df = df.reindex(columns=SCHEMA)  # sources without a column (e.g. day_rank) get NaN
 
     posts_path = out_dir / "posts.parquet"
@@ -237,9 +231,11 @@ def main() -> None:
         wh = wh.drop_duplicates("post_id", keep="last")  # newest engagement counts win
     else:
         wh = df
-    # never mix synthetic sample data with real API data in one warehouse
-    if (~df["synthetic"]).any():
-        wh = wh[~wh["synthetic"]]
+    # warehouses written by older versions may still hold rows from the removed offline sample or the
+    # removed Kaggle source: drop them, and keep only the current columns
+    if "synthetic" in wh:
+        wh = wh[~wh["synthetic"].fillna(False).astype(bool)]
+    wh = wh[wh["platform"] != "kaggle"].reindex(columns=SCHEMA)
     wh = wh.sort_values("created_at").reset_index(drop=True)
     wh.to_parquet(wh_path, index=False)
     log.info("warehouse now %d posts spanning %s .. %s", len(wh), wh["created_at"].min(), wh["created_at"].max())

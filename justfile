@@ -16,7 +16,7 @@ default:
 # create .env from the template (edit it afterwards)
 setup:
     @test -f .env || (cp .env.example .env && echo "created .env - add your API keys")
-    @mkdir -p data/logs
+    @mkdir -p data/logs data/kb/raw
 
 # ONE COMMAND: build all images, run the pipeline end-to-end, start api + frontend
 run: setup
@@ -51,11 +51,7 @@ evidence:
 stop:
     {{compose}} down
 
-# regenerate the synthetic sample (data/sample)
-sample-data:
-    python3 scripts/make_sample_data.py --days 49
-
-# delete generated data incl. the HN "days done" state (keeps data/sample and data/kb); `just pipeline` then re-collects
+# delete generated data incl. the HN "days done" state (keeps data/kb); `just pipeline` then re-collects
 reset-data:
     # files under data/ are written by containers as root, so delete them from a container too (no sudo needed)
     -{{compose}} stop chromadb api
@@ -75,9 +71,10 @@ test *args: setup
 test-local *args:
     for s in {{tested}}; do echo "== $s"; (cd $(bash scripts/service_dir.sh $s) && uv run --locked --with pytest pytest -q tests {{args}}); rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ] || exit $rc; done
 
-# run the pipeline without Docker (uv venvs), offline embeddings
+# run the pipeline without Docker (uv venvs) on real API data; TF-IDF embeddings (no model download).
+# needs network (the collectors call the APIs); rag uses an embedded ChromaDB in data/chroma
 local:
-    EMBEDDING_BACKEND=tfidf INGESTION_MODE=sample bash scripts/run_local.sh
+    EMBEDDING_BACKEND=tfidf bash scripts/run_local.sh
 
 # install the nightly cron job on the VM (runs `just pipeline` every night; HN is fetched incrementally)
 schedule:
@@ -114,6 +111,6 @@ gcs-push:
 gcs-pull:
     bash scripts/sync_gcs.sh pull
 
-# open the EDA notebook (notebooks/eda.ipynb) in Jupyter
+# open the EDA notebook (notebooks/eda.ipynb) in Jupyter; run the pipeline first (it reads data/)
 notebook:
-    cd notebooks && uv run --with jupyterlab --with pandas --with pyarrow --with matplotlib --with scikit-learn --with langdetect --with pyyaml jupyter lab eda.ipynb
+    cd notebooks && uv run --with jupyterlab --with pandas --with pyarrow --with matplotlib --with scikit-learn --with pyyaml jupyter lab eda.ipynb

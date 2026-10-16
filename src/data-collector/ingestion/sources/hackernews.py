@@ -59,7 +59,6 @@ Record (one per story):
     permalink     str   https://news.ycombinator.com/item?id=...
     story_id      None  (kept for schema compatibility)
     collected_day str   "YYYY-MM-DD" (UTC day the story was created)
-    synthetic     bool  False
 """
 
 from __future__ import annotations
@@ -452,7 +451,7 @@ def _record(h: dict, ai_domains: list[str]) -> dict:
         "url": url, "domain": host_of(url), "link_type": link_type(url, RESEARCH_DOMAINS, ai_domains),
         "link_domains": h["_links"], "arxiv_ids": h["_arxiv"], "ai_check": h["_ai_check"],
         "ai_score": h.get("_score"), "permalink": f"https://news.ycombinator.com/item?id={h['objectID']}",
-        "story_id": None, "collected_day": h["_day"], "synthetic": False,
+        "story_id": None, "collected_day": h["_day"],
     }
 
 

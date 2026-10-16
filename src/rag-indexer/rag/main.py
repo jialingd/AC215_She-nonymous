@@ -267,12 +267,8 @@ def main() -> None:
     out_dir = stage_dir("rag", snapshot_id)
 
     files = kb_files(DATA_ROOT / cfg["kb_dir"])
-    kb_mode = "kb"
     if not files:
-        files = kb_files(DATA_ROOT / cfg["kb_sample_dir"])
-        kb_mode = "sample"
-        log.warning("no papers in %s -> using the SYNTHETIC sample knowledge base %s",
-                    DATA_ROOT / cfg["kb_dir"], cfg["kb_sample_dir"])
+        log.warning("no paper files in %s (see src/rag-indexer/README.md)", DATA_ROOT / cfg["kb_dir"])
     parts = [load_kb_files(files)]
     if cfg.get("include_pipeline_arxiv", True):
         ax = pipeline_arxiv_papers()
@@ -280,7 +276,14 @@ def main() -> None:
         parts.append(ax)
     papers = dedup_papers(pd.concat(parts, ignore_index=True))
     if papers.empty:
-        raise SystemExit("knowledge base is empty: add paper files to data/kb/raw/ (see src/rag-indexer/README.md)")
+        # exit 0 so the api still starts; it answers "no papers in the knowledge base yet" until files are added
+        log.warning("knowledge base is empty: add paper files to data/kb/raw/ or enable the arXiv collector "
+                    "-> no vector index built this run")
+        m = Manifest(snapshot_id=snapshot_id, stage="rag", params={**cfg, "collection_name": None, "kb_files": []})
+        m.metrics = {"papers": 0, "chunks": 0}
+        write_manifest(m)
+        set_latest("rag", snapshot_id)
+        return
     log.info("snapshot_id=%s knowledge base: %d papers %s", snapshot_id, len(papers),
              papers.groupby("venue").size().to_dict())
 
@@ -351,7 +354,7 @@ def main() -> None:
     (out_dir / "retrieval_examples.json").write_text(json.dumps(examples, indent=2, ensure_ascii=False))
 
     m = Manifest(snapshot_id=snapshot_id, stage="rag",
-                 params={**cfg, "embedding": embedder.name, "collection_name": name, "kb_mode": kb_mode,
+                 params={**cfg, "embedding": embedder.name, "collection_name": name,
                          "kb_files": [{"name": f.name, "sha256": file_sha256(f)} for f in files]})
     if cfg.get("include_pipeline_arxiv", True) and (DATA_ROOT / "processed" / snapshot_id / "manifest.json").exists():
         m.add_parent("processed", snapshot_id)

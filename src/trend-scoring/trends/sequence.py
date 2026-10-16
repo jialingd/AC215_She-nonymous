@@ -1,4 +1,4 @@
-"""Global sequence model: ONE LSTM shared by all topics (no per-topic models, no tuning yet).
+"""Global sequence model: ONE LSTM shared by all topics. This is the primary model that ranks trends.json.
 
 Why global: each topic alone is a short, sparse daily series (often 0-3 posts a day), far too little to
 train a sequence model on. Pooling every topic's windows into one training set lets the model learn
@@ -6,16 +6,16 @@ train a sequence model on. Pooling every topic's windows into one training set l
 
     topic x day table (trends/topic_daily.parquet)
         -> per-day features: log volume, log engagement, log unique authors, share of the day's posts,
-           log count per platform (hn, arxiv, kaggle, hf)
+           log count per platform (hn, arxiv, hf)
         -> sliding windows of the last `lookback` days ending at as-of date t   [topics, lookback, features]
         -> LSTM (hidden `hidden`) -> last hidden state -> logistic output = P(topic grows in the next 7 days)
 
-Same label, time split and metric as the other scorers in main.py (precision@K on later as-of dates), so the
+Same label, time split and metric as the baseline scorers in main.py (precision@K on later as-of dates), so the
 LSTM is directly comparable with popularity / growth / z-score / rule_score / logreg. Training dates also
 stop `short_window` days before the split so no training label looks into the test period (embargo).
 
 Implemented with JAX + optax (CPU wheels from PyPI) instead of PyTorch to keep the image small.
-Hyperparameters are fixed defaults from configs/pipeline.yaml (trends.sequence_model); they are not tuned.
+Hyperparameters are fixed defaults from configs/pipeline.yaml (trends.sequence_model); they are not tuned yet.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ import time
 import numpy as np
 import pandas as pd
 
-PLATFORMS = ("hn", "arxiv", "kaggle", "hf")
+PLATFORMS = ("hn", "arxiv", "hf")
 
 
 # --------------------------------------------------------------------------- data (numpy, unit-tested)

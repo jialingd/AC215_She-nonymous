@@ -21,7 +21,7 @@ PROJECT="${GCP_PROJECT:-$(gcloud config get-value project 2>/dev/null)}"
 REGION="${GCP_REGION:-us-east1}"
 BUCKET="${GCS_BUCKET:-${PROJECT}-researchpulse-data}"
 DEST="gs://$BUCKET/data"
-EXCLUDE='^(\.model_cache|logs|chroma|chroma_server|sample)/'   # regex on relative paths
+EXCLUDE='^(\.model_cache|logs|chroma|chroma_server)/'   # regex on relative paths
 
 # create the bucket once (uniform access, same region as the VM)
 if ! gcloud storage buckets describe "gs://$BUCKET" >/dev/null 2>&1; then

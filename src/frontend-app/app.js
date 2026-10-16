@@ -34,24 +34,25 @@ function barChart(daily, w = 640, h = 160) {
   const max = Math.max(1, ...daily.map((d) => d.posts));
   const bw = w / daily.length;
   const bars = daily.map((d, i) => {
-    const hr = (((d.hn || 0) + (d.kaggle || 0) + (d.hf || 0)) / max) * (h - 20), hx = ((d.arxiv || 0) / max) * (h - 20);
+    const hr = (((d.hn || 0) + (d.hf || 0)) / max) * (h - 20), hx = ((d.arxiv || 0) / max) * (h - 20);
     return `<rect class="bar" x="${i * bw}" y="${h - 14 - hr}" width="${bw - 1}" height="${hr}"><title>${d.day}: ${d.posts} posts</title></rect>
             <rect class="barx" x="${i * bw}" y="${h - 14 - hr - hx}" width="${bw - 1}" height="${hx}"/>`;
   }).join("");
   const first = daily[0]?.day ?? "", last = daily.at(-1)?.day ?? "";
   return `<svg class="chart" width="100%" viewBox="0 0 ${w} ${h}">${bars}
     <text x="0" y="${h - 2}">${first}</text><text x="${w}" y="${h - 2}" text-anchor="end">${last}</text></svg>
-    <div class="small muted">daily posts · dark = HN / Kaggle / Hugging Face, light = arXiv papers</div>`;
+    <div class="small muted">daily posts · dark = Hacker News / Hugging Face, light = arXiv papers</div>`;
 }
 
 function trendCard(t, watch) {
+  // confidence = LSTM probability that the topic grows >= 1.3x in the next 7 days (the ranking model)
   const conf = t.confidence == null ? "n/a" : `${Math.round(100 * t.confidence)}%`;
   return `<div class="card">
     <h3><span class="rank">#${t.rank}</span><a href="#/topic/${t.topic_id}">${esc(t.label)}</a></h3>
     ${spark(t.sparkline_28d)}
     <div class="stats">
-      <span>score <b>${t.trend_score.toFixed(2)}</b></span>
-      <span>confidence <b>${conf}</b></span>
+      <span>P(grow) <b>${conf}</b></span>
+      <span>rule score <b>${t.rule_score == null ? "–" : t.rule_score.toFixed(2)}</b></span>
       <span>7d posts <b>${t.volume_7d}</b></span>
       <span class="${t.growth_wow >= 0 ? "up" : "down"}">WoW <b>${pct(t.growth_wow)}</b></span>
       <span>${t.unique_authors_7d} authors</span>
@@ -71,9 +72,8 @@ async function dashboard() {
   const items = data.topics.filter((t) => inArea(t, area));
   $app.innerHTML = `
     <h1>Emerging AI/ML research trends</h1>
-    <div class="muted">as of ${esc(data.asof)} · model ${esc(data.model_version)} · snapshot ${esc(data.snapshot_id)}
-      · sources ${Object.entries(data.platforms || {}).map(([k, v]) => `${esc(k)} ${v}`).join(", ")}</div>
-    ${data.synthetic_data ? `<p class="err small">Showing the SYNTHETIC sample dataset (no API data collected yet) – posts, links and authors are generated.</p>` : ""}
+    <div class="muted">as of ${esc(data.asof)} · model ${esc(data.model_version)} · ranked by ${esc(data.ranked_by === "lstm" ? "LSTM P(grow)" : "rule score (LSTM not trained yet)")}
+      · snapshot ${esc(data.snapshot_id)} · sources ${Object.entries(data.platforms || {}).map(([k, v]) => `${esc(k)} ${v}`).join(", ")}</div>
     <div class="filters">
       <label>Research area <select id="area">${Object.keys(AREAS).map((a) => `<option ${a === area ? "selected" : ""}>${a}</option>`).join("")}</select></label>
       <label>Forecast horizon <select disabled title="MS3: prediction model"><option>1 week</option><option>2 weeks</option></select></label>
@@ -95,7 +95,7 @@ async function topicDetail(id) {
     <h1>${esc(d.topic.label)}</h1>
     <div class="chips">${d.topic.keywords.map((k) => `<span class="chip">${esc(k)}</span>`).join("")}</div>
     <div class="stats">
-      <span>trend score <b>${t.trend_score ?? "–"}</b></span><span>7d posts <b>${t.volume_7d ?? "–"}</b></span>
+      <span>P(grow) <b>${t.confidence != null ? Math.round(100 * t.confidence) + "%" : "–"}</b></span><span>7d posts <b>${t.volume_7d ?? "–"}</b></span>
       <span>WoW <b>${t.growth_wow != null ? pct(t.growth_wow) : "–"}</b></span><span>${d.topic.size} posts total</span>
       <span>sources: ${Object.entries(d.topic.platforms).map(([k, v]) => `${k} ${v}`).join(", ")}</span>
     </div>
@@ -135,9 +135,9 @@ async function researcher() {
   const persona = sessionStorage.getItem("persona") || "llm";
   const [data, wl] = await Promise.all([get("/api/trends?limit=50"), get("/api/watchlist")]);
   WATCH = new Set(wl.topic_ids);
-  // persona re-ranking (placeholder): boost topics in the persona's area, keep trend order otherwise
-  const ranked = [...data.topics].map((t) => ({ ...t, _s: t.trend_score + (inArea(t, persona) ? 2 : 0) }))
-    .sort((a, b) => b._s - a._s).map((t, i) => ({ ...t, rank: i + 1 }));
+  // persona re-ranking (placeholder): topics in the persona's area first, the model's order otherwise
+  const ranked = [...data.topics].map((t) => ({ ...t, _s: (inArea(t, persona) ? 1 : 0) }))
+    .sort((a, b) => b._s - a._s || a.rank - b.rank).map((t, i) => ({ ...t, rank: i + 1 }));
   $app.innerHTML = `
     <h1>Researcher view</h1>
     <div class="muted">Re-ranks the same topics for a research persona and lets you keep a watchlist (stored in the API for now; per-user storage in MS3).</div>
