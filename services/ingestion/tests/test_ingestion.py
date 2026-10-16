@@ -43,3 +43,10 @@ def test_unimplemented_and_failing_sources_are_skipped(tmp_path, monkeypatch):
     assert total == 1 and sources == {"ok": "api", "todo": "not_implemented", "broken": "failed"}
     with pytest.raises(RuntimeError):
         ing.collect_real(cfg, "api", tmp_path, ing.Manifest(snapshot_id="t", stage="raw"))
+
+
+def test_no_sample_fallback_when_a_source_ran_but_had_nothing_new():
+    assert ing.needs_sample_fallback({}, 0)                                   # sample mode / nothing enabled
+    assert ing.needs_sample_fallback({"arxiv": "not_implemented", "hackernews": "failed"}, 0)
+    assert not ing.needs_sample_fallback({"hackernews": "empty"}, 0)          # incremental run, all days done
+    assert not ing.needs_sample_fallback({"hackernews": "api"}, 12)
