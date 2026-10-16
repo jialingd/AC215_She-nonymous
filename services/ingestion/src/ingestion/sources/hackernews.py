@@ -182,8 +182,18 @@ def day_blocks(days: list[date], chunk: int) -> list[list[date]]:
     return blocks
 
 
+def _parse(url: str):
+    """urlparse that never raises: HN text contains broken links such as 'http://[foo' (-> 'Invalid IPv6 URL')."""
+    try:
+        p = urlparse(url)
+        p.hostname  # noqa: B018 - raises ValueError for malformed netlocs
+        return p
+    except ValueError:
+        return urlparse("")
+
+
 def host_of(url: str) -> str:
-    h = (urlparse(url).hostname or "").lower()
+    h = (_parse(url).hostname or "").lower()
     return h[4:] if h.startswith("www.") else h
 
 
@@ -278,7 +288,7 @@ def link_type(url: str, research: list[str], ai_domains: list[str], ai_tlds: lis
 
 def url_words(url: str) -> str:
     """Host + path of a URL as plain words: github.com/ggml-org/llama.cpp -> 'github.com ggml org llama.cpp'."""
-    p = urlparse(url)
+    p = _parse(url)
     return re.sub(r"[/_\-+=?&#%]+", " ", f"{p.hostname or ''} {unquote(p.path)}")
 
 
@@ -466,12 +476,17 @@ def collect(cfg: dict) -> Iterable[dict]:
     for block in day_blocks(days, cfg.get("chunk_days", 7)):
         start = int(datetime(block[0].year, block[0].month, block[0].day, tzinfo=timezone.utc).timestamp())
         end = int(datetime(block[-1].year, block[-1].month, block[-1].day, tzinfo=timezone.utc).timestamp()) + 86400
-        hits = _fetch_range(start, end, min_points)
-        candidates = apply_tiers(hits, high_q, mid_q, rate)  # sample BEFORE the (costlier) AI checks
-        kept = _classify(candidates, cfg, scorer, pattern)
-        add_day_rank(kept)
-        for h in kept:
-            yield _record(h, ai_domains)
+        try:
+            hits = _fetch_range(start, end, min_points)
+            candidates = apply_tiers(hits, high_q, mid_q, rate)  # sample BEFORE the (costlier) AI checks
+            kept = _classify(candidates, cfg, scorer, pattern)
+            add_day_rank(kept)
+            records = [_record(h, ai_domains) for h in kept]
+        except Exception as e:  # noqa: BLE001 - one bad block must not lose the whole backfill
+            log.error("HN %s..%s failed (%s: %s) -> not marked done, retried next run", block[0], block[-1],
+                      type(e).__name__, e)
+            continue
+        yield from records
         mark_done(d.isoformat() for d in block)
         by_rule: dict[str, int] = {}
         for h in kept:
