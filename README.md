@@ -124,7 +124,7 @@ Data sources (one collector module each in `services/ingestion/src/ingestion/sou
 
 | Source | Status | `.env` |
 |---|---|---|
-| Hacker News | ✅ implemented | none |
+| Hacker News | ✅ implemented: AI/ML stories that **link to research** (arXiv, Hugging Face, OpenReview, NeurIPS / ICML / ICLR; arXiv-linked stories need an AI/ML arXiv category or an AI/ML title) + their comments, **from the past 3 years up to 30 days ago** so points and comments have settled; fetched nightly and incrementally (`just schedule`) | none |
 | arXiv | interface ready, collector in progress | none |
 | Meta Kaggle | interface ready, collector in progress | `KAGGLE_USERNAME`, `KAGGLE_KEY` |
 | Hugging Face | interface ready, collector in progress | `HF_TOKEN` (optional) |

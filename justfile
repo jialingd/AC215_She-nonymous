@@ -76,6 +76,10 @@ test-local *args:
 local:
     EMBEDDING_BACKEND=tfidf INGESTION_MODE=sample bash scripts/run_local.sh
 
+# install the nightly cron job on the VM (runs `just pipeline` every night; HN is fetched incrementally)
+schedule:
+    bash scripts/install_cron.sh
+
 # ---- GCP: Artifact Registry (container images) + Cloud Storage (data & model artifacts) ----
 # Settings come from .env: GCP_PROJECT, GCP_REGION, GAR_REPO, GCS_BUCKET. See scripts/README.md.
 
