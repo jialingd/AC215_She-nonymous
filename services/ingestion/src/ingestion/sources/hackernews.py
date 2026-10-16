@@ -2,44 +2,49 @@
 
 What is collected (configs/pipeline.yaml -> ingestion.hackernews)
 ------------------------------------------------------------------
-1. LINK FILTER (required): the story URL, or a link inside the text of an Ask/Show HN post, points to
-   arXiv, Hugging Face, OpenReview or the NeurIPS / ICML / ICLR sites (`link_domains`).
-2. AI/ML FILTER (no hand-written topic keyword list per query). A linked story is kept if ANY of:
-     domain          it links to Hugging Face / OpenReview / a conference site (AI/ML by construction)
-     arxiv_category  a linked arXiv paper carries an AI/ML category tag (`arxiv_categories`, e.g. cs.LG)
-     title_keyword   the HN title mentions AI/ML (`title_terms`: AI, ML, LLM, GPT, neural, diffusion ...)
-   arXiv stories that pass none of them (physics, math, ...) are dropped. If the arXiv lookup fails,
-   a story without an AI title is kept and marked `ai_check: "unverified"` instead of being lost.
-3. `min_points`: drops submissions nobody upvoted (1 point = only the submitter's own vote).
-4. All comments of each kept story (one /items request per story, up to `max_comments_per_story`).
+STORIES ONLY, no comment text: popularity is measured by `points`, `num_comments` and `day_rank`.
+
+1. POPULARITY: only stories with at least `min_points` (10) points.
+2. ANY LINK: blogs, news, GitHub, papers or Ask/Show HN text. `link_type` records what was linked
+   (research / github / ai_org / social / text / web).
+3. AI/ML ONLY. A story is kept if the first rule that applies says so (`ai_check`):
+     domain          links to Hugging Face, OpenReview, NeurIPS / ICML / ICLR / PMLR or an AI lab site
+                     (`ai_domains`, e.g. openai.com, anthropic.com, deepmind.google)
+     arxiv_category  links to an arXiv paper whose category tag is AI/ML (`arxiv_categories`, e.g. cs.LG)
+     keyword         title or link URL contains an AI/ML term as a whole word (`ai_terms`: AI, LLM, GPT,
+                     diffusion, RLHF, Llama, Claude, vLLM, ...). Add missed names to the list in the config.
+     semantic        no keyword, but the title is close to AI/ML descriptions (`semantic_anchors`) in
+                     MiniLM embedding space: cosine >= `semantic_threshold`. Catches new wording; the score
+                     is stored in `ai_score` so the threshold can be tuned (scripts/eval_hn_filter.py).
+   arXiv papers in other fields (physics, math, ...) without an AI keyword / score are dropped.
 
 WHEN: a lagged window, `window_start_days_ago` (1095 = 3 years) .. `window_end_days_ago` (30). Posts
-younger than 30 days are not collected yet, so their points / comment counts have settled and new posts
-are not undercounted. Collected days are remembered in data/state/hackernews_days.json: the first run
-backfills the 3 years (queried in `chunk_days` blocks), and every nightly run (cron, `just schedule`) only
-fetches the day that has just turned 30 days old. HN posts every day, weekends included.
+younger than 30 days are not collected yet, so their points / comment counts have settled. Collected days
+are remembered in data/state/hackernews_days.json: the first run backfills the 3 years (queried in
+`chunk_days` blocks), every nightly run (cron, `just schedule`) fetches the day that just turned 30 days old.
+HN posts every day, weekends included. HN has no topic tags (only story / ask_hn / show_hn / job / poll);
+only stories are queried, so job ads and polls are excluded and Ask/Show HN are kept (`hn_type`).
 
-SIGNALS kept per story: points, num_comments (and the comments themselves), day_rank (rank by points
-among that day's collected stories), hn_type (story / ask_hn / show_hn). HN's historical front-page
-position is not available from any public API, so day_rank is our rank signal.
-
-Record (one per story or comment):
+Record (one per story):
     id            str   Algolia objectID
-    kind          str   "post" | "comment"
-    title         str   story title (for comments: the parent story's title)
-    text          str   story text or comment body (HTML)
+    kind          str   "post"
+    title         str
+    text          str   Ask/Show HN text (HTML), usually empty for link posts
     author        str
     created_utc   int   unix seconds
-    points        int   story points (comments: 0, HN hides comment scores)
-    num_comments  int   story comment count (comments: 0)
-    day_rank      int | None   story rank by points within its UTC day (comments: parent's rank)
-    hn_type       str   "story" | "ask_hn" | "show_hn" | "comment"
-    url           str   linked URL (stories) / parent story URL (comments)
+    points        int   popularity signal
+    num_comments  int   popularity signal (count only, comment texts are not collected)
+    day_rank      int   rank by points among that day's collected AI/ML stories (1 = most points)
+    hn_type       str   "story" | "ask_hn" | "show_hn"
+    url           str   linked URL ("" for Ask HN)
+    domain        str   host of the linked URL, e.g. "github.com"
+    link_type     str   "research" | "github" | "ai_org" | "social" | "text" | "web"
+    link_domains  list[str]  research domains linked, e.g. ["arxiv.org"]
+    arxiv_ids     list[str]  arXiv ids linked
+    ai_check      str   "domain" | "arxiv_category" | "keyword" | "semantic" | "unverified"
+    ai_score      float | None  semantic similarity to the AI/ML anchors (None if not computed)
     permalink     str   https://news.ycombinator.com/item?id=...
-    story_id      int | None   parent story (comments)
-    link_domains  list[str]    research domains linked by the (parent) story, e.g. ["arxiv.org"]
-    arxiv_ids     list[str]    arXiv ids linked by the (parent) story
-    ai_check      str   "domain" | "arxiv_category" | "title_keyword" | "unverified"
+    story_id      None  (kept for schema compatibility)
     collected_day str   "YYYY-MM-DD" (UTC day the story was created)
     synthetic     bool  False
 """
@@ -53,26 +58,59 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from rp_common import DATA_ROOT, get_logger
 
 log = get_logger("ingestion")
 HN_SEARCH = "https://hn.algolia.com/api/v1/search_by_date"
-HN_ITEM = "https://hn.algolia.com/api/v1/items/{}"
 ARXIV_API = "http://export.arxiv.org/api/query"
 ARXIV_ID_RE = re.compile(r"arxiv\.org/(?:abs|pdf|html)/(\d{4}\.\d{4,5})", re.I)
 URL_IN_TEXT_RE = re.compile(r"https?://[^\s\"'<>]+", re.I)
-DEFAULT_DOMAINS = ["arxiv.org", "huggingface.co", "hf.co", "openreview.net", "neurips.cc",
-                   "papers.nips.cc", "nips.cc", "icml.cc", "proceedings.mlr.press", "iclr.cc"]
+
+RESEARCH_DOMAINS = ["arxiv.org", "huggingface.co", "hf.co", "openreview.net", "neurips.cc", "papers.nips.cc",
+                    "nips.cc", "icml.cc", "proceedings.mlr.press", "iclr.cc"]
+DEFAULT_AI_DOMAINS = ["huggingface.co", "hf.co", "openreview.net", "neurips.cc", "papers.nips.cc", "nips.cc",
+                      "icml.cc", "proceedings.mlr.press", "iclr.cc", "openai.com", "anthropic.com",
+                      "deepmind.google", "deepmind.com", "ai.meta.com", "ai.google.dev", "mistral.ai", "x.ai",
+                      "cohere.com", "stability.ai", "deepseek.com", "ollama.com", "together.ai", "replicate.com",
+                      "perplexity.ai", "midjourney.com", "runwayml.com", "lmsys.org", "lmarena.ai",
+                      "paperswithcode.com", "kaggle.com", "wandb.ai"]
 DEFAULT_CATEGORIES = ["cs.LG", "cs.CL", "cs.CV", "cs.AI", "cs.RO", "cs.IR", "cs.NE", "stat.ML"]
-DEFAULT_TITLE_TERMS = [
-    "ai", "a.i.", "ml", "llm", "llms", "gpt", "artificial intelligence", "machine learning", "deep learning",
-    "neural", "transformer", "transformers", "language model", "language models", "diffusion",
-    "reinforcement learning", "rlhf", "agent", "agents", "agentic", "embedding", "embeddings",
-    "fine-tuning", "finetuning", "lora", "rag", "multimodal", "vision-language", "vlm", "chatbot",
-    "bert", "mixture of experts", "moe", "reasoning model", "pretraining", "computer vision",
+DEFAULT_AI_TERMS = [
+    # field / techniques
+    "ai", "a.i.", "ml", "agi", "artificial intelligence", "machine learning", "deep learning", "neural",
+    "neural network", "neural networks", "llm", "llms", "slm", "language model", "language models",
+    "foundation model", "foundation models", "transformer", "transformers", "diffusion", "gan", "gans",
+    "reinforcement learning", "rlhf", "dpo", "fine-tuning", "fine-tune", "finetuning", "fine tuning", "lora",
+    "qlora", "quantization", "distillation", "embedding", "embeddings", "vector database", "rag",
+    "retrieval-augmented", "agentic", "ai agent", "ai agents", "multimodal", "vlm", "vision-language",
+    "computer vision", "nlp", "natural language processing", "speech recognition", "text-to-speech",
+    "text-to-image", "text-to-video", "image generation", "chatbot", "chatbots", "prompt engineering",
+    "prompt injection", "jailbreak", "hallucination", "hallucinations", "interpretability",
+    "mixture of experts", "moe", "reasoning model", "reasoning models", "chain-of-thought", "pretraining",
+    "pre-training", "tokenizer", "backpropagation", "gradient descent", "superintelligence",
+    # tools / libraries
+    "pytorch", "tensorflow", "jax", "onnx", "ggml", "gguf", "llama.cpp", "vllm", "ollama", "langchain",
+    "llamaindex", "hugging face", "huggingface", "stable diffusion", "comfyui",
+    # models / products / labs
+    "gpt", "chatgpt", "openai", "anthropic", "claude", "gemma", "deepmind", "llama", "mistral", "mixtral",
+    "deepseek", "qwen", "copilot", "codex", "sora", "midjourney", "dall-e", "alphafold", "alphago",
+    "alphazero", "bert", "nanogpt", "whisper.cpp",
+    # ambiguous names only as phrases ("Gemini protocol", "to grok", conda's mamba are not AI)
+    "google gemini", "gemini pro", "gemini flash", "gemini ultra", "gemini api", "gemini cli", "grok 3",
+    "grok 4", "xai grok", "mamba model", "mamba architecture",
 ]
+DEFAULT_ANCHORS = [
+    "machine learning research paper", "a new large language model release", "training deep neural networks",
+    "AI agents built on language models", "generative AI for images, video or music",
+    "computer vision model", "reinforcement learning", "AI safety and alignment",
+    "open-source AI model weights", "running LLM inference on GPUs", "AI coding assistant",
+    "speech recognition and text-to-speech models", "benchmarking AI models", "artificial intelligence policy",
+]
+GITHUB_HOSTS = ["github.com", "gitlab.com", "github.io"]
+SOCIAL_HOSTS = ["twitter.com", "x.com", "reddit.com", "youtube.com", "youtu.be", "bsky.app", "mastodon.social",
+                "threads.net", "linkedin.com"]
 
 
 # --------------------------------------------------------------------------- HTTP
@@ -83,7 +121,7 @@ def _get(url: str, params: dict | None = None, retries: int = 3) -> bytes:
     full = f"{url}?{urllib.parse.urlencode(params)}" if params else url
     for attempt in range(retries):
         try:
-            req = urllib.request.Request(full, headers={"User-Agent": "researchpulse/0.4 (AC215 course project)"})
+            req = urllib.request.Request(full, headers={"User-Agent": "researchpulse/0.5 (AC215 course project)"})
             with urllib.request.urlopen(req, timeout=30) as r:
                 return r.read()
         except Exception as e:  # noqa: BLE001
@@ -119,14 +157,25 @@ def day_blocks(days: list[date], chunk: int) -> list[list[date]]:
     return blocks
 
 
+def host_of(url: str) -> str:
+    h = (urlparse(url).hostname or "").lower()
+    return h[4:] if h.startswith("www.") else h
+
+
+def host_in(host: str, domains: list[str]) -> str | None:
+    """The domain that `host` equals or is a subdomain of, else None."""
+    for d in domains:
+        if host == d or host.endswith("." + d):
+            return d
+    return None
+
+
 def research_links(urls: Iterable[str], domains: list[str]) -> list[str]:
-    """Research domains linked by any of the urls (host equals the domain or is a subdomain of it)."""
     found = []
     for u in urls:
-        host = (urlparse(u).hostname or "").lower()
-        for d in domains:
-            if (host == d or host.endswith("." + d)) and d not in found:
-                found.append(d)
+        d = host_in(host_of(u), domains)
+        if d and d not in found:
+            found.append(d)
     return found
 
 
@@ -144,27 +193,50 @@ def is_ai_paper(categories: list[str], allowed: list[str]) -> bool:
     return any(c in allowed for c in categories)
 
 
-def title_is_ai(title: str, terms: list[str]) -> bool:
-    """Whole-word / whole-phrase match, case-insensitive ("AI" matches, "said" or "email" do not)."""
-    t = (title or "").lower()
-    return any(re.search(r"(?<![\w.])" + re.escape(term) + r"(?![\w])", t) for term in terms)
+def link_type(url: str, research: list[str], ai_domains: list[str]) -> str:
+    if not url:
+        return "text"
+    h = host_of(url)
+    if host_in(h, research):
+        return "research"
+    if host_in(h, GITHUB_HOSTS):
+        return "github"
+    if host_in(h, ai_domains):
+        return "ai_org"
+    if host_in(h, SOCIAL_HOSTS):
+        return "social"
+    return "web"
 
 
-def hn_type(tags: list[str]) -> str:
-    return "ask_hn" if "ask_hn" in tags else "show_hn" if "show_hn" in tags else "story"
+def url_words(url: str) -> str:
+    """Host + path of a URL as plain words: github.com/ggml-org/llama.cpp -> 'github.com ggml org llama.cpp'."""
+    p = urlparse(url)
+    return re.sub(r"[/_\-+=?&#%]+", " ", f"{p.hostname or ''} {unquote(p.path)}")
 
 
-def ai_check(links: list[str], arxiv_ids: list[str], title: str, cats: dict | None,
-             allowed: list[str], terms: list[str]) -> str | None:
-    """Why a research-linked story counts as AI/ML, or None if it does not (-> dropped)."""
-    if not set(links) <= {"arxiv.org"}:
+def compile_terms(terms: list[str]) -> re.Pattern:
+    """One case-insensitive whole-word / whole-phrase regex ("AI" matches, "said" / "email" do not)."""
+    alts = sorted({re.escape(t.lower()) for t in terms}, key=len, reverse=True)
+    return re.compile(r"(?<![\w.])(?:" + "|".join(alts) + r")(?![\w])", re.I)
+
+
+def has_ai_term(text: str, pattern: re.Pattern) -> bool:
+    return bool(pattern.search(text or ""))
+
+
+def ai_check(*, domain_hit: bool, arxiv_ids: list[str], cats: dict | None, allowed: list[str],
+             keyword_hit: bool, score: float | None, threshold: float) -> str | None:
+    """Why a story counts as AI/ML, or None if it does not (-> dropped). First matching rule wins."""
+    if domain_hit:
         return "domain"
-    if cats is not None and any(is_ai_paper(cats.get(a, []), allowed) for a in arxiv_ids):
+    if arxiv_ids and cats is not None and any(is_ai_paper(cats.get(a, []), allowed) for a in arxiv_ids):
         return "arxiv_category"
-    if title_is_ai(title, terms):
-        return "title_keyword"
-    if cats is None or not arxiv_ids:
-        return "unverified"
+    if keyword_hit:
+        return "keyword"
+    if score is not None and score >= threshold:
+        return "semantic"
+    if arxiv_ids and cats is None:
+        return "unverified"  # arXiv lookup failed: keep rather than silently lose a paper story
     return None
 
 
@@ -176,17 +248,6 @@ def add_day_rank(stories: list[dict]) -> None:
     for group in by_day.values():
         for i, s in enumerate(sorted(group, key=lambda s: -(s.get("points") or 0)), start=1):
             s["_rank"] = i
-
-
-def flatten_comments(node: dict, limit: int) -> list[dict]:
-    """Depth-first list of the comments in an /items/<id> tree (skips deleted ones)."""
-    out, stack = [], list(reversed(node.get("children") or []))
-    while stack and len(out) < limit:
-        c = stack.pop()
-        if c.get("type") == "comment" and c.get("text"):
-            out.append(c)
-        stack.extend(reversed(c.get("children") or []))
-    return out
 
 
 # --------------------------------------------------------------------------- state
@@ -205,7 +266,7 @@ def mark_done(days: Iterable[str]) -> None:
     p.write_text(json.dumps(sorted(load_done() | set(days)), indent=0))
 
 
-# --------------------------------------------------------------------------- arXiv category lookup
+# --------------------------------------------------------------------------- external lookups
 def arxiv_categories(ids: list[str]) -> dict[str, list[str]]:
     """{arxiv_id: [categories]} via the arXiv API, 100 ids per request (1 request / 3 s policy)."""
     import xml.etree.ElementTree as ET
@@ -222,87 +283,101 @@ def arxiv_categories(ids: list[str]) -> dict[str, list[str]]:
     return out
 
 
-# --------------------------------------------------------------------------- collection
-def _stories_in_range(first: date, last: date, domains: list[str], min_points: int) -> list[dict]:
-    """Stories created in [first, last] (UTC days) that link to a research domain."""
-    start = int(datetime(first.year, first.month, first.day, tzinfo=timezone.utc).timestamp())
-    end = int(datetime(last.year, last.month, last.day, tzinfo=timezone.utc).timestamp()) + 86400
-    seen, stories = set(), []
-    for d in domains:
-        page = 0
-        while True:
-            data = _get_json(HN_SEARCH, {
-                "query": d, "tags": "story", "restrictSearchableAttributes": "url,story_text",
-                "numericFilters": f"created_at_i>={start},created_at_i<{end},points>={min_points}",
-                "hitsPerPage": 1000, "page": page,
-            })
-            for h in data.get("hits", []):
-                if h["objectID"] in seen:
-                    continue
-                urls = story_urls(h)
-                links = research_links(urls, domains)
-                if links:  # Algolia matches tokens loosely: keep only real links to research domains
-                    seen.add(h["objectID"])
-                    day = datetime.fromtimestamp(h["created_at_i"], tz=timezone.utc).date().isoformat()
-                    stories.append({**h, "_links": links, "_arxiv": arxiv_ids_in(urls), "_day": day})
-            page += 1
-            if page >= data.get("nbPages", 0):
-                break
-            time.sleep(0.2)
-        time.sleep(0.2)
-    return stories
+class SemanticScorer:
+    """Max cosine similarity of a title to the AI/ML anchor sentences (MiniLM via fastembed).
 
+    If the model cannot be loaded (no network on first run, etc.) scoring is disabled and the
+    keyword rules still apply; the run logs a warning instead of failing.
+    """
 
-def _ai_filter(stories: list[dict], allowed: list[str], terms: list[str]) -> list[dict]:
-    need = sorted({a for s in stories if set(s["_links"]) <= {"arxiv.org"} for a in s["_arxiv"]})
-    cats: dict[str, list[str]] | None = {}
-    if need:
+    def __init__(self, anchors: list[str], model: str):
+        self.ok, self._anchors = False, None
         try:
-            cats = arxiv_categories(need)
+            import numpy as np
+            from rp_common.embeddings import Embedder
+
+            self._np = np
+            self._emb = Embedder("fastembed", model)
+            self._anchors = self._unit(self._emb.embed(anchors))
+            self.ok = True
         except Exception as e:  # noqa: BLE001
-            log.warning("arXiv category lookup failed (%s): using the title check only", e)
+            log.warning("semantic AI check disabled (%s): keyword / domain rules only", e)
+
+    def _unit(self, m):
+        return m / (self._np.linalg.norm(m, axis=1, keepdims=True) + 1e-9)
+
+    def scores(self, titles: list[str]) -> list[float | None]:
+        if not self.ok or not titles:
+            return [None] * len(titles)
+        sims = self._unit(self._emb.embed(titles)) @ self._anchors.T
+        return [round(float(x), 4) for x in sims.max(axis=1)]
+
+
+# --------------------------------------------------------------------------- collection
+def _fetch_range(start: int, end: int, min_points: int) -> list[dict]:
+    """All stories with created_at in [start, end) and points >= min_points (splits ranges > 1000 hits)."""
+    params = {"tags": "story", "hitsPerPage": 1000,
+              "numericFilters": f"created_at_i>={start},created_at_i<{end},points>={min_points}"}
+    data = _get_json(HN_SEARCH, {**params, "page": 0})
+    time.sleep(0.2)
+    if data.get("nbHits", 0) > 1000 and end - start > 3600:  # Algolia returns at most 1000 hits per query
+        mid = (start + end) // 2
+        return _fetch_range(start, mid, min_points) + _fetch_range(mid, end, min_points)
+    return data.get("hits", [])
+
+
+def _classify(hits: list[dict], cfg: dict, scorer: SemanticScorer, pattern: re.Pattern) -> list[dict]:
+    ai_domains = cfg.get("ai_domains") or DEFAULT_AI_DOMAINS
+    allowed = cfg.get("arxiv_categories") or DEFAULT_CATEGORIES
+    threshold = float(cfg.get("semantic_threshold", 0.45))
+    for h in hits:
+        urls = story_urls(h)
+        h["_links"] = research_links(urls, RESEARCH_DOMAINS)
+        h["_arxiv"] = arxiv_ids_in(urls)
+        h["_domain_hit"] = any(host_in(host_of(u), ai_domains) for u in urls)
+        h["_kw"] = has_ai_term(f"{h.get('title') or ''} {' '.join(url_words(u) for u in urls)}", pattern)
+        h["_day"] = datetime.fromtimestamp(h["created_at_i"], tz=timezone.utc).date().isoformat()
+    need_ids = sorted({a for h in hits if not h["_domain_hit"] for a in h["_arxiv"]})
+    cats: dict | None = {}
+    if need_ids:
+        try:
+            cats = arxiv_categories(need_ids)
+        except Exception as e:  # noqa: BLE001
+            log.warning("arXiv category lookup failed (%s)", e)
             cats = None
+    # semantic score only where no cheaper rule already decided
+    todo = [h for h in hits if not (h["_domain_hit"] or h["_kw"])]
+    for h, s in zip(todo, scorer.scores([h.get("title") or "" for h in todo])):
+        h["_score"] = s
     kept = []
-    for s in stories:
-        why = ai_check(s["_links"], s["_arxiv"], s.get("title") or "", cats, allowed, terms)
+    for h in hits:
+        why = ai_check(domain_hit=h["_domain_hit"], arxiv_ids=h["_arxiv"], cats=cats, allowed=allowed,
+                       keyword_hit=h["_kw"], score=h.get("_score"), threshold=threshold)
         if why:
-            s["_ai_check"] = why
-            kept.append(s)
+            h["_ai_check"] = why
+            kept.append(h)
     return kept
 
 
-def _base(s: dict) -> dict:
-    return {"url": s.get("url") or "", "link_domains": s["_links"], "arxiv_ids": s["_arxiv"],
-            "ai_check": s["_ai_check"], "day_rank": s["_rank"], "collected_day": s["_day"], "synthetic": False}
-
-
-def _story_record(s: dict) -> dict:
+def _record(h: dict, ai_domains: list[str]) -> dict:
+    tags = h.get("_tags") or []
+    url = h.get("url") or ""
     return {
-        "id": s["objectID"], "kind": "post", "title": s.get("title") or "",
-        "text": s.get("story_text") or "", "author": s.get("author"), "created_utc": s["created_at_i"],
-        "points": s.get("points") or 0, "num_comments": s.get("num_comments") or 0,
-        "hn_type": hn_type(s.get("_tags") or []),
-        "permalink": f"https://news.ycombinator.com/item?id={s['objectID']}", "story_id": None, **_base(s),
+        "id": h["objectID"], "kind": "post", "title": h.get("title") or "", "text": h.get("story_text") or "",
+        "author": h.get("author"), "created_utc": h["created_at_i"], "points": h.get("points") or 0,
+        "num_comments": h.get("num_comments") or 0, "day_rank": h["_rank"],
+        "hn_type": "ask_hn" if "ask_hn" in tags else "show_hn" if "show_hn" in tags else "story",
+        "url": url, "domain": host_of(url), "link_type": link_type(url, RESEARCH_DOMAINS, ai_domains),
+        "link_domains": h["_links"], "arxiv_ids": h["_arxiv"], "ai_check": h["_ai_check"],
+        "ai_score": h.get("_score"), "permalink": f"https://news.ycombinator.com/item?id={h['objectID']}",
+        "story_id": None, "collected_day": h["_day"], "synthetic": False,
     }
 
 
-def _comments(s: dict, limit: int) -> list[dict]:
-    if not s.get("num_comments"):
-        return []
-    tree = _get_json(HN_ITEM.format(s["objectID"]))
-    time.sleep(0.1)
-    return [{
-        "id": str(c["id"]), "kind": "comment", "title": s.get("title") or "", "text": c.get("text") or "",
-        "author": c.get("author"), "created_utc": c.get("created_at_i"), "points": 0, "num_comments": 0,
-        "hn_type": "comment", "permalink": f"https://news.ycombinator.com/item?id={c['id']}",
-        "story_id": int(s["objectID"]), **_base(s),
-    } for c in flatten_comments(tree, limit)]
-
-
 def collect(cfg: dict) -> Iterable[dict]:
-    domains = cfg.get("link_domains") or DEFAULT_DOMAINS
-    allowed = cfg.get("arxiv_categories") or DEFAULT_CATEGORIES
-    terms = [t.lower() for t in (cfg.get("title_terms") or DEFAULT_TITLE_TERMS)]
+    ai_domains = cfg.get("ai_domains") or DEFAULT_AI_DOMAINS
+    pattern = compile_terms(cfg.get("ai_terms") or DEFAULT_AI_TERMS)
+    min_points = int(cfg.get("min_points", 10))
     today = datetime.now(timezone.utc).date()
     days = target_days(today, cfg.get("window_start_days_ago", 1095), cfg.get("window_end_days_ago", 30),
                        set() if os.environ.get("HN_FORCE_REFETCH") == "1" else load_done())
@@ -310,18 +385,20 @@ def collect(cfg: dict) -> Iterable[dict]:
     if not days:
         log.info("HN: every day in the window is already collected -> nothing to do")
         return
-    log.info("HN: collecting %d day(s) %s .. %s", len(days), days[0], days[-1])
+    log.info("HN: collecting %d day(s) %s .. %s (points >= %d)", len(days), days[0], days[-1], min_points)
+    scorer = SemanticScorer(cfg.get("semantic_anchors") or DEFAULT_ANCHORS,
+                            cfg.get("embedding_model", "sentence-transformers/all-MiniLM-L6-v2"))
     for block in day_blocks(days, cfg.get("chunk_days", 7)):
-        stories = _ai_filter(_stories_in_range(block[0], block[-1], domains, cfg.get("min_points", 2)),
-                             allowed, terms)
-        add_day_rank(stories)
-        n_comments = 0
-        for s in stories:
-            yield _story_record(s)
-            if cfg.get("include_comments", True):
-                for c in _comments(s, cfg.get("max_comments_per_story", 50)):
-                    n_comments += 1
-                    yield c
+        start = int(datetime(block[0].year, block[0].month, block[0].day, tzinfo=timezone.utc).timestamp())
+        end = int(datetime(block[-1].year, block[-1].month, block[-1].day, tzinfo=timezone.utc).timestamp()) + 86400
+        hits = _fetch_range(start, end, min_points)
+        kept = _classify(hits, cfg, scorer, pattern)
+        add_day_rank(kept)
+        for h in kept:
+            yield _record(h, ai_domains)
         mark_done(d.isoformat() for d in block)
-        log.info("HN %s..%s: %d research-linked AI/ML stories, %d comments", block[0], block[-1],
-                 len(stories), n_comments)
+        by_rule: dict[str, int] = {}
+        for h in kept:
+            by_rule[h["_ai_check"]] = by_rule.get(h["_ai_check"], 0) + 1
+        log.info("HN %s..%s: %d stories >= %d points, %d AI/ML kept %s", block[0], block[-1], len(hits),
+                 min_points, len(kept), by_rule)
