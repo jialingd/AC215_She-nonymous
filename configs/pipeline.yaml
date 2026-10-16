@@ -8,14 +8,22 @@ ingestion:
   # "sample": always use the synthetic sample (offline demo / tests).
   # Each source writes data/raw/<sid>/<name>.jsonl; record formats: services/ingestion/README.md
   mode: auto
-  hackernews:    # official HN Algolia API, free, no key  (IMPLEMENTED)
+  hackernews:    # official HN Algolia API, free, no key  (IMPLEMENTED; nightly + incremental, see `just schedule`)
     enabled: true
-    queries: ["LLM", "language model", "diffusion model", "reinforcement learning", "transformer",
-              "neural network", "machine learning paper", "arxiv", "multimodal", "AI agent",
-              "fine-tuning", "inference", "benchmark", "mixture of experts", "reasoning model"]
-    days_back: 35
-    max_hits_per_query: 300    # stories + comments, newest first
+    # Relevance = the link, not keywords: keep only stories whose URL (or Ask/Show HN text) links to these
+    # research domains, plus all their comments. arXiv links must be AI/ML papers (category check below).
+    link_domains: [arxiv.org, huggingface.co, hf.co, openreview.net, neurips.cc, papers.nips.cc, nips.cc,
+                   icml.cc, proceedings.mlr.press, iclr.cc]
+    arxiv_categories: [cs.LG, cs.CL, cs.CV, cs.AI, cs.RO, cs.IR, cs.NE, stat.ML]
+    # Lagged window: items 60..30 days old, so points / comment counts have settled.
+    # First run backfills the whole window; each nightly run adds only the day that just turned 30 days old
+    # (collected days are remembered in data/state/hackernews_days.json; HN_FORCE_REFETCH=1 ignores it).
+    window_start_days_ago: 60
+    window_end_days_ago: 30
+    max_days_per_run: 31
+    min_points: 0
     include_comments: true
+    max_comments_per_story: 200
   arxiv:         # arXiv API, no key  (collector: TODO)
     enabled: true
     categories: [cs.LG, cs.CL, cs.CV, cs.AI, cs.RO, stat.ML]
