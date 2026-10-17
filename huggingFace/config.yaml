@@ -1,0 +1,43 @@
+# ResearchPulse - Hugging Face Hub ingestion config (standalone, mirrors configs/pipeline.yaml
+# in style). All endpoints here are public and unauthenticated; set HF_TOKEN (or
+# HUGGINGFACE_TOKEN) in your environment only to raise the rate limit, same as every
+# other free source in this project.
+
+huggingface:
+  daily_papers:
+    enabled: true
+    # Leave days_back unset to page through `sort` (trending|publishedAt) via max_pages instead.
+    days_back: 14           # one request per calendar day -> a clean daily time series
+    page_size: 100          # API max; days are paged with p=0,1,... until a short page
+    max_pages_per_day: 5
+    sort: trending           # only used when days_back is unset
+    max_pages: 5
+    search_queries:           # optional keyword search via /api/papers/search, same spirit as
+      - "test-time compute"  # the reddit/HN search_queries already in configs/pipeline.yaml
+      - "mixture of experts"
+      - "diffusion language model"
+      - "state space model"
+      - "agent benchmark"
+    search_limit: 50
+
+  artifacts:
+    types: [model, dataset, space]
+    per_query_limit: 100     # page size
+    window_days: 2           # keep artifacts created in the last N days (run daily -> overlap of 1 day)
+    max_pages_per_query: 15  # safety cap; hitting it is logged and recorded in manifest metrics
+    include_trending: true
+    trending_limit: 20       # /api/trending rejects limit > 20
+    search_queries:           # new artifacts whose name/description matches these terms
+      - "LLM"
+      - "diffusion"
+      - "reinforcement learning"
+      - "multimodal"
+      - "agent"
+      - "mixture of experts"
+      - "reasoning"
+    tags:                     # new artifacts carrying these Hub tags (pipeline_tag / tag taxonomy)
+      - text-generation
+      - text-to-image
+      - reinforcement-learning
+      - robotics
+      - time-series-forecasting

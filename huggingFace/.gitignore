@@ -1,0 +1,4 @@
+data/*
+!data/README.md
+# generated EDA output
+eda/figures/
