@@ -6,8 +6,8 @@ unchanged into a new, versioned **raw snapshot**.
 ```
 Hacker News (Algolia) ──┐
 arXiv API ──────────────┤
-Hugging Face Hub ───────┼──► ingestion ──► data/raw/<sid>/<source>.jsonl + manifest.json
-Google Trends ──────────┘                  data/raw/LATEST
+Hugging Face Hub ───────┴──► ingestion ──► data/raw/<sid>/<source>.jsonl + manifest.json
+                                           data/raw/LATEST
 ```
 
 ## Sources
@@ -19,7 +19,6 @@ One module per source in `ingestion/sources/`, so each teammate owns one file.
 | `hackernews.jsonl` | `hackernews.py` | ✅ implemented | nothing | AI/ML **stories** (no comment texts) from the **past 3 years up to 30 days ago**, any link type, kept by the AI/ML filter, with day-relative popularity tiers; fetched nightly and incrementally (`just schedule`). Details below. |
 | `arxiv.jsonl` | `arxiv.py` | 🟡 interface ready, collector in progress | nothing | new papers in `cs.LG, cs.CL, cs.CV, cs.AI, cs.RO, stat.ML` |
 | `huggingface.jsonl` | `huggingface.py` | 🟡 interface ready, collector in progress | `HF_TOKEN` (optional) | new models, datasets and daily papers |
-| `google_trends.jsonl` | `google_trends.py` | 🟡 interface ready, collector in progress | nothing | daily search interest per AI/ML keyword (a time series, not documents) |
 
 A collector that is not written yet raises `NotImplementedError`: ingestion logs
 `collector not implemented yet -> skipped` and carries on, so the pipeline runs today with Hacker News only.
@@ -33,7 +32,6 @@ Every record needs a unique string `id`. The full field lists are in each module
 | hackernews | `id, kind (post), title, text, author, created_utc, points, num_comments, points_pct, pop_tier, sample_weight, day_rank, hn_type, url, domain, link_type, link_domains, arxiv_ids, ai_check, ai_score, permalink, story_id, collected_day` |
 | arxiv | `id (no version), title, abstract, authors[], categories[], primary_category, published, updated, url, pdf_url` |
 | huggingface | `id ("<kind>:<repo>"), kind (model/dataset/paper), title, text, author, created_at, likes, downloads, tags[], url` |
-| google_trends | `id ("<keyword>\|<date>"), keyword, date (YYYY-MM-DD), interest (0-100), geo, timeframe` |
 
 To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it in
 `sources/__init__.py`, add a config block, and add `normalize_<name>()` in
@@ -71,7 +69,7 @@ collected; there is no offline sample.
 | `ingestion/main.py` | `collect_real()` runs the enabled sources, `write_jsonl()` dedups and writes, `main()` creates the snapshot ID, writes the manifest, updates `raw/LATEST` |
 | `ingestion/sources/__init__.py` | `SOURCES` registry (output name → module) |
 | `ingestion/sources/hackernews.py` | Algolia search with retries, lagged window, tiers, AI/ML filter (implemented) |
-| `ingestion/sources/{arxiv,huggingface,google_trends}.py` | record contract + `collect()` (teammates) |
+| `ingestion/sources/{arxiv,huggingface}.py` | record contract + `collect()` (teammates) |
 
 ## Output
 

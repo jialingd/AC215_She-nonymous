@@ -49,12 +49,6 @@ ingestion:
     kinds: [model, dataset, paper]
     days_back: 35
     limit: 2000
-  google_trends: # pytrends, no key, rate-limited (collector in progress) - time series, not documents
-    enabled: true
-    keywords: [test-time compute, diffusion language model, on-device vlm, mixture of experts,
-               robot learning, vision transformer, mamba model, ai agent, reasoning model]
-    timeframe: today 3-m
-    geo: ""
 
 preprocessing:
   min_chars: 40
@@ -106,10 +100,11 @@ trends:
 
 rag:
   # Knowledge base for evidence-grounded explanations = research PAPERS (not the daily trend data):
-  # conference papers (NeurIPS / ICML / ICLR) imported manually as files + arXiv papers from the pipeline.
+  # conference papers (NeurIPS / ICML / ICLR) imported manually as files. The arXiv papers collected by the
+  # pipeline are a trend signal only and are NOT indexed (keeps the index stable across nightly runs).
   # Paths are relative to DATA_ROOT (= ./data on the host). Paper file format: src/rag-indexer/README.md
   kb_dir: kb/raw                 # paper files (jsonl / json / csv / parquet), imported manually + committed to git
-  include_pipeline_arxiv: true   # also index arXiv papers collected by ingestion (warehouse, platform=arxiv)
+  venues: [NeurIPS, ICML, ICLR]  # only papers from these venues are indexed (other rows in kb/raw are skipped)
   embedding_backend: fastembed
   embedding_model: sentence-transformers/all-MiniLM-L6-v2
   chunk_words: 200               # an abstract (~150-250 words) is usually one chunk

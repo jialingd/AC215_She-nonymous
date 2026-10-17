@@ -9,8 +9,8 @@ writes, see `src/shared/rp_common/remote.py`):
 
 ```
 <DATA_BUCKET>/   (= data/ locally)
-├── raw/<sid>/{hackernews,arxiv,huggingface,google_trends}.jsonl + manifest.json   ← ingestion
-├── processed/<sid>/{posts,rejected,google_trends}.parquet + manifest             ← preprocessing
+├── raw/<sid>/{hackernews,arxiv,huggingface}.jsonl + manifest.json                 ← ingestion
+├── processed/<sid>/{posts,rejected}.parquet + manifest                           ← preprocessing
 ├── warehouse/posts.parquet               ← cumulative, deduplicated across snapshots
 ├── topics/<sid>/{doc_topics.parquet,topics.json,embeddings.npy} + manifest
 ├── trends/<sid>/{topic_daily.parquet,trends.json,backtest.json} + manifest       ← LSTM ranking + backtest

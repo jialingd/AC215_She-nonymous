@@ -1,9 +1,8 @@
 """Preprocessing container: raw snapshot -> clean, unified, deduplicated posts table.
 
-Input : data/raw/<snapshot_id>/{hackernews,arxiv,huggingface,google_trends}.jsonl
+Input : data/raw/<snapshot_id>/{hackernews,arxiv,huggingface}.jsonl
 Output: data/processed/<snapshot_id>/posts.parquet       (this snapshot only)
         data/processed/<snapshot_id>/rejected.parquet    (dropped rows + reason, for auditing)
-        data/processed/<snapshot_id>/google_trends.parquet  (keyword x day search interest, not posts)
         data/warehouse/posts.parquet                     (incremental time-indexed store, all snapshots)
 
 Steps: normalize schema -> validate -> clean text -> filter (length, language)
@@ -35,7 +34,6 @@ from rp_common import (
 
 from preprocessing.sources import (
     normalize_arxiv,
-    normalize_google_trends,
     normalize_huggingface,
 )
 
@@ -249,13 +247,6 @@ def main() -> None:
     m.add_file(posts_path, rows=len(df))
     m.add_file(rej_path, rows=len(rej))
 
-    # ---- Google Trends: keyword x day time series, kept separate from the documents
-    gt = normalize_google_trends(read_jsonl(raw_dir / "google_trends.jsonl"))
-    if len(gt):
-        gt_path = out_dir / "google_trends.parquet"
-        gt.to_parquet(gt_path, index=False)
-        m.add_file(gt_path, rows=len(gt))
-        log.info("google trends: %d keyword-days for %d keywords", len(gt), gt["keyword"].nunique())
     m.metrics = {
         "rows_in": n_in,
         "rows_out": len(df),

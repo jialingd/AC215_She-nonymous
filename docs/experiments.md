@@ -17,7 +17,6 @@ All experiments run on **real** data collected by the pipeline. Every run append
 | **Hacker News** | Algolia API, AI/ML stories of the past 3 years up to 30 days ago, collected nightly | *to fill* after the next run (the 2026-10-13 run with the earlier collector: 3,304 raw → 3,257 clean documents, 2026-09-08 to 2026-10-13) | real public discussion; no key needed |
 | **arXiv** | arXiv API, AI/ML categories | collector in progress | papers per topic per day; also feeds the RAG knowledge base |
 | **Hugging Face** | Hub API: models, datasets, daily papers | collector in progress | `HF_TOKEN` optional |
-| **Google Trends** | pytrends, keyword × day interest | collector in progress | time series, used as a trend feature, not documents |
 
 Each run appends to `data/warehouse/posts.parquet`. The first HN run backfills 3 years, which gives the
 trend models a long daily history from the start; nightly runs (cron, see setup_vm.md) extend it by one day.
@@ -118,7 +117,7 @@ which is the main reason for the 3-year backfill.
 
 ## Next iteration (MS3)
 
-1. arXiv, Hugging Face and Google Trends collectors in the pipeline; Google Trends interest as an extra LSTM input for topics whose keywords match.
+1. arXiv and Hugging Face collectors in the pipeline.
 2. Tune the LSTM with time-series cross-validation; compare with a gradient-boosted-trees baseline; report precision@K, recall and lead time, as defined in MS1.
 3. Topic tracking over time (`topics_over_time` or a frozen model with `transform()`) to remove the leakage above; merge and split detection.
 4. LLM topic labels and evidence-grounded explanations (Gemini), deployed on Cloud Run.

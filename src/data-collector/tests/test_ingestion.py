@@ -8,7 +8,7 @@ from ingestion.sources import SOURCES
 
 
 def test_registry_has_all_sources():
-    assert set(SOURCES) == {"hackernews", "arxiv", "huggingface", "google_trends"}
+    assert set(SOURCES) == {"hackernews", "arxiv", "huggingface"}
     assert all(callable(m.collect) for m in SOURCES.values())
 
 

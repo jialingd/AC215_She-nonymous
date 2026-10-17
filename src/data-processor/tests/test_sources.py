@@ -1,7 +1,5 @@
-"""Normalizers for arXiv, Hugging Face and Google Trends."""
-import pandas as pd
-
-from preprocessing.sources import POST_COLUMNS, normalize_arxiv, normalize_google_trends, normalize_huggingface
+"""Normalizers for arXiv and Hugging Face."""
+from preprocessing.sources import POST_COLUMNS, normalize_arxiv, normalize_huggingface
 
 
 def test_normalize_arxiv():
@@ -24,13 +22,3 @@ def test_normalize_hf():
 def test_empty_sources_give_empty_frames():
     for f in (normalize_arxiv, normalize_huggingface):
         assert f([]).empty
-
-
-def test_google_trends_dedup_and_clip():
-    g = normalize_google_trends([
-        {"keyword": " Mamba Model", "date": "2026-10-01", "interest": 40, "geo": ""},
-        {"keyword": "mamba model", "date": "2026-10-01", "interest": 140, "geo": ""},
-        {"keyword": "mamba model", "date": "2026-10-02", "interest": 30, "geo": ""},
-    ])
-    assert len(g) == 2 and g.iloc[0].interest == 100 and g.iloc[0].keyword == "mamba model"
-    assert isinstance(g.iloc[0].date, pd.Timestamp)

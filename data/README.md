@@ -13,7 +13,7 @@ this file. (Without `DATA_BUCKET`, this folder is the only data store.)
 | Folder | Written by | Content |
 |---|---|---|
 | `raw/<sid>/` | ingestion | one `<source>.jsonl` per source that returned data + `manifest.json` |
-| `processed/<sid>/` | preprocessing | `posts.parquet`, `rejected.parquet`, `google_trends.parquet` |
+| `processed/<sid>/` | preprocessing | `posts.parquet`, `rejected.parquet` |
 | `warehouse/posts.parquet` | preprocessing | all clean documents of every snapshot (what the models read) |
 | `topics/<sid>/` | topic_model | topic assignments, keywords, embeddings |
 | `trends/<sid>/` | trends | `topic_daily.parquet`, `trends.json` (LSTM ranking), `backtest.json` |

@@ -6,7 +6,6 @@ cumulative **warehouse** that the models read.
 ```
 data/raw/<sid>/*.jsonl ──► preprocessing ──► data/processed/<sid>/posts.parquet
                                          ├─► data/processed/<sid>/rejected.parquet   (row + reason)
-                                         ├─► data/processed/<sid>/google_trends.parquet (keyword × day)
                                          └─► data/warehouse/posts.parquet            (all snapshots)
 ```
 
@@ -23,9 +22,6 @@ data/raw/<sid>/*.jsonl ──► preprocessing ──► data/processed/<sid>/po
    | Hugging Face | `hf` | `hf/<kind>` | title + description + tags | likes / 0 |
 
    HN also keeps `day_rank`, `points_pct` and `sample_weight` (from the collector's popularity tiers).
-   **Google Trends** is a keyword × day time series, so it is written separately to
-   `processed/<sid>/google_trends.parquet` (`keyword, date, interest, geo, timeframe`) and does not go
-   through the steps below.
 2. **Validate**: reject missing IDs, unparsable or future timestamps.
 3. **Clean text**: unescape HTML, strip tags, flatten markdown links, collapse whitespace.
 4. **Filter**: 40–4000 characters, English only (`langdetect`).
@@ -51,7 +47,7 @@ The thresholds are checked on the real data in [`notebooks/eda.ipynb`](../../not
 
 `preprocessing/main.py`: `normalize_hn` → `validate` → `clean_text`, `_strip_html` → `is_english` →
 `shingles`, `near_duplicates` → `hash_author` → `main()` (merge + manifest).
-`preprocessing/sources.py`: `normalize_arxiv`, `normalize_huggingface`, `normalize_google_trends` (one per
+`preprocessing/sources.py`: `normalize_arxiv`, `normalize_huggingface` (one per
 source, matching the ingestion record contracts) and `PLATFORMS = ("hn", "arxiv", "hf")`.
 
 ## Tests (`tests/`, run inside this container)
@@ -62,7 +58,7 @@ source, matching the ingestion record contracts) and `PLATFORMS = ("hn", "arxiv"
 | `test_author_hash_is_stable_and_anonymous` | same input → same 16-character hash; the name is not recoverable; `[deleted]` → `None` |
 | `test_near_duplicates_detected` | near-identical posts flagged by 5-shingle Jaccard |
 | `test_normalize_hn` | Hacker News records map to the unified schema; HTML stripped |
-| `test_sources.py` (4 tests) | arXiv / Hugging Face records map to the schema; empty sources; Google Trends dedup and 0-100 clipping |
+| `test_sources.py` (3 tests) | arXiv / Hugging Face records map to the schema; empty sources |
 
 ```bash
 just test   # all containers
