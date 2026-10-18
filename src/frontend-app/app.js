@@ -30,18 +30,33 @@ function spark(values, w = 140, h = 32) {
   return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><path d="M${pts.join(" L")}"/></svg>`;
 }
 
+// Long histories (3 years = 1,100+ days) are binned by week: one bar per day would be narrower than a pixel
+// (the bars used to get a negative width and vanish), and weekly bins also hide arXiv's weekday cycle.
+function binDaily(daily, maxBars = 180) {
+  if (daily.length <= maxBars) return { bins: daily, unit: "daily" };
+  const bins = [];
+  for (let i = 0; i < daily.length; i += 7) {
+    const wk = daily.slice(i, i + 7);
+    const sum = (k) => wk.reduce((a, d) => a + (d[k] || 0), 0);
+    bins.push({ day: wk[0].day, posts: sum("posts"), hn: sum("hn"), hf: sum("hf"), arxiv: sum("arxiv") });
+  }
+  return { bins, unit: "weekly" };
+}
+
 function barChart(daily, w = 640, h = 160) {
-  const max = Math.max(1, ...daily.map((d) => d.posts));
-  const bw = w / daily.length;
-  const bars = daily.map((d, i) => {
+  const { bins, unit } = binDaily(daily);
+  const max = Math.max(1, ...bins.map((d) => (d.hn || 0) + (d.hf || 0) + (d.arxiv || 0)));
+  const bw = w / Math.max(bins.length, 1), bwi = Math.max(bw * 0.8, 0.5);
+  const bars = bins.map((d, i) => {
     const hr = (((d.hn || 0) + (d.hf || 0)) / max) * (h - 20), hx = ((d.arxiv || 0) / max) * (h - 20);
-    return `<rect class="bar" x="${i * bw}" y="${h - 14 - hr}" width="${bw - 1}" height="${hr}"><title>${d.day}: ${d.posts} posts</title></rect>
-            <rect class="barx" x="${i * bw}" y="${h - 14 - hr - hx}" width="${bw - 1}" height="${hx}"/>`;
+    const tip = `${d.day}: ${d.hn || 0} HN, ${d.arxiv || 0} arXiv${d.hf ? `, ${d.hf} HF` : ""}`;
+    return `<rect class="bar" x="${i * bw}" y="${h - 14 - hr}" width="${bwi}" height="${hr}"><title>${tip}</title></rect>
+            <rect class="barx" x="${i * bw}" y="${h - 14 - hr - hx}" width="${bwi}" height="${hx}"><title>${tip}</title></rect>`;
   }).join("");
   const first = daily[0]?.day ?? "", last = daily.at(-1)?.day ?? "";
   return `<svg class="chart" width="100%" viewBox="0 0 ${w} ${h}">${bars}
     <text x="0" y="${h - 2}">${first}</text><text x="${w}" y="${h - 2}" text-anchor="end">${last}</text></svg>
-    <div class="small muted">daily posts · dark = Hacker News / Hugging Face, light = arXiv papers</div>`;
+    <div class="small muted">${unit} posts · dark = Hacker News / Hugging Face, light = arXiv papers</div>`;
 }
 
 function trendCard(t, watch) {

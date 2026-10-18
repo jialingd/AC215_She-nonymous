@@ -44,6 +44,8 @@ Background and reasoning for each item: [docs/experiments.md](docs/experiments.m
 - [ ] Sample by month (equal posts per month) instead of uniformly, so recent high-volume months do not dominate topic discovery.
 - [ ] If small emerging topics are missed (a topic needs ~80+ posts to appear in a 50k sample): larger `fit_sample` or smaller `min_topic_size`.
 - [ ] Inspect the topics: e.g. the largest one, "cognitive overload / ai age / highlevel machine", looks like generic AI-opinion posts.
+- [ ] Strip URLs from HN text before the c-TF-IDF keywords (labels like "llm inference / accelerators httpswwwdatabrickscom…").
+- [ ] `rag` syncs `data/kb/raw/README.md` with the bucket and overwrote the git version on the VM: skip README files in the kb sync.
 
 ## Data
 
