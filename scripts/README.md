@@ -11,6 +11,7 @@ Helper scripts. Most of them are wrapped by a `just` target (`just` lists everyt
 | `eval_hn_filter.py` | `just eval-hn-sample`, `just eval-hn-score` | samples HN stories kept *and* rejected by the AI/ML filter for hand labelling, then reports precision / recall and the best `semantic_threshold` (Experiment 3 in `docs/experiments.md`) |
 | `push_images.sh` | `just push-images` | builds all 7 images and pushes them to **Google Artifact Registry** as `:0.2.0` and `:<git sha>` (creates the repository if needed) |
 | `compose_gar.sh` | `just pull-images`, `just run-gar` | runs docker compose with `docker-compose.gar.yml`, so the VM pulls images from GAR instead of building |
+| `arxiv/download_arxiv_history.py`, `arxiv/enrich_arxiv_citations.py` | `just import-arxiv` imports their output | one-off scripts that made the arXiv history CSV (2023-09-01 → 2026-09-01) and its Semantic Scholar citation counts; see [`arxiv/README.md`](arxiv/README.md) |
 | `sync_gcs.sh` | `just gcs-push`, `just gcs-pull` | manual copy between the local `data/` and the shared bucket `DATA_BUCKET` (minus the model cache, logs and ChromaDB files). The containers already pull / push their own files; use this once to create the bucket and seed it from an existing local run, or to copy everything to a laptop. `--dry-run` previews |
 
 ## GCP settings (`.env`)

@@ -13,7 +13,6 @@ flowchart LR
         direction LR
         FILES[("paper files<br/>NeurIPS · ICML · ICLR<br/>data/kb/raw")] --> RAG["rag<br/>normalize · chunk · embed"]
     end
-    PRE -->|arXiv papers| RAG
     RAG --> CH[("ChromaDB")]
     TR --> API["api (FastAPI) :8000"]
     CH --> API
@@ -37,7 +36,7 @@ One collector module per source in `ingestion/sources/`; each yields records in 
 | Source | Status | What |
 |---|---|---|
 | Hacker News | ✅ implemented | **stories only** (no comment texts) from the **past 3 years up to 30 days ago**, kept if they pass the AI/ML filter (link to an AI venue / lab or any `*.ai` site, link to an AI/ML arXiv paper, AI/ML keyword in title or URL, or semantically close to AI/ML); **day-relative popularity tiers** (top 5 % and 75–95th percentile all kept, lower 75 % sampled at 20 % with weight 5); fetched nightly and incrementally (`just schedule`) |
-| arXiv | collector in progress (teammate) | new papers in cs.LG / cs.CL / cs.CV / cs.AI / cs.RO / stat.ML |
+| arXiv | ✅ implemented | every cs.AI or cs.LG paper by the day of its first version; history 2023-09-01 → 2026-09-01 imported once from a CSV (`just import-arxiv`), then nightly the day that has just turned 30 days old (`data/state/arxiv_days.json`) |
 | Hugging Face | collector in progress (teammate) | new models, datasets, daily papers |
 
 - **Modes** (`INGESTION_MODE` or `ingestion.mode`):
@@ -79,8 +78,8 @@ centroid) and the embeddings. With `TOPIC_EXPERIMENTS=1` a small grid against KM
 
 ### 5. rag (`src/rag-indexer`)
 
-Builds the paper knowledge base: conference paper files from `data/kb/raw/` plus arXiv papers from the
-warehouse → normalize, dedup → chunk → embed → ChromaDB. Reuses the collection when nothing changed.
+Builds the paper knowledge base: NeurIPS / ICML / ICLR paper files from `data/kb/raw/` (arXiv is a trend
+signal only and is not indexed) → normalize, dedup → chunk → embed → ChromaDB. Reuses the collection when nothing changed.
 With no papers at all it logs a warning and exits successfully without an index. See [rag.md](rag.md).
 
 ### 6. api and frontend

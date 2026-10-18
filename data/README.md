@@ -19,7 +19,8 @@ this file. (Without `DATA_BUCKET`, this folder is the only data store.)
 | `trends/<sid>/` | trends | `topic_daily.parquet`, `trends.json` (LSTM ranking), `backtest.json` |
 | `rag/<sid>/` | rag | normalized papers, chunks, retrieval examples |
 | `experiments/` | topic_model, trends | append-only experiment logs (`*.jsonl`) |
-| `state/` | ingestion | `hackernews_days.json`: the HN days already collected (incremental runs) |
+| `state/` | ingestion | `hackernews_days.json`, `arxiv_days.json`: the days already collected per source (incremental runs) |
+| `external/` | the team, once | external datasets imported as-is, never changed: `arxiv/history_v1/` (arXiv history CSVs, `just import-arxiv`) |
 | `chroma_server/` | chromadb | the vector DB files |
 | `logs/` | every stage | one log file per stage |
 

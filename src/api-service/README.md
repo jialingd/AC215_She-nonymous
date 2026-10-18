@@ -12,7 +12,7 @@ picked up automatically. This is the "model deploy" step of our pipeline.
 | GET | `/api/meta` | debugging, data versions | snapshot IDs and manifest summaries per stage |
 | GET | `/api/trends?limit=10` | screen 1, dashboard | topic cards ranked by the LSTM (`ranked_by`, `confidence` = LSTM P(grow), `rule_score`, volume, growth, sparkline) |
 | GET | `/api/topics/{topic_id}` | screen 2, topic detail | daily growth by source (`hn`, `arxiv`, `hf`), representative posts, papers, communities, related topics |
-| GET | `/api/topics/{topic_id}/explain?k=5` | screen 2, *why is it rising* | papers retrieved from the knowledge base (conference + arXiv) for the topic's keywords + explanation (Gemini if `GEMINI_API_KEY`, otherwise a template); empty evidence and a note while `data/kb/raw/` has no papers |
+| GET | `/api/topics/{topic_id}/explain?k=5` | screen 2, *why is it rising* | papers retrieved from the knowledge base (NeurIPS / ICML / ICLR) for the topic's keywords + explanation (Gemini if `GEMINI_API_KEY`, otherwise a template); empty evidence and a note while `data/kb/raw/` has no papers |
 | GET | `/api/search?q=…&k=5` | search page | paper retrieval from ChromaDB (empty list while the knowledge base is empty) |
 | GET / POST / DELETE | `/api/watchlist[/{topic_id}]` | screen 3, researcher view | watchlist (in memory for MS2) |
 

@@ -39,11 +39,22 @@ ingestion:
     window_end_days_ago: 30
     chunk_days: 7
     max_days_per_run: 1100
-  arxiv:         # arXiv API, no key (collector in progress)
+  arxiv:         # arXiv API, free, no key (IMPLEMENTED; history imported once with `just import-arxiv`, then nightly)
     enabled: true
-    categories: [cs.LG, cs.CL, cs.CV, cs.AI, cs.RO, stat.ML]
-    days_back: 35
-    max_results: 5000
+    # Same scope as the history CSV (scripts/arxiv/download_arxiv_history.py): every paper whose categories
+    # include one of these (cross-lists count), by the UTC day of its first version.
+    categories: [cs.AI, cs.LG]
+    # Same lagged window as Hacker News: the days from start_date up to 30 days ago that are not in
+    # data/state/arxiv_days.json yet. The import marks 2023-09-01..2026-09-01 done, so each nightly run
+    # fetches the day that has just turned 30 days old (the first run after the import catches up the gap).
+    # With an empty state (history not imported) nothing is collected.
+    start_date: 2023-09-01
+    window_end_days_ago: 30
+    max_days_per_run: 60       # cap for a catch-up
+    page_size: 100
+    delay_seconds: 5           # arXiv asks for >= 3 s between requests
+    timeout_seconds: 120
+    retries: 3                 # per request; HTTP 429 waits >= 60 / 120 / 240 s
   huggingface:   # Hugging Face Hub API, HF_TOKEN optional (collector in progress)
     enabled: true
     kinds: [model, dataset, paper]

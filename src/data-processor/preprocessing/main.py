@@ -117,15 +117,22 @@ def shingles(t: str, k: int = 5) -> set[str]:
 def near_duplicates(texts: list[str], threshold: float) -> set[int]:
     """Indices to drop: posts whose 5-shingle Jaccard with an earlier post >= threshold.
 
-    Uses MinHash-free bucketing by first 8 words to stay O(n) for our data sizes.
+    Uses MinHash-free bucketing by first 8 words to stay O(n) for our data sizes. Shingles are computed only
+    for posts that share a bucket, so memory stays small even for the 200k+ arXiv abstracts of the history.
     """
-    drop, buckets = set(), {}
-    sh = [shingles(t) for t in texts]
+    drop, buckets, cache = set(), {}, {}
+
+    def sh(i: int) -> set[str]:
+        if i not in cache:
+            cache[i] = shingles(texts[i])
+        return cache[i]
+
     for i, t in enumerate(texts):
         key = " ".join(re.findall(r"\w+", t.lower())[:8])
         for j in buckets.get(key, []):
-            inter = len(sh[i] & sh[j])
-            if inter and inter / len(sh[i] | sh[j]) >= threshold:
+            a, b = sh(i), sh(j)
+            inter = len(a & b)
+            if inter and inter / len(a | b) >= threshold:
                 drop.add(i)
                 break
         else:

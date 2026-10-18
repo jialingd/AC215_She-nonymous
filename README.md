@@ -8,7 +8,7 @@ MS2 delivers a reproducible, containerized pipeline. One command runs everything
 
 ```mermaid
 flowchart TB
-    SRC["<b>data sources</b><br/>Hacker News (implemented)<br/>arXiv · Hugging Face<br/>(collectors in progress)"]
+    SRC["<b>data sources</b><br/>Hacker News · arXiv (implemented)<br/>Hugging Face<br/>(collector in progress)"]
     SRC --> ING["<b>ingestion</b><br/>raw/{sid}/*.jsonl"]
     ING --> PRE["<b>preprocessing</b><br/>normalize · clean · dedup · hash authors<br/>warehouse/posts.parquet"]
     PRE --> TM["<b>topic_model</b><br/>MiniLM → BERTopic<br/>topics/{sid}"]
@@ -49,7 +49,8 @@ All data is real public API data. There is no synthetic or offline sample data i
 
 ## ⚠️ Open to-dos before submission
 
-- [ ] Collectors for **arXiv and Hugging Face** (teammates; interfaces in `src/data-collector/ingestion/sources/`).
+- [ ] Collector for **Hugging Face** (Bernice; interface in `src/data-collector/ingestion/sources/huggingface.py`).
+- [ ] **Import the arXiv history** once the bucket access is set up: CSV in `data/external/arxiv/history_v1/` (or the bucket), then `just import-arxiv` ([scripts/arxiv/](scripts/arxiv/README.md)).
 - [ ] **Commit the conference paper files to `data/kb/raw/`** (format in [src/rag-indexer/README.md](src/rag-indexer/README.md)). Until then the `rag` stage finds no papers and *why is it rising* returns no evidence.
 - [ ] Re-run the pipeline with the current HN collector and the LSTM, then `just evidence` and fill in the result tables in [docs/experiments.md](docs/experiments.md).
 - [ ] Run `notebooks/eda.ipynb` on that data and commit it with its outputs.
@@ -81,7 +82,7 @@ All data is real public API data. There is no synthetic or offline sample data i
 ├── secrets/                # service-account key(s) for GCS (git-ignored, never committed)
 ├── configs/pipeline.yaml   # every stage's parameters (recorded in each manifest)
 ├── src/                    # one folder per container (course template layout)
-│   ├── data-collector/     # ingestion: Hacker News (implemented) · arXiv · Hugging Face → raw jsonl
+│   ├── data-collector/     # ingestion: Hacker News · arXiv (implemented) · Hugging Face → raw jsonl
 │   ├── data-processor/     # preprocessing: normalize · validate · clean · language filter · dedup · hash authors → parquet
 │   ├── model-training/     # topic_model: fastembed MiniLM embeddings → BERTopic (UMAP+HDBSCAN+c-TF-IDF) | KMeans
 │   ├── trend-scoring/      # trends: topic×day series → LSTM (primary) vs rule score, 3 MS1 baselines, logistic regression; backtest
@@ -129,6 +130,7 @@ just setup      # creates .env and secrets/; set DATA_BUCKET, put the service-ac
 just run        # build + run pipeline + start app (first build ≈ 5–10 min; first HN backfill 30–60 min)
 just logs       # follow all container logs
 just evidence   # copy logs + outputs of this run into docs/evidence/<snapshot_id>/
+just import-arxiv  # once: arXiv history 2023-09 → 2026-09 from the CSV (scripts/arxiv/README.md)
 just pipeline   # collect again → new snapshot (run nightly to grow the time series: just schedule)
 just stop
 ```
@@ -138,10 +140,12 @@ Data sources (one collector module each in `src/data-collector/ingestion/sources
 | Source | Status | `.env` |
 |---|---|---|
 | Hacker News | ✅ implemented (details below) | none |
-| arXiv | collector in progress (teammate) | none |
+| arXiv | ✅ implemented: history imported once, then nightly (details below) | none |
 | Hugging Face | collector in progress (teammate) | `HF_TOKEN` (optional) |
 
-A source whose collector is not written yet is skipped with a log line, so the pipeline runs today with Hacker News only.
+A source whose collector is not written yet is skipped with a log line, so the pipeline runs today with Hacker News and arXiv.
+
+**How arXiv is collected** ([src/data-collector/README.md](src/data-collector/README.md#arxiv-collection-logic)): every cs.AI or cs.LG paper (cross-lists count) by the UTC day of its first version, metadata only. The history 2023-09-01 → 2026-09-01 (213,374 papers) is imported once from a CSV with `just import-arxiv`; after that each nightly run fetches the day that has just turned 30 days old, the same lag as Hacker News, so both sources end on the same day.
 
 **How Hacker News is collected** (full logic in [src/data-collector/README.md](src/data-collector/README.md#hacker-news-collection-logic)):
 

@@ -16,7 +16,8 @@ writes, see `src/shared/rp_common/remote.py`):
 ├── trends/<sid>/{topic_daily.parquet,trends.json,backtest.json} + manifest       ← LSTM ranking + backtest
 ├── rag/<sid>/{papers.parquet,chunks.parquet,retrieval_examples.json} + manifest (+ ChromaDB collection)
 ├── kb/raw/                               ← paper files for the RAG knowledge base (committed to git, copied to the bucket by rag)
-├── state/hackernews_days.json            ← HN days already collected (incremental nightly runs)
+├── state/{hackernews,arxiv}_days.json    ← days already collected per source (incremental nightly runs)
+├── external/arxiv/history_v1/            ← arXiv history CSVs, imported once (`just import-arxiv`); never changed
 ├── experiments/{topic_model,trends}.jsonl   ← append-only experiment log
 └── <stage>/LATEST                        ← newest snapshot id per stage
 ```
