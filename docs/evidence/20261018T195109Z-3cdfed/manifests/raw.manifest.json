@@ -1,0 +1,73 @@
+{
+  "snapshot_id": "20261018T195109Z-3cdfed",
+  "stage": "raw",
+  "params": {
+    "mode": "auto",
+    "hackernews": {
+      "enabled": true,
+      "min_points": 2,
+      "tiers": {
+        "high_quantile": 0.95,
+        "mid_quantile": 0.75,
+        "low_sample_rate": 0.2
+      },
+      "ai_tlds": [
+        "ai"
+      ],
+      "arxiv_categories": [
+        "cs.LG",
+        "cs.CL",
+        "cs.CV",
+        "cs.AI",
+        "cs.RO",
+        "cs.IR",
+        "cs.NE",
+        "stat.ML"
+      ],
+      "semantic_threshold": 0.45,
+      "semantic_threshold_research": 0.35,
+      "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+      "window_start_days_ago": 1095,
+      "window_end_days_ago": 30,
+      "chunk_days": 7,
+      "max_days_per_run": 1100
+    },
+    "arxiv": {
+      "enabled": true,
+      "categories": [
+        "cs.AI",
+        "cs.LG"
+      ],
+      "start_date": "2023-09-01",
+      "window_end_days_ago": 30,
+      "max_days_per_run": 60,
+      "page_size": 100,
+      "delay_seconds": 5,
+      "timeout_seconds": 120,
+      "retries": 3
+    },
+    "huggingface": {
+      "enabled": true,
+      "kinds": [
+        "model",
+        "dataset",
+        "paper"
+      ],
+      "days_back": 35,
+      "limit": 2000
+    },
+    "sources": {
+      "hackernews": "empty",
+      "arxiv": "empty",
+      "huggingface": "not_implemented"
+    }
+  },
+  "parents": [],
+  "files": [],
+  "metrics": {},
+  "created_at": "2026-10-18T19:51:09.914121+00:00",
+  "code_version": {
+    "image_version": "0.2.0",
+    "git_commit": "6cdd129"
+  }
+}

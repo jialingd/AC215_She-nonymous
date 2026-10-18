@@ -1,0 +1,15 @@
+2026-10-18T16:16:09 [preprocessing] INFO snapshot_id=20261018T161535Z-e7c60a reading /app/data/raw/20261018T161535Z-e7c60a
+2026-10-18T16:16:20 [preprocessing] INFO loaded 213374 raw rows ({'arxiv': 213374})
+2026-10-18T16:41:24 [preprocessing] INFO drop non_english               11 rows
+2026-10-18T16:41:26 [preprocessing] INFO drop exact_duplicate_text      15 rows
+2026-10-18T16:41:43 [preprocessing] INFO drop near_duplicate_text        7 rows
+2026-10-18T16:41:57 [preprocessing] INFO warehouse now 258824 posts spanning 2023-09-01 01:23:28+00:00 .. 2026-09-16 23:17:02+00:00
+2026-10-18T16:42:06 [preprocessing] INFO done. 213374 -> 213341 rows. metrics={"rows_in": 213374, "rows_out": 213341, "rows_rejected": 33, "reject_reasons": {"exact_duplicate_text": 15, "non_english": 11, "near_duplicate_text": 7}, "by_platform": {"arxiv": 213341}, "warehouse_rows": 258824, "date_range": ["2023-09-01 01:23:28+00:00", "2026-09-01 23:52:01+00:00"]}
+2026-10-18T16:58:10 [preprocessing] INFO snapshot_id=20261018T165329Z-d0f770 reading /app/data/raw/20261018T165329Z-d0f770
+2026-10-18T16:58:10 [preprocessing] INFO loaded 4614 raw rows ({'arxiv': 4430, 'hn': 184})
+2026-10-18T16:58:44 [preprocessing] INFO drop non_english                6 rows
+2026-10-18T16:58:44 [preprocessing] INFO drop exact_duplicate_text       4 rows
+2026-10-18T16:58:51 [preprocessing] INFO warehouse now 263428 posts spanning 2023-09-01 01:23:28+00:00 .. 2026-09-18 23:54:42+00:00
+2026-10-18T16:58:56 [preprocessing] INFO done. 4614 -> 4604 rows. metrics={"rows_in": 4614, "rows_out": 4604, "rows_rejected": 10, "reject_reasons": {"non_english": 6, "exact_duplicate_text": 4}, "by_platform": {"arxiv": 4430, "hn": 174}, "warehouse_rows": 263428, "date_range": ["2026-09-02 00:17:13+00:00", "2026-09-18 23:54:42+00:00"]}
+2026-10-18T19:51:17 [preprocessing] INFO snapshot_id=20261018T195109Z-3cdfed reading /app/data/raw/20261018T195109Z-3cdfed
+2026-10-18T19:51:17 [preprocessing] INFO raw snapshot 20261018T195109Z-3cdfed has no new rows -> warehouse unchanged

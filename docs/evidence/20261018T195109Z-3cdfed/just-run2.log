@@ -1,0 +1,1075 @@
+docker compose up --build -d
+ Image researchpulse/rag:0.2.0 Building 
+ Image researchpulse/topic_model:0.2.0 Building 
+ Image researchpulse/frontend:0.2.0 Building 
+ Image researchpulse/trends:0.2.0 Building 
+ Image researchpulse/api:0.2.0 Building 
+ Image researchpulse/preprocessing:0.2.0 Building 
+ Image researchpulse/ingestion:0.2.0 Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 3.38kB done
+#1 DONE 0.0s
+
+#2 [frontend internal] load build definition from Dockerfile
+#2 DONE 0.0s
+
+#3 [api internal] load build definition from Dockerfile
+#3 transferring dockerfile: 963B done
+#3 DONE 0.0s
+
+#4 [topic_model internal] load build definition from Dockerfile
+#4 transferring dockerfile: 1.30kB done
+#4 DONE 0.0s
+
+#2 [frontend internal] load build definition from Dockerfile
+#2 transferring dockerfile: 341B done
+#2 DONE 0.0s
+
+#5 [trends internal] load build definition from Dockerfile
+#5 transferring dockerfile: 1.09kB done
+#5 DONE 0.1s
+
+#6 [preprocessing internal] load build definition from Dockerfile
+#6 transferring dockerfile: 1.14kB done
+#6 DONE 0.1s
+
+#7 [rag internal] load build definition from Dockerfile
+#7 transferring dockerfile: 1.06kB done
+#7 DONE 0.1s
+
+#8 [preprocessing internal] load metadata for ghcr.io/astral-sh/uv:0.8.15
+#8 ...
+
+#9 [ingestion internal] load build definition from Dockerfile
+#9 transferring dockerfile: 1.11kB done
+#9 DONE 0.1s
+
+#8 [ingestion internal] load metadata for ghcr.io/astral-sh/uv:0.8.15
+#8 ...
+
+#10 [trends internal] load metadata for docker.io/library/python:3.12-slim
+#10 DONE 0.2s
+
+#8 [ingestion internal] load metadata for ghcr.io/astral-sh/uv:0.8.15
+#8 DONE 0.3s
+
+#11 [frontend internal] load .dockerignore
+#11 transferring context: 2B done
+#11 DONE 0.0s
+
+#12 [frontend internal] load metadata for docker.io/library/nginx:1.27-alpine
+#12 DONE 0.3s
+
+#13 [topic_model internal] load build context
+#13 transferring context: 26.61kB 0.0s done
+#13 DONE 0.0s
+
+#14 [ingestion internal] load build context
+#14 transferring context: 458.76kB 0.0s done
+#14 DONE 0.1s
+
+#15 [rag internal] load build context
+#15 transferring context: 1.25MB 0.1s done
+#15 DONE 0.1s
+
+#16 [preprocessing stage-0  1/11] FROM docker.io/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#16 resolve docker.io/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#16 resolve docker.io/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 0.1s done
+#16 DONE 0.1s
+
+#17 [rag] FROM ghcr.io/astral-sh/uv:0.8.15@sha256:a5727064a0de127bdb7c9d3c1383f3a9ac307d9f2d8a391edc7896c54289ced0
+#17 resolve ghcr.io/astral-sh/uv:0.8.15@sha256:a5727064a0de127bdb7c9d3c1383f3a9ac307d9f2d8a391edc7896c54289ced0 0.1s done
+#17 DONE 0.1s
+
+#18 [frontend 1/3] FROM docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+#18 resolve docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10 0.1s done
+#18 DONE 0.1s
+
+#19 [frontend internal] load build context
+#19 transferring context: 15.96kB 0.0s done
+#19 DONE 0.1s
+
+#20 [trends internal] load build context
+#20 transferring context: 471.61kB 0.0s done
+#20 DONE 0.1s
+
+#21 [preprocessing internal] load build context
+#21 transferring context: 333.24kB 0.0s done
+#21 DONE 0.1s
+
+#22 [api internal] load build context
+#22 transferring context: 1.28MB 0.0s done
+#22 DONE 0.2s
+
+#23 [frontend 2/3] COPY src/frontend-app/nginx.conf /etc/nginx/conf.d/default.conf
+#23 CACHED
+
+#24 [preprocessing stage-0  2/11] COPY --from=ghcr.io/astral-sh/uv:0.8.15 /uv /uvx /bin/
+#24 CACHED
+
+#25 [preprocessing stage-0  3/11] WORKDIR /app
+#25 CACHED
+
+#26 [topic_model stage-0  3/11] RUN apt-get update && apt-get install -y --no-install-recommends build-essential     && rm -rf /var/lib/apt/lists/*
+#26 CACHED
+
+#27 [topic_model stage-0  4/11] WORKDIR /app
+#27 CACHED
+
+#24 [topic_model stage-0  2/11] COPY --from=ghcr.io/astral-sh/uv:0.8.15 /uv /uvx /bin/
+#24 CACHED
+
+#28 [topic_model stage-0  9/11] COPY src/model-training/topic_model ./topic_model
+#28 CACHED
+
+#29 [topic_model stage-0 10/11] RUN uv sync --locked --no-dev
+#29 CACHED
+
+#30 [topic_model stage-0  7/11] WORKDIR /app/src/model-training
+#30 CACHED
+
+#31 [topic_model stage-0  6/11] COPY src/model-training/pyproject.toml src/model-training/uv.lock /app/src/model-training/
+#31 CACHED
+
+#32 [topic_model stage-0  8/11] RUN uv sync --locked --no-dev --no-install-project
+#32 CACHED
+
+#33 [topic_model stage-0  5/11] COPY src/shared /app/src/shared
+#33 CACHED
+
+#34 [topic_model stage-0 11/11] COPY configs /app/configs
+#34 CACHED
+
+#35 [frontend 3/3] COPY src/frontend-app/index.html src/frontend-app/app.js src/frontend-app/styles.css /usr/share/nginx/html/
+#35 DONE 0.1s
+
+#36 [rag stage-0  4/11] COPY src/shared /app/src/shared
+#36 DONE 0.1s
+
+#37 [preprocessing stage-0  4/11] COPY src/shared /app/src/shared
+#37 CACHED
+
+#38 [trends stage-0  4/11] COPY src/shared /app/src/shared
+#38 CACHED
+
+#39 [rag stage-0  4/11] COPY src/shared /app/src/shared
+#39 CACHED
+
+#40 [api stage-0  4/10] COPY src/shared /app/src/shared
+#40 CACHED
+
+#41 [topic_model] exporting to image
+#41 exporting layers done
+#41 exporting manifest sha256:9435f4aa46ca589aa62b48f5ffc976ca172b83696a96023f651f45f868f8f0f1 done
+#41 exporting config sha256:9f9b1badb4c8397106dbe1c1c50f482a995f5b17f2b2e6d4aad977e0fe01ebcd done
+#41 exporting attestation manifest sha256:2ba335f20e8b575460154a39e6dfa297090cef7e5c50f573d254be44621e79bf 0.0s done
+#41 exporting manifest list sha256:a6859708f8dcd5ff45a24c1f4d5f5a91f8e907c88ee3a39f93205ca2e14a1500 0.0s done
+#41 naming to docker.io/researchpulse/topic_model:0.2.0
+#41 ...
+
+#42 [ingestion stage-0  5/11] COPY src/data-collector/pyproject.toml src/data-collector/uv.lock /app/src/data-collector/
+#42 DONE 0.2s
+
+#41 [topic_model] exporting to image
+#41 naming to docker.io/researchpulse/topic_model:0.2.0 0.0s done
+#41 unpacking to docker.io/researchpulse/topic_model:0.2.0 0.0s done
+#41 DONE 0.2s
+
+#43 [preprocessing stage-0  5/11] COPY src/data-processor/pyproject.toml src/data-processor/uv.lock /app/src/data-processor/
+#43 DONE 0.2s
+
+#44 [rag stage-0  5/11] COPY src/rag-indexer/pyproject.toml src/rag-indexer/uv.lock /app/src/rag-indexer/
+#44 DONE 0.2s
+
+#45 [trends stage-0  5/11] COPY src/trend-scoring/pyproject.toml src/trend-scoring/uv.lock /app/src/trend-scoring/
+#45 DONE 0.2s
+
+#46 [api stage-0  5/10] COPY src/api-service/pyproject.toml src/api-service/uv.lock /app/src/api-service/
+#46 DONE 0.2s
+
+#47 [frontend] exporting to image
+#47 exporting layers 0.2s done
+#47 ...
+
+#48 [ingestion stage-0  6/11] WORKDIR /app/src/data-collector
+#48 DONE 0.2s
+
+#49 [api stage-0  6/10] WORKDIR /app/src/api-service
+#49 DONE 0.2s
+
+#50 [trends stage-0  6/11] WORKDIR /app/src/trend-scoring
+#50 DONE 0.2s
+
+#51 [rag stage-0  6/11] WORKDIR /app/src/rag-indexer
+#51 DONE 0.2s
+
+#52 [preprocessing stage-0  6/11] WORKDIR /app/src/data-processor
+#52 DONE 0.2s
+
+#47 [frontend] exporting to image
+#47 exporting manifest sha256:de2ddfd5a69e084a3fa2afd246c62bba36cd0685d5f2d76a81a2f06daa145914
+#47 exporting manifest sha256:de2ddfd5a69e084a3fa2afd246c62bba36cd0685d5f2d76a81a2f06daa145914 0.0s done
+#47 exporting config sha256:a4a0337ed8f2ebe9ed4d13ac354382a76348d71bba7b487bd74c59bd66cc0f6f 0.0s done
+#47 exporting attestation manifest sha256:c24f5533b383b7ded52cadb9cf932c3f8f0b4e74d4249328ff39c3491351d2c0
+#47 exporting attestation manifest sha256:c24f5533b383b7ded52cadb9cf932c3f8f0b4e74d4249328ff39c3491351d2c0 0.1s done
+#47 exporting manifest list sha256:ec24c78cc1e683097228fb5bb346d486d923383e666e9c28075459948f1c311d 0.0s done
+#47 naming to docker.io/researchpulse/frontend:0.2.0 done
+#47 unpacking to docker.io/researchpulse/frontend:0.2.0 0.0s done
+#47 DONE 1.0s
+
+#53 [topic_model] resolving provenance for metadata file
+#53 DONE 0.0s
+
+#54 [preprocessing stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#54 ...
+
+#55 [frontend] resolving provenance for metadata file
+#55 DONE 0.0s
+
+#56 [rag stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#56 1.658 Using CPython 3.12.15 interpreter at: /usr/local/bin/python3
+#56 1.658 Creating virtual environment at: /opt/venv
+#56 1.762 Resolved 132 packages in 6ms
+#56 1.955    Building rp-common @ file:///app/src/shared
+#56 2.040 Downloading uvloop (4.3MiB)
+#56 2.041 Downloading hf-xet (4.0MiB)
+#56 2.081 Downloading numpy (16.0MiB)
+#56 2.086 Downloading scipy (33.7MiB)
+#56 2.111 Downloading pydantic-core (2.1MiB)
+#56 2.115 Downloading grpcio (6.8MiB)
+#56 2.121 Downloading aiohttp (1.8MiB)
+#56 2.122 Downloading pygments (1.2MiB)
+#56 2.125 Downloading kubernetes (7.2MiB)
+#56 2.126 Downloading cryptography (4.5MiB)
+#56 2.127 Downloading pandas (10.3MiB)
+#56 2.128 Downloading tokenizers (3.2MiB)
+#56 2.131 Downloading scikit-learn (8.7MiB)
+#56 2.134 Downloading onnxruntime (22.7MiB)
+#56 2.136 Downloading pillow (6.6MiB)
+#56 2.139 Downloading pyarrow (51.4MiB)
+#56 2.142 Downloading chromadb (22.2MiB)
+#56 ...
+
+#57 [ingestion stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#57 1.538 Using CPython 3.12.15 interpreter at: /usr/local/bin/python3
+#57 1.550 Creating virtual environment at: /opt/venv
+#57 1.594 Resolved 57 packages in 4ms
+#57 1.814    Building rp-common @ file:///app/src/shared
+#57 1.885 Downloading pillow (6.6MiB)
+#57 1.906 Downloading hf-xet (4.0MiB)
+#57 1.910 Downloading cryptography (4.5MiB)
+#57 1.910 Downloading numpy (16.0MiB)
+#57 1.910 Downloading tokenizers (3.2MiB)
+#57 1.930 Downloading onnxruntime (22.7MiB)
+#57 4.143  Downloading hf-xet
+#57 4.151  Downloading tokenizers
+#57 6.701  Downloading cryptography
+#57 6.791  Downloading pillow
+#57 7.732  Downloading onnxruntime
+#57 ...
+
+#56 [rag stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#56 8.680  Downloading aiohttp
+#56 9.212  Downloading pydantic-core
+#56 ...
+
+#58 [trends stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#58 1.385 Using CPython 3.12.15 interpreter at: /usr/local/bin/python3
+#58 1.387 Creating virtual environment at: /opt/venv
+#58 1.430 Resolved 54 packages in 3ms
+#58 1.607    Building rp-common @ file:///app/src/shared
+#58 1.691 Downloading scikit-learn (8.7MiB)
+#58 1.706 Downloading pandas (10.3MiB)
+#58 1.765 Downloading cryptography (4.5MiB)
+#58 1.775 Downloading numpy (16.0MiB)
+#58 1.785 Downloading jaxlib (85.7MiB)
+#58 1.817 Downloading jax (3.2MiB)
+#58 1.819 Downloading pyarrow (51.4MiB)
+#58 1.827 Downloading scipy (33.7MiB)
+#58 7.934  Downloading cryptography
+#58 9.806  Downloading jax
+#58 ...
+
+#59 [api stage-0  7/10] RUN uv sync --locked --no-dev --no-install-project
+#59 1.408 Using CPython 3.12.15 interpreter at: /usr/local/bin/python3
+#59 1.411 Creating virtual environment at: /opt/venv
+#59 1.462 Resolved 135 packages in 2ms
+#59 1.568    Building rp-common @ file:///app/src/shared
+#59 1.816 Downloading pygments (1.2MiB)
+#59 1.816 Downloading tokenizers (3.2MiB)
+#59 1.816 Downloading pydantic-core (2.1MiB)
+#59 1.818 Downloading scipy (33.7MiB)
+#59 1.828 Downloading hf-xet (4.0MiB)
+#59 1.828 Downloading grpcio (6.8MiB)
+#59 1.828 Downloading uvloop (4.3MiB)
+#59 1.828 Downloading pillow (6.6MiB)
+#59 1.828 Downloading cryptography (4.5MiB)
+#59 1.870 Downloading numpy (16.0MiB)
+#59 1.876 Downloading aiohttp (1.8MiB)
+#59 1.879 Downloading kubernetes (7.2MiB)
+#59 1.883 Downloading pandas (10.3MiB)
+#59 1.891 Downloading chromadb (22.2MiB)
+#59 1.891 Downloading scikit-learn (8.7MiB)
+#59 1.891 Downloading onnxruntime (22.7MiB)
+#59 1.893 Downloading pyarrow (51.4MiB)
+#59 8.363  Downloading aiohttp
+#59 8.390  Downloading pydantic-core
+#59 ...
+
+#57 [ingestion stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#57 9.829  Downloading numpy
+#57 10.02       Built rp-common @ file:///app/src/shared
+#57 10.02 Prepared 43 packages in 8.41s
+#57 11.82 Installed 43 packages in 1.79s
+#57 ...
+
+#54 [preprocessing stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#54 1.757 Using CPython 3.12.15 interpreter at: /usr/local/bin/python3
+#54 1.757 Creating virtual environment at: /opt/venv
+#54 1.813 Resolved 36 packages in 2ms
+#54 1.835    Building rp-common @ file:///app/src/shared
+#54 2.150 Downloading pyarrow (51.4MiB)
+#54 2.164 Downloading numpy (16.0MiB)
+#54 2.232 Downloading pandas (10.3MiB)
+#54 2.238 Downloading cryptography (4.5MiB)
+#54 5.928    Building langdetect==1.0.9
+#54 5.994  Downloading cryptography
+#54 9.863       Built rp-common @ file:///app/src/shared
+#54 ...
+
+#56 [rag stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#56 11.03  Downloading tokenizers
+#56 11.95       Built rp-common @ file:///app/src/shared
+#56 11.97  Downloading pygments
+#56 12.01  Downloading hf-xet
+#56 12.63  Downloading uvloop
+#56 13.35  Downloading cryptography
+#56 15.20  Downloading pillow
+#56 15.39  Downloading grpcio
+#56 17.10  Downloading scikit-learn
+#56 ...
+
+#54 [preprocessing stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#54 13.37  Downloading numpy
+#54 13.39  Downloading pyarrow
+#54 14.78  Downloading pandas
+#54 16.13       Built langdetect==1.0.9
+#54 16.18 Prepared 29 packages in 14.35s
+#54 19.21 Installed 29 packages in 3.03s
+#54 ...
+
+#59 [api stage-0  7/10] RUN uv sync --locked --no-dev --no-install-project
+#59 10.54  Downloading tokenizers
+#59 11.77  Downloading pygments
+#59 11.93  Downloading hf-xet
+#59 12.80       Built rp-common @ file:///app/src/shared
+#59 13.10  Downloading uvloop
+#59 13.48  Downloading cryptography
+#59 15.52  Downloading pillow
+#59 16.10  Downloading grpcio
+#59 19.53  Downloading scikit-learn
+#59 ...
+
+#58 [trends stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#58 10.71       Built rp-common @ file:///app/src/shared
+#58 13.32  Downloading scikit-learn
+#58 17.13  Downloading numpy
+#58 ...
+
+#56 [rag stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#56 21.62  Downloading numpy
+#56 23.23  Downloading chromadb
+#56 ...
+
+#57 [ingestion stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#57 26.28 Bytecode compiled 2178 files in 14.45s
+#57 26.28  + anyio==4.15.1
+#57 26.28  + certifi==2026.7.22
+#57 26.28  + cffi==2.1.1
+#57 26.28  + charset-normalizer==3.5.2
+#57 26.28  + click==8.5.0
+#57 26.28  + cryptography==50.0.2
+#57 26.28  + fastembed==0.9.0
+#57 26.28  + filelock==4.2.0
+#57 26.28  + flatbuffers==25.12.19
+#57 26.28  + fsspec==2026.9.0
+#57 26.28  + google-api-core==2.42.0
+#57 26.28  + google-auth==2.62.0
+#57 26.28  + google-cloud-core==2.8.0
+#57 26.28  + google-cloud-storage==3.17.1
+#57 26.28  + google-crc32c==1.9.0
+#57 26.28  + google-resumable-media==2.11.0
+#57 26.28  + googleapis-common-protos==1.75.5
+#57 26.28  + h11==0.16.0
+#57 26.28  + hf-xet==1.7.0
+#57 26.28  + httpcore==1.0.9
+#57 26.28  + httpx==0.28.1
+#57 26.28  + huggingface-hub==1.33.0
+#57 26.29  + idna==3.20
+#57 26.29  + loguru==0.7.3
+#57 26.29  + mmh3==5.3.1
+#57 26.29  + numpy==2.5.4
+#57 26.29  + onnxruntime==1.31.0
+#57 26.29  + opentelemetry-api==1.45.1
+#57 26.29  + packaging==26.3
+#57 26.29  + pillow==12.3.0
+#57 26.29  + proto-plus==1.29.0
+#57 26.29  + protobuf==7.36.2
+#57 26.29  + py-rust-stemmers==0.1.8
+#57 26.29  + pyasn1==0.6.4
+#57 26.29  + pyasn1-modules==0.4.2
+#57 26.29  + pycparser==3.11
+#57 26.29  + pyyaml==6.0.3
+#57 26.29  + requests==2.34.2
+#57 26.29  + rp-common==0.3.0 (from file:///app/src/shared)
+#57 26.29  + tokenizers==0.23.3
+#57 26.29  + tqdm==4.70.1
+#57 26.29  + typing-extensions==4.16.0
+#57 26.29  + urllib3==2.8.0
+#57 ...
+
+#59 [api stage-0  7/10] RUN uv sync --locked --no-dev --no-install-project
+#59 23.19  Downloading numpy
+#59 25.32  Downloading chromadb
+#59 28.34  Downloading onnxruntime
+#59 28.97  Downloading kubernetes
+#59 28.99  Downloading scipy
+#59 29.17  Downloading pandas
+#59 29.74  Downloading pyarrow
+#59 29.79 Prepared 108 packages in 28.30s
+#59 ...
+
+#58 [trends stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#58 25.13  Downloading scipy
+#58 26.00  Downloading pandas
+#58 26.05  Downloading pyarrow
+#58 26.07  Downloading jaxlib
+#58 26.09 Prepared 40 packages in 24.64s
+#58 31.45 Installed 40 packages in 5.35s
+#58 ...
+
+#56 [rag stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#56 27.43  Downloading onnxruntime
+#56 27.49  Downloading scipy
+#56 27.78  Downloading kubernetes
+#56 27.93  Downloading pandas
+#56 28.61  Downloading pyarrow
+#56 28.74 Prepared 106 packages in 26.95s
+#56 37.93 Installed 106 packages in 9.18s
+#56 ...
+
+#59 [api stage-0  7/10] RUN uv sync --locked --no-dev --no-install-project
+#59 38.54 Installed 108 packages in 8.74s
+#59 ...
+
+#54 [preprocessing stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#54 40.93 Bytecode compiled 2774 files in 21.72s
+#54 40.93  + certifi==2026.7.22
+#54 40.94  + cffi==2.1.1
+#54 40.94  + charset-normalizer==3.5.2
+#54 40.94  + cryptography==50.0.2
+#54 40.94  + google-api-core==2.42.0
+#54 40.94  + google-auth==2.62.0
+#54 40.94  + google-cloud-core==2.8.0
+#54 40.94  + google-cloud-storage==3.17.1
+#54 40.95  + google-crc32c==1.9.0
+#54 40.95  + google-resumable-media==2.11.0
+#54 40.95  + googleapis-common-protos==1.75.5
+#54 40.95  + idna==3.20
+#54 40.95  + langdetect==1.0.9
+#54 40.95  + numpy==2.5.4
+#54 40.95  + opentelemetry-api==1.45.1
+#54 40.95  + pandas==3.0.6
+#54 40.95  + proto-plus==1.29.0
+#54 40.95  + protobuf==7.36.2
+#54 40.96  + pyarrow==26.0.0
+#54 40.96  + pyasn1==0.6.4
+#54 40.96  + pyasn1-modules==0.4.2
+#54 40.96  + pycparser==3.11
+#54 40.96  + python-dateutil==2.9.0.post0
+#54 40.96  + pyyaml==6.0.3
+#54 40.96  + requests==2.34.2
+#54 40.96  + rp-common==0.3.0 (from file:///app/src/shared)
+#54 40.96  + six==1.17.0
+#54 40.96  + typing-extensions==4.16.0
+#54 40.96  + urllib3==2.8.0
+#54 ...
+
+#57 [ingestion stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#57 DONE 49.4s
+
+#60 [ingestion stage-0  8/11] COPY src/data-collector/ingestion ./ingestion
+#60 ...
+
+#54 [preprocessing stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#54 DONE 53.0s
+
+#60 [ingestion stage-0  8/11] COPY src/data-collector/ingestion ./ingestion
+#60 DONE 3.6s
+
+#61 [ingestion stage-0  9/11] COPY src/data-collector/tests ./tests
+#61 ...
+
+#62 [preprocessing stage-0  8/11] COPY src/data-processor/preprocessing ./preprocessing
+#62 DONE 0.4s
+
+#61 [ingestion stage-0  9/11] COPY src/data-collector/tests ./tests
+#61 DONE 0.4s
+
+#63 [preprocessing stage-0  9/11] COPY src/data-processor/tests ./tests
+#63 DONE 0.1s
+
+#64 [ingestion stage-0 10/11] RUN uv sync --locked --no-dev
+#64 1.277 Resolved 57 packages in 1ms
+#64 1.289    Building rp-ingestion @ file:///app/src/data-collector
+#64 2.553       Built rp-ingestion @ file:///app/src/data-collector
+#64 2.565 Prepared 1 package in 1.27s
+#64 2.581 Installed 1 package in 7ms
+#64 3.706 Bytecode compiled 2178 files in 1.12s
+#64 3.710  + rp-ingestion==0.3.0 (from file:///app/src/data-collector)
+#64 DONE 3.9s
+
+#65 [preprocessing stage-0 10/11] RUN uv sync --locked --no-dev
+#65 1.174 Resolved 36 packages in 2ms
+#65 1.195    Building rp-preprocessing @ file:///app/src/data-processor
+#65 2.452       Built rp-preprocessing @ file:///app/src/data-processor
+#65 2.474 Prepared 1 package in 1.29s
+#65 2.482 Installed 1 package in 7ms
+#65 ...
+
+#66 [ingestion stage-0 11/11] COPY configs /app/configs
+#66 DONE 0.1s
+
+#67 [ingestion] exporting to image
+#67 exporting layers
+#67 ...
+
+#65 [preprocessing stage-0 10/11] RUN uv sync --locked --no-dev
+#65 4.193 Bytecode compiled 2774 files in 1.70s
+#65 4.193  + rp-preprocessing==0.2.0 (from file:///app/src/data-processor)
+#65 DONE 4.4s
+
+#68 [preprocessing stage-0 11/11] COPY configs /app/configs
+#68 DONE 0.3s
+
+#56 [rag stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#56 ...
+
+#69 [preprocessing] exporting to image
+#69 ...
+
+#58 [trends stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#58 75.65 Bytecode compiled 5536 files in 44.20s
+#58 75.65  + absl-py==2.5.1
+#58 75.65  + certifi==2026.7.22
+#58 75.65  + cffi==2.1.1
+#58 75.65  + charset-normalizer==3.5.2
+#58 75.65  + cloudpickle==3.1.2
+#58 75.65  + cryptography==50.0.2
+#58 75.65  + google-api-core==2.42.0
+#58 75.65  + google-auth==2.62.0
+#58 75.65  + google-cloud-core==2.8.0
+#58 75.65  + google-cloud-storage==3.17.1
+#58 75.65  + google-crc32c==1.9.0
+#58 75.65  + google-resumable-media==2.11.0
+#58 75.65  + googleapis-common-protos==1.75.5
+#58 75.65  + idna==3.20
+#58 75.65  + jax==0.11.2
+#58 75.65  + jaxlib==0.11.2
+#58 75.65  + joblib==1.6.0
+#58 75.65  + ml-dtypes==0.6.0
+#58 75.65  + narwhals==2.27.1
+#58 75.65  + numpy==2.5.4
+#58 75.65  + opentelemetry-api==1.45.1
+#58 75.65  + opt-einsum==3.4.0
+#58 75.65  + optax==0.2.8
+#58 75.65  + pandas==3.0.6
+#58 75.65  + proto-plus==1.29.0
+#58 75.65  + protobuf==7.36.2
+#58 75.65  + pyarrow==26.0.0
+#58 75.65  + pyasn1==0.6.4
+#58 75.65  + pyasn1-modules==0.4.2
+#58 75.65  + pycparser==3.11
+#58 75.65  + python-dateutil==2.9.0.post0
+#58 75.65  + pyyaml==6.0.3
+#58 75.65  + requests==2.34.2
+#58 75.65  + rp-common==0.3.0 (from file:///app/src/shared)
+#58 75.65  + scikit-learn==1.9.1
+#58 75.65  + scipy==1.18.1
+#58 75.65  + six==1.17.0
+#58 75.65  + threadpoolctl==3.7.0
+#58 75.65  + typing-extensions==4.16.0
+#58 75.65  + urllib3==2.8.0
+#58 DONE 77.6s
+
+#59 [api stage-0  7/10] RUN uv sync --locked --no-dev --no-install-project
+#59 ...
+
+#70 [trends stage-0  8/11] COPY src/trend-scoring/trends ./trends
+#70 DONE 1.0s
+
+#67 [ingestion] exporting to image
+#67 ...
+
+#71 [trends stage-0  9/11] COPY src/trend-scoring/tests ./tests
+#71 DONE 0.1s
+
+#72 [trends stage-0 10/11] RUN uv sync --locked --no-dev
+#72 1.343 Resolved 54 packages in 3ms
+#72 1.368    Building rp-trends @ file:///app/src/trend-scoring
+#72 2.891       Built rp-trends @ file:///app/src/trend-scoring
+#72 2.891 Prepared 1 package in 1.52s
+#72 2.891 Installed 1 package in 2ms
+#72 4.932 Bytecode compiled 5536 files in 2.05s
+#72 4.932  + rp-trends==0.3.0 (from file:///app/src/trend-scoring)
+#72 DONE 5.6s
+
+#59 [api stage-0  7/10] RUN uv sync --locked --no-dev --no-install-project
+#59 ...
+
+#73 [trends stage-0 11/11] COPY configs /app/configs
+#73 DONE 0.1s
+
+#74 [trends] exporting to image
+#74 exporting layers
+#74 ...
+
+#56 [rag stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#56 97.92 Bytecode compiled 9244 files in 59.98s
+#56 97.92  + aiohappyeyeballs==2.7.1
+#56 97.92  + aiohttp==3.14.5
+#56 97.92  + aiohttp-retry==2.9.1
+#56 97.92  + aiosignal==1.4.0
+#56 97.92  + annotated-doc==0.0.5
+#56 97.92  + annotated-types==0.8.0
+#56 97.92  + anyio==4.15.1
+#56 97.92  + attrs==26.1.0
+#56 97.92  + bcrypt==5.0.0
+#56 97.92  + build==1.6.1
+#56 97.92  + certifi==2026.7.22
+#56 97.92  + cffi==2.1.1
+#56 97.92  + charset-normalizer==3.5.2
+#56 97.92  + chromadb==1.5.9
+#56 97.92  + click==8.5.0
+#56 97.92  + cloudpickle==3.1.2
+#56 97.92  + cryptography==50.0.2
+#56 97.92  + durationpy==0.11
+#56 97.92  + fastembed==0.9.0
+#56 97.92  + filelock==4.2.0
+#56 97.92  + flatbuffers==25.12.19
+#56 97.92  + frozenlist==1.8.0
+#56 97.92  + fsspec==2026.9.0
+#56 97.93  + google-api-core==2.42.0
+#56 97.93  + google-auth==2.62.0
+#56 97.93  + google-cloud-core==2.8.0
+#56 97.93  + google-cloud-storage==3.17.1
+#56 97.93  + google-crc32c==1.9.0
+#56 97.93  + google-resumable-media==2.11.0
+#56 97.93  + googleapis-common-protos==1.75.5
+#56 97.93  + grpcio==1.84.0
+#56 97.93  + h11==0.16.0
+#56 97.93  + hf-xet==1.7.0
+#56 97.93  + httpcore==1.0.9
+#56 97.93  + httptools==0.9.0
+#56 97.93  + httpx==0.28.1
+#56 97.93  + huggingface-hub==1.33.0
+#56 97.93  + idna==3.20
+#56 97.93  + importlib-resources==7.1.0
+#56 97.93  + joblib==1.6.0
+#56 97.93  + jsonschema==4.26.0
+#56 97.93  + jsonschema-specifications==2025.9.1
+#56 97.93  + kubernetes==37.0.1
+#56 97.93  + loguru==0.7.3
+#56 97.93  + markdown-it-py==4.2.0
+#56 97.93  + mdurl==0.1.2
+#56 97.93  + mmh3==5.3.1
+#56 97.93  + multidict==7.1.0
+#56 97.93  + narwhals==2.27.1
+#56 97.93  + numpy==2.5.4
+#56 97.93  + oauthlib==4.0.0
+#56 97.93  + onnxruntime==1.31.0
+#56 97.93  + opentelemetry-api==1.45.1
+#56 97.93  + opentelemetry-exporter-otlp-common==0.66b1
+#56 97.94  + opentelemetry-exporter-otlp-proto-common==1.45.1
+#56 97.94  + opentelemetry-exporter-otlp-proto-grpc==1.45.1
+#56 97.94  + opentelemetry-proto==1.45.1
+#56 97.94  + opentelemetry-sdk==1.45.1
+#56 97.94  + opentelemetry-semantic-conventions==0.66b1
+#56 97.94  + orjson==3.13.0
+#56 97.94  + overrides==7.7.0
+#56 97.94  + packaging==26.3
+#56 97.94  + pandas==3.0.6
+#56 97.94  + pillow==12.3.0
+#56 97.94  + propcache==0.5.4
+#56 97.94  + proto-plus==1.29.0
+#56 97.94  + protobuf==7.36.2
+#56 97.94  + py-rust-stemmers==0.1.8
+#56 97.94  + pyarrow==26.0.0
+#56 97.94  + pyasn1==0.6.4
+#56 97.94  + pyasn1-modules==0.4.2
+#56 97.94  + pybase64==1.5.1
+#56 97.94  + pycparser==3.11
+#56 97.94  + pydantic==2.14.1
+#56 97.94  + pydantic-core==2.50.1
+#56 97.94  + pydantic-settings==2.16.0
+#56 97.94  + pygments==2.21.0
+#56 97.94  + pypika==0.51.1
+#56 97.94  + pyproject-hooks==1.3.3
+#56 97.94  + python-dateutil==2.9.0.post0
+#56 97.94  + python-dotenv==1.2.4
+#56 97.94  + pyyaml==6.0.3
+#56 97.94  + referencing==0.37.0
+#56 97.94  + requests==2.34.2
+#56 97.94  + requests-oauthlib==2.0.0
+#56 97.94  + rich==15.0.0
+#56 97.94  + rp-common==0.3.0 (from file:///app/src/shared)
+#56 97.94  + rpds-py==2026.9.1
+#56 97.94  + scikit-learn==1.9.1
+#56 97.94  + scipy==1.18.1
+#56 97.94  + shellingham==1.5.4
+#56 97.94  + six==1.17.0
+#56 97.94  + tenacity==9.2.1
+#56 97.94  + threadpoolctl==3.7.0
+#56 97.94  + tokenizers==0.23.3
+#56 97.94  + tqdm==4.70.1
+#56 97.94  + typer==0.27.3
+#56 97.94  + typing-extensions==4.16.0
+#56 97.94  + typing-inspection==0.4.4
+#56 97.94  + urllib3==2.8.0
+#56 97.94  + uvicorn==0.54.0
+#56 97.94  + uvloop==0.23.0
+#56 97.94  + watchfiles==1.3.0
+#56 97.94  + websocket-client==1.9.2
+#56 97.94  + websockets==17.2
+#56 97.94  + yarl==1.25.1
+#56 DONE 99.5s
+
+#74 [trends] exporting to image
+#74 ...
+
+#75 [rag stage-0  8/11] COPY src/rag-indexer/rag ./rag
+#75 ...
+
+#59 [api stage-0  7/10] RUN uv sync --locked --no-dev --no-install-project
+#59 99.71 Bytecode compiled 9332 files in 1m 01s
+#59 99.71  + aiohappyeyeballs==2.7.1
+#59 99.71  + aiohttp==3.14.5
+#59 99.71  + aiohttp-retry==2.9.1
+#59 99.71  + aiosignal==1.4.0
+#59 99.71  + annotated-doc==0.0.5
+#59 99.71  + annotated-types==0.8.0
+#59 99.71  + anyio==4.15.1
+#59 99.71  + attrs==26.1.0
+#59 99.71  + bcrypt==5.0.0
+#59 99.71  + build==1.6.1
+#59 99.71  + certifi==2026.7.22
+#59 99.71  + cffi==2.1.1
+#59 99.71  + charset-normalizer==3.5.2
+#59 99.71  + chromadb==1.5.9
+#59 99.71  + click==8.5.0
+#59 99.71  + cloudpickle==3.1.2
+#59 99.71  + cryptography==50.0.2
+#59 99.71  + durationpy==0.11
+#59 99.71  + fastapi==0.143.2
+#59 99.71  + fastembed==0.9.0
+#59 99.71  + filelock==4.2.0
+#59 99.71  + flatbuffers==25.12.19
+#59 99.71  + frozenlist==1.8.0
+#59 99.71  + fsspec==2026.9.0
+#59 99.71  + google-api-core==2.42.0
+#59 99.71  + google-auth==2.62.0
+#59 99.71  + google-cloud-core==2.8.0
+#59 99.71  + google-cloud-storage==3.17.1
+#59 99.71  + google-crc32c==1.9.0
+#59 99.71  + google-resumable-media==2.11.0
+#59 99.71  + googleapis-common-protos==1.75.5
+#59 99.71  + grpcio==1.84.0
+#59 99.71  + h11==0.16.0
+#59 99.71  + hf-xet==1.7.0
+#59 99.71  + httpcore==1.0.9
+#59 99.71  + httptools==0.9.0
+#59 99.71  + httpx==0.28.1
+#59 99.71  + huggingface-hub==1.33.0
+#59 99.71  + idna==3.20
+#59 99.71  + importlib-resources==7.1.0
+#59 99.71  + joblib==1.6.0
+#59 99.71  + jsonschema==4.26.0
+#59 99.71  + jsonschema-specifications==2025.9.1
+#59 99.71  + kubernetes==37.0.1
+#59 99.71  + loguru==0.7.3
+#59 99.71  + markdown-it-py==4.2.0
+#59 99.71  + mdurl==0.1.2
+#59 99.71  + mmh3==5.3.1
+#59 99.71  + multidict==7.1.0
+#59 99.71  + narwhals==2.27.1
+#59 99.71  + numpy==2.5.4
+#59 99.71  + oauthlib==4.0.0
+#59 99.71  + onnxruntime==1.31.0
+#59 99.71  + opentelemetry-api==1.45.1
+#59 99.71  + opentelemetry-exporter-otlp-common==0.66b1
+#59 99.71  + opentelemetry-exporter-otlp-proto-common==1.45.1
+#59 99.71  + opentelemetry-exporter-otlp-proto-grpc==1.45.1
+#59 99.71  + opentelemetry-proto==1.45.1
+#59 99.71  + opentelemetry-sdk==1.45.1
+#59 99.71  + opentelemetry-semantic-conventions==0.66b1
+#59 99.71  + orjson==3.13.0
+#59 99.71  + overrides==7.7.0
+#59 99.71  + packaging==26.3
+#59 99.71  + pandas==3.0.6
+#59 99.71  + pillow==12.3.0
+#59 99.71  + propcache==0.5.4
+#59 99.71  + proto-plus==1.29.0
+#59 99.71  + protobuf==7.36.2
+#59 99.71  + py-rust-stemmers==0.1.8
+#59 99.71  + pyarrow==26.0.0
+#59 99.71  + pyasn1==0.6.4
+#59 99.71  + pyasn1-modules==0.4.2
+#59 99.71  + pybase64==1.5.1
+#59 99.71  + pycparser==3.11
+#59 99.71  + pydantic==2.14.1
+#59 99.71  + pydantic-core==2.50.1
+#59 99.71  + pydantic-settings==2.16.0
+#59 99.71  + pygments==2.21.0
+#59 99.71  + pypika==0.51.1
+#59 99.71  + pyproject-hooks==1.3.3
+#59 99.71  + python-dateutil==2.9.0.post0
+#59 99.71  + python-dotenv==1.2.4
+#59 99.71  + pyyaml==6.0.3
+#59 99.71  + referencing==0.37.0
+#59 99.71  + requests==2.34.2
+#59 99.71  + requests-oauthlib==2.0.0
+#59 99.71  + rich==15.0.0
+#59 99.71  + rp-common==0.3.0 (from file:///app/src/shared)
+#59 99.71  + rpds-py==2026.9.1
+#59 99.71  + scikit-learn==1.9.1
+#59 99.71  + scipy==1.18.1
+#59 99.71  + shellingham==1.5.4
+#59 99.71  + six==1.17.0
+#59 99.71  + starlette==1.8.0
+#59 99.71  + tenacity==9.2.1
+#59 99.71  + threadpoolctl==3.7.0
+#59 99.71  + tokenizers==0.23.3
+#59 99.71  + tqdm==4.70.1
+#59 99.71  + typer==0.27.3
+#59 99.71  + typing-extensions==4.16.0
+#59 99.71  + typing-inspection==0.4.4
+#59 99.71  + urllib3==2.8.0
+#59 99.71  + uvicorn==0.54.0
+#59 99.71  + uvloop==0.23.0
+#59 99.71  + watchfiles==1.3.0
+#59 99.71  + websocket-client==1.9.2
+#59 99.71  + websockets==17.2
+#59 99.71  + yarl==1.25.1
+#59 DONE 100.0s
+
+#76 [api stage-0  8/10] COPY src/api-service/api ./api
+#76 DONE 0.7s
+
+#77 [api stage-0  9/10] RUN uv sync --locked --no-dev
+#77 ...
+
+#75 [rag stage-0  8/11] COPY src/rag-indexer/rag ./rag
+#75 DONE 1.3s
+
+#78 [rag stage-0  9/11] COPY src/rag-indexer/tests ./tests
+#78 DONE 0.1s
+
+#79 [rag stage-0 10/11] RUN uv sync --locked --no-dev
+#79 0.611 Resolved 132 packages in 3ms
+#79 0.628    Building rp-rag @ file:///app/src/rag-indexer
+#79 1.488       Built rp-rag @ file:///app/src/rag-indexer
+#79 1.491 Prepared 1 package in 864ms
+#79 1.500 Installed 1 package in 3ms
+#79 3.526 Bytecode compiled 9244 files in 2.03s
+#79 3.532  + rp-rag==0.2.0 (from file:///app/src/rag-indexer)
+#79 DONE 3.9s
+
+#77 [api stage-0  9/10] RUN uv sync --locked --no-dev
+#77 0.777 Resolved 135 packages in 1ms
+#77 0.800    Building rp-api @ file:///app/src/api-service
+#77 1.786       Built rp-api @ file:///app/src/api-service
+#77 1.796 Prepared 1 package in 993ms
+#77 1.800 Installed 1 package in 3ms
+#77 ...
+
+#80 [rag stage-0 11/11] COPY configs /app/configs
+#80 DONE 0.1s
+
+#77 [api stage-0  9/10] RUN uv sync --locked --no-dev
+#77 4.120 Bytecode compiled 9332 files in 2.32s
+#77 4.120  + rp-api==0.2.0 (from file:///app/src/api-service)
+#77 DONE 4.3s
+
+#81 [rag] exporting to image
+#81 exporting layers
+#81 ...
+
+#82 [api stage-0 10/10] COPY configs /app/configs
+#82 DONE 0.2s
+
+#83 [api] exporting to image
+#83 ...
+
+#67 [ingestion] exporting to image
+#67 exporting layers 75.6s done
+#67 exporting manifest sha256:dafd2ea37c4335881dd1c549d84e6d1b72f9def78e906ede95cb5dee8cb02adc
+#67 exporting manifest sha256:dafd2ea37c4335881dd1c549d84e6d1b72f9def78e906ede95cb5dee8cb02adc 0.1s done
+#67 exporting config sha256:4f2f43d7422a0a141edbf81bfcece34704084a15445a2405f2e7112273ac3ffe 0.0s done
+#67 exporting attestation manifest sha256:d769a044ec2458fb9e209871795002ce5f558bc300ad063728d9699acb58de75 0.1s done
+#67 exporting manifest list sha256:e49428a35563e75a6c9af805f6d0ab557ec9cbc8011bd90a82b02adbdface35a
+#67 exporting manifest list sha256:e49428a35563e75a6c9af805f6d0ab557ec9cbc8011bd90a82b02adbdface35a 0.1s done
+#67 naming to docker.io/researchpulse/ingestion:0.2.0 done
+#67 unpacking to docker.io/researchpulse/ingestion:0.2.0
+#67 unpacking to docker.io/researchpulse/ingestion:0.2.0 17.5s done
+#67 DONE 94.3s
+
+#83 [api] exporting to image
+#83 ...
+
+#84 [ingestion] resolving provenance for metadata file
+#84 DONE 0.1s
+
+#83 [api] exporting to image
+#83 ...
+
+#69 [preprocessing] exporting to image
+#69 exporting layers 121.8s done
+#69 exporting manifest sha256:d265520b6296ffa71f5ce8f243e6ef3b27521ef9321c30b05746c182d52f3a66
+#69 exporting manifest sha256:d265520b6296ffa71f5ce8f243e6ef3b27521ef9321c30b05746c182d52f3a66 0.1s done
+#69 exporting config sha256:5e3ebb6ce52e3bd52e8b4d157b2e7753883e2c951d042df0bc605cff28f31dfc 0.1s done
+#69 exporting attestation manifest sha256:c0b13d363e305295d3bdf04e5456c323ccef8e43edfe4640415396b881ea7afa 0.1s done
+#69 exporting manifest list sha256:15e36144ef0ae0ee9d09de52153737ee90b0fb7f5a8d41b173eb4b1ca8c1ee5b
+#69 exporting manifest list sha256:15e36144ef0ae0ee9d09de52153737ee90b0fb7f5a8d41b173eb4b1ca8c1ee5b 0.0s done
+#69 naming to docker.io/researchpulse/preprocessing:0.2.0 done
+#69 unpacking to docker.io/researchpulse/preprocessing:0.2.0
+#69 unpacking to docker.io/researchpulse/preprocessing:0.2.0 26.2s done
+#69 DONE 148.4s
+
+#83 [api] exporting to image
+#83 ...
+
+#85 [preprocessing] resolving provenance for metadata file
+#85 DONE 0.0s
+
+#83 [api] exporting to image
+#83 ...
+
+#74 [trends] exporting to image
+#74 exporting layers 206.5s done
+#74 exporting manifest sha256:d7c42c1ec177b12858dc0f0e8ce574d487382a11b64f02566bae40a062559af5 0.0s done
+#74 exporting config sha256:fc325a68e35c59071b3cf0f2d08cfa3be2b5f7babeb9ce5ca1e31ab0ec959c7e 0.0s done
+#74 exporting attestation manifest sha256:f60edbb2fbafb1b96adecc45059b0d1eb0cddca5cf29ba76f709ee215c760b0f
+#74 exporting attestation manifest sha256:f60edbb2fbafb1b96adecc45059b0d1eb0cddca5cf29ba76f709ee215c760b0f 0.0s done
+#74 exporting manifest list sha256:29a4339af615d6d1a5bb4d5f5ef48c9242e5ac6765ea8758322236836aa7ea6f 0.0s done
+#74 naming to docker.io/researchpulse/trends:0.2.0 done
+#74 unpacking to docker.io/researchpulse/trends:0.2.0
+#74 unpacking to docker.io/researchpulse/trends:0.2.0 41.3s done
+#74 DONE 248.1s
+
+#83 [api] exporting to image
+#83 ...
+
+#86 [trends] resolving provenance for metadata file
+#86 DONE 0.0s
+
+#83 [api] exporting to image
+#83 ...
+
+#81 [rag] exporting to image
+#81 exporting layers 233.2s done
+#81 exporting manifest sha256:c167eeae97c0c09e57c79304abdc2a5a1860387ace8c417746fd93abb6146332 0.0s done
+#81 exporting config sha256:2feb9397af58371b7c9468b0fa71826f7f7a7893745916d9f1941d5607a8ba57 0.0s done
+#81 exporting attestation manifest sha256:9dddf42a90f97a09113dbd194060a7e057bf43022b44efdfc155c63260437d10 0.0s done
+#81 exporting manifest list sha256:7a336c9c2239466da3f0578262ec7eabbfba7836301a9a75918fb6e65ce47294
+#81 exporting manifest list sha256:7a336c9c2239466da3f0578262ec7eabbfba7836301a9a75918fb6e65ce47294 0.0s done
+#81 naming to docker.io/researchpulse/rag:0.2.0 done
+#81 unpacking to docker.io/researchpulse/rag:0.2.0
+#81 ...
+
+#83 [api] exporting to image
+#83 exporting layers 237.0s done
+#83 exporting manifest sha256:fd2c39f07930c304651e8169ad94abaeb509c53bfea69b48e2a3e1a33be83f3b 0.1s done
+#83 exporting config sha256:d9c6e36d3f9a7b6fe8f2a0bba22737018b7fa598d15314e2fcfbfcf4f18cd9f2 0.0s done
+#83 exporting attestation manifest sha256:e8b08040de1a336d5eb1a7c8b2cf1b51d482c9163ee7e761aa354bf7c93f37d9 0.1s done
+#83 exporting manifest list sha256:49730028e7f31f753517f3a1169e44e3557243a99070e8f04fe131d33808957c 0.0s done
+#83 naming to docker.io/researchpulse/api:0.2.0 done
+#83 unpacking to docker.io/researchpulse/api:0.2.0
+#83 ...
+
+#81 [rag] exporting to image
+#81 unpacking to docker.io/researchpulse/rag:0.2.0 37.8s done
+#81 DONE 271.2s
+
+#83 [api] exporting to image
+#83 ...
+
+#87 [rag] resolving provenance for metadata file
+#87 DONE 0.0s
+
+#83 [api] exporting to image
+#83 unpacking to docker.io/researchpulse/api:0.2.0 35.3s done
+#83 DONE 272.6s
+
+#88 [api] resolving provenance for metadata file
+#88 DONE 0.0s
+ Image researchpulse/ingestion:0.2.0 Built 
+ Image researchpulse/preprocessing:0.2.0 Built 
+ Image researchpulse/topic_model:0.2.0 Built 
+ Image researchpulse/rag:0.2.0 Built 
+ Image researchpulse/trends:0.2.0 Built 
+ Image researchpulse/api:0.2.0 Built 
+ Image researchpulse/frontend:0.2.0 Built 
+ Container researchpulse-chromadb-1 Running 
+ Container researchpulse-ingestion-1 Recreate 
+ Container researchpulse-ingestion-1 Recreated 
+ Container researchpulse-preprocessing-1 Recreate 
+ Container researchpulse-preprocessing-1 Recreated 
+ Container researchpulse-topic_model-1 Recreate 
+ Container researchpulse-topic_model-1 Recreated 
+ Container researchpulse-rag-1 Recreate 
+ Container researchpulse-trends-1 Recreate 
+ Container researchpulse-trends-1 Recreated 
+ Container researchpulse-rag-1 Recreated 
+ Container researchpulse-api-1 Recreate 
+ Container researchpulse-api-1 Recreated 
+ Container researchpulse-frontend-1 Recreate 
+ Container researchpulse-frontend-1 Recreated 
+ Container researchpulse-ingestion-1 Starting 
+ Container researchpulse-ingestion-1 Started 
+ Container researchpulse-ingestion-1 Waiting 
+ Container researchpulse-ingestion-1 Exited 
+ Container researchpulse-preprocessing-1 Starting 
+ Container researchpulse-preprocessing-1 Started 
+ Container researchpulse-preprocessing-1 Waiting 
+ Container researchpulse-preprocessing-1 Exited 
+ Container researchpulse-topic_model-1 Starting 
+ Container researchpulse-topic_model-1 Started 
+ Container researchpulse-topic_model-1 Waiting 
+ Container researchpulse-topic_model-1 Waiting 
+ Container researchpulse-topic_model-1 Exited 
+ Container researchpulse-topic_model-1 Exited 
+ Container researchpulse-trends-1 Starting 
+ Container researchpulse-rag-1 Starting 
+ Container researchpulse-trends-1 Started 
+ Container researchpulse-rag-1 Started 
+ Container researchpulse-trends-1 Waiting 
+ Container researchpulse-rag-1 Waiting 
+ Container researchpulse-trends-1 Exited 
+ Container researchpulse-rag-1 Exited 
+ Container researchpulse-api-1 Starting 
+ Container researchpulse-api-1 Started 
+ Container researchpulse-frontend-1 Starting 
+ Container researchpulse-frontend-1 Started 
+waiting for the pipeline to finish (follow with: just logs) ...
+NAME                            IMAGE                               COMMAND                  SERVICE         CREATED       STATUS                      PORTS
+researchpulse-api-1             researchpulse/api:0.2.0             "rp-api"                 api             2 hours ago   Up 1 second                 0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+researchpulse-chromadb-1        chromadb/chroma:1.5.9               "dumb-init -- chroma…"   chromadb        2 days ago    Up 5 hours                  0.0.0.0:8001->8000/tcp, [::]:8001->8000/tcp
+researchpulse-frontend-1        researchpulse/frontend:0.2.0        "/docker-entrypoint.…"   frontend        2 hours ago   Up 1 second                 0.0.0.0:8080->80/tcp, [::]:8080->80/tcp
+researchpulse-ingestion-1       researchpulse/ingestion:0.2.0       "rp-ingestion"           ingestion       2 hours ago   Exited (0) 2 hours ago      
+researchpulse-preprocessing-1   researchpulse/preprocessing:0.2.0   "rp-preprocessing"       preprocessing   2 hours ago   Exited (0) 2 hours ago      
+researchpulse-rag-1             researchpulse/rag:0.2.0             "rp-rag"                 rag             2 hours ago   Exited (0) 2 seconds ago    
+researchpulse-topic_model-1     researchpulse/topic_model:0.2.0     "rp-topic_model"         topic_model     2 hours ago   Exited (0) 54 minutes ago   
+researchpulse-trends-1          researchpulse/trends:0.2.0          "rp-trends"              trends          2 hours ago   Exited (0) 17 minutes ago   
+
+App:      http://localhost:8080
+API docs: http://localhost:8000/docs

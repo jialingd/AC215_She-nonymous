@@ -1,0 +1,19 @@
+2026-10-18T16:53:45 [ingestion.arxiv] INFO arXiv: collecting 17 day(s) 2026-09-02 .. 2026-09-18, categories ['cs.AI', 'cs.LG']
+2026-10-18T16:53:56 [ingestion.arxiv] INFO arXiv 2026-09-02: 289 papers
+2026-10-18T16:54:16 [ingestion.arxiv] INFO arXiv 2026-09-03: 324 papers
+2026-10-18T16:54:31 [ingestion.arxiv] INFO arXiv 2026-09-04: 281 papers
+2026-10-18T16:54:41 [ingestion.arxiv] INFO arXiv 2026-09-05: 148 papers
+2026-10-18T16:54:51 [ingestion.arxiv] INFO arXiv 2026-09-06: 142 papers
+2026-10-18T16:55:06 [ingestion.arxiv] INFO arXiv 2026-09-07: 286 papers
+2026-10-18T16:55:21 [ingestion.arxiv] INFO arXiv 2026-09-08: 300 papers
+2026-10-18T16:55:36 [ingestion.arxiv] INFO arXiv 2026-09-09: 264 papers
+2026-10-18T16:55:56 [ingestion.arxiv] INFO arXiv 2026-09-10: 308 papers
+2026-10-18T16:56:12 [ingestion.arxiv] INFO arXiv 2026-09-11: 260 papers
+2026-10-18T16:56:21 [ingestion.arxiv] INFO arXiv 2026-09-12: 149 papers
+2026-10-18T16:56:31 [ingestion.arxiv] INFO arXiv 2026-09-13: 165 papers
+2026-10-18T16:56:51 [ingestion.arxiv] INFO arXiv 2026-09-14: 357 papers
+2026-10-18T16:57:11 [ingestion.arxiv] INFO arXiv 2026-09-15: 302 papers
+2026-10-18T16:57:26 [ingestion.arxiv] INFO arXiv 2026-09-16: 300 papers
+2026-10-18T16:57:46 [ingestion.arxiv] INFO arXiv 2026-09-17: 307 papers
+2026-10-18T16:58:01 [ingestion.arxiv] INFO arXiv 2026-09-18: 248 papers
+2026-10-18T19:51:11 [ingestion.arxiv] INFO arXiv: every day up to 2026-09-18 is already collected -> nothing to do

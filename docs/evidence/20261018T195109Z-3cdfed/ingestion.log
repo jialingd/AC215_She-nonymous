@@ -1,0 +1,101 @@
+2026-10-16T05:31:37 [ingestion] INFO snapshot_id=20261016T053137Z-471961 mode=auto data_root=/app/data
+2026-10-16T05:31:37 [ingestion] INFO HN: collecting 1066 day(s) 2023-10-17 .. 2026-09-16 (points >= 2)
+2026-10-16T05:32:12 [ingestion] INFO HN 2023-10-17..2023-10-23: 4443 stories >= 2 points, 1730 after tier sampling, 170 AI/ML kept {'keyword': 142, 'domain': 16, 'arxiv_category': 7, 'semantic': 5}
+2026-10-16T05:32:40 [ingestion] INFO HN 2023-10-24..2023-10-30: 4475 stories >= 2 points, 1719 after tier sampling, 151 AI/ML kept {'keyword': 119, 'arxiv_category': 11, 'domain': 18, 'semantic': 3}
+2026-10-16T05:33:08 [ingestion] INFO HN 2023-10-31..2023-11-06: 4447 stories >= 2 points, 1812 after tier sampling, 223 AI/ML kept {'keyword': 180, 'domain': 28, 'arxiv_category': 10, 'semantic': 5}
+2026-10-16T05:33:35 [ingestion] INFO HN 2023-11-07..2023-11-13: 4522 stories >= 2 points, 1753 after tier sampling, 241 AI/ML kept {'arxiv_category': 10, 'keyword': 188, 'domain': 39, 'semantic': 4}
+2026-10-16T05:34:02 [ingestion] INFO HN 2023-11-14..2023-11-20: 4443 stories >= 2 points, 1724 after tier sampling, 331 AI/ML kept {'keyword': 278, 'domain': 32, 'semantic': 12, 'arxiv_category': 9}
+2026-10-16T05:34:28 [ingestion] INFO HN 2023-11-21..2023-11-27: 4309 stories >= 2 points, 1662 after tier sampling, 276 AI/ML kept {'keyword': 229, 'domain': 29, 'arxiv_category': 9, 'semantic': 9}
+2026-10-16T05:34:58 [ingestion] INFO HN 2023-11-28..2023-12-04: 4509 stories >= 2 points, 1831 after tier sampling, 265 AI/ML kept {'domain': 26, 'keyword': 212, 'arxiv_category': 23, 'semantic': 4}
+2026-10-16T05:35:27 [ingestion] INFO HN 2023-12-05..2023-12-11: 4284 stories >= 2 points, 1708 after tier sampling, 264 AI/ML kept {'arxiv_category': 14, 'keyword': 215, 'semantic': 7, 'domain': 28}
+2026-10-16T05:35:54 [ingestion] INFO HN 2023-12-12..2023-12-18: 4331 stories >= 2 points, 1723 after tier sampling, 238 AI/ML kept {'keyword': 189, 'domain': 36, 'arxiv_category': 7, 'semantic': 6}
+2026-10-16T05:36:19 [ingestion] INFO HN 2023-12-19..2023-12-25: 3988 stories >= 2 points, 1599 after tier sampling, 184 AI/ML kept {'keyword': 137, 'arxiv_category': 16, 'domain': 29, 'semantic': 2}
+2026-10-16T05:36:45 [ingestion] INFO HN 2023-12-26..2024-01-01: 3639 stories >= 2 points, 1418 after tier sampling, 134 AI/ML kept {'keyword': 102, 'domain': 18, 'arxiv_category': 9, 'semantic': 5}
+2026-10-16T05:37:17 [ingestion] INFO HN 2024-01-02..2024-01-08: 4469 stories >= 2 points, 1775 after tier sampling, 179 AI/ML kept {'domain': 29, 'keyword': 134, 'arxiv_category': 12, 'semantic': 4}
+2026-10-16T05:37:53 [ingestion] INFO HN 2024-01-09..2024-01-15: 4844 stories >= 2 points, 1943 after tier sampling, 186 AI/ML kept {'keyword': 159, 'domain': 13, 'semantic': 2, 'arxiv_category': 12}
+2026-10-16T05:38:23 [ingestion] INFO HN 2024-01-16..2024-01-22: 4711 stories >= 2 points, 1879 after tier sampling, 233 AI/ML kept {'arxiv_category': 10, 'domain': 32, 'keyword': 178, 'semantic': 13}
+2026-10-16T05:38:52 [ingestion] INFO HN 2024-01-23..2024-01-29: 4856 stories >= 2 points, 1921 after tier sampling, 175 AI/ML kept {'keyword': 137, 'arxiv_category': 13, 'domain': 19, 'semantic': 6}
+2026-10-16T05:39:20 [ingestion] INFO HN 2024-01-30..2024-02-05: 4734 stories >= 2 points, 1831 after tier sampling, 182 AI/ML kept {'keyword': 141, 'semantic': 10, 'arxiv_category': 8, 'domain': 23}
+2026-10-16T05:39:49 [ingestion] INFO HN 2024-02-06..2024-02-12: 4341 stories >= 2 points, 1686 after tier sampling, 177 AI/ML kept {'keyword': 138, 'arxiv_category': 9, 'domain': 22, 'semantic': 8}
+2026-10-16T05:40:15 [ingestion] INFO HN 2024-02-13..2024-02-19: 4305 stories >= 2 points, 1739 after tier sampling, 255 AI/ML kept {'keyword': 207, 'semantic': 7, 'domain': 28, 'arxiv_category': 13}
+2026-10-16T05:40:47 [ingestion] INFO HN 2024-02-20..2024-02-26: 4669 stories >= 2 points, 1838 after tier sampling, 222 AI/ML kept {'keyword': 178, 'domain': 25, 'arxiv_category': 13, 'semantic': 6}
+2026-10-16T05:41:18 [ingestion] INFO HN 2024-02-27..2024-03-04: 4547 stories >= 2 points, 1812 after tier sampling, 260 AI/ML kept {'keyword': 222, 'domain': 14, 'arxiv_category': 9, 'semantic': 15}
+2026-10-16T05:41:45 [ingestion] INFO HN 2024-03-05..2024-03-11: 4424 stories >= 2 points, 1754 after tier sampling, 254 AI/ML kept {'keyword': 193, 'semantic': 10, 'domain': 39, 'arxiv_category': 12}
+2026-10-16T05:42:14 [ingestion] INFO HN 2024-03-12..2024-03-18: 4370 stories >= 2 points, 1755 after tier sampling, 204 AI/ML kept {'keyword': 161, 'semantic': 8, 'domain': 23, 'arxiv_category': 12}
+2026-10-16T05:42:40 [ingestion] INFO HN 2024-03-19..2024-03-25: 4273 stories >= 2 points, 1718 after tier sampling, 214 AI/ML kept {'keyword': 167, 'domain': 24, 'semantic': 12, 'arxiv_category': 11}
+2026-10-16T05:43:06 [ingestion] INFO HN 2024-03-26..2024-04-01: 4196 stories >= 2 points, 1660 after tier sampling, 216 AI/ML kept {'arxiv_category': 11, 'keyword': 171, 'semantic': 7, 'domain': 27}
+2026-10-16T05:43:32 [ingestion] INFO HN 2024-04-02..2024-04-08: 4223 stories >= 2 points, 1668 after tier sampling, 267 AI/ML kept {'keyword': 202, 'arxiv_category': 20, 'domain': 36, 'semantic': 9}
+2026-10-16T05:43:59 [ingestion] INFO HN 2024-04-09..2024-04-15: 4173 stories >= 2 points, 1628 after tier sampling, 232 AI/ML kept {'keyword': 181, 'domain': 21, 'arxiv_category': 19, 'semantic': 11}
+2026-10-16T05:44:26 [ingestion] INFO HN 2024-04-16..2024-04-22: 4225 stories >= 2 points, 1664 after tier sampling, 246 AI/ML kept {'domain': 32, 'keyword': 188, 'semantic': 11, 'arxiv_category': 15}
+2026-10-16T05:44:52 [ingestion] INFO HN 2024-04-23..2024-04-29: 4140 stories >= 2 points, 1619 after tier sampling, 218 AI/ML kept {'keyword': 167, 'arxiv_category': 18, 'domain': 26, 'semantic': 7}
+2026-10-16T05:45:20 [ingestion] INFO HN 2024-04-30..2024-05-06: 4258 stories >= 2 points, 1714 after tier sampling, 208 AI/ML kept {'keyword': 165, 'domain': 26, 'semantic': 2, 'arxiv_category': 15}
+2026-10-16T05:45:48 [ingestion] INFO HN 2024-05-07..2024-05-13: 4239 stories >= 2 points, 1686 after tier sampling, 245 AI/ML kept {'keyword': 195, 'domain': 29, 'arxiv_category': 15, 'semantic': 6}
+2026-10-16T05:46:15 [ingestion] INFO HN 2024-05-14..2024-05-20: 4412 stories >= 2 points, 1771 after tier sampling, 309 AI/ML kept {'domain': 36, 'keyword': 248, 'semantic': 11, 'arxiv_category': 14}
+2026-10-16T05:46:42 [ingestion] INFO HN 2024-05-21..2024-05-27: 4196 stories >= 2 points, 1633 after tier sampling, 314 AI/ML kept {'keyword': 262, 'domain': 35, 'semantic': 4, 'arxiv_category': 13}
+2026-10-16T05:47:07 [ingestion] INFO HN 2024-05-28..2024-06-03: 4176 stories >= 2 points, 1605 after tier sampling, 220 AI/ML kept {'keyword': 178, 'semantic': 2, 'domain': 28, 'arxiv_category': 12}
+2026-10-16T05:47:35 [ingestion] INFO HN 2024-06-04..2024-06-10: 4487 stories >= 2 points, 1786 after tier sampling, 261 AI/ML kept {'keyword': 209, 'domain': 36, 'arxiv_category': 11, 'semantic': 5}
+2026-10-16T05:48:01 [ingestion] INFO HN 2024-06-11..2024-06-17: 4229 stories >= 2 points, 1705 after tier sampling, 278 AI/ML kept {'keyword': 220, 'arxiv_category': 22, 'semantic': 12, 'domain': 24}
+2026-10-16T05:48:27 [ingestion] INFO HN 2024-06-18..2024-06-24: 4101 stories >= 2 points, 1603 after tier sampling, 200 AI/ML kept {'keyword': 163, 'arxiv_category': 8, 'domain': 22, 'semantic': 7}
+2026-10-16T05:48:53 [ingestion] INFO HN 2024-06-25..2024-07-01: 4145 stories >= 2 points, 1641 after tier sampling, 229 AI/ML kept {'domain': 24, 'arxiv_category': 10, 'keyword': 189, 'semantic': 6}
+2026-10-16T05:49:17 [ingestion] INFO HN 2024-07-02..2024-07-08: 3876 stories >= 2 points, 1545 after tier sampling, 206 AI/ML kept {'keyword': 178, 'arxiv_category': 14, 'domain': 10, 'semantic': 4}
+2026-10-16T05:49:46 [ingestion] INFO HN 2024-07-09..2024-07-15: 4000 stories >= 2 points, 1584 after tier sampling, 214 AI/ML kept {'keyword': 181, 'arxiv_category': 12, 'domain': 17, 'semantic': 4}
+2026-10-16T05:50:11 [ingestion] INFO HN 2024-07-16..2024-07-22: 3870 stories >= 2 points, 1520 after tier sampling, 169 AI/ML kept {'keyword': 134, 'domain': 22, 'arxiv_category': 7, 'semantic': 6}
+2026-10-16T05:50:37 [ingestion] INFO HN 2024-07-23..2024-07-29: 4057 stories >= 2 points, 1597 after tier sampling, 230 AI/ML kept {'keyword': 190, 'domain': 27, 'arxiv_category': 6, 'semantic': 7}
+2026-10-16T05:51:03 [ingestion] INFO HN 2024-07-30..2024-08-05: 4115 stories >= 2 points, 1633 after tier sampling, 240 AI/ML kept {'keyword': 200, 'domain': 25, 'semantic': 8, 'arxiv_category': 7}
+2026-10-16T05:51:30 [ingestion] INFO HN 2024-08-06..2024-08-12: 3996 stories >= 2 points, 1547 after tier sampling, 172 AI/ML kept {'arxiv_category': 10, 'keyword': 129, 'domain': 23, 'semantic': 10}
+2026-10-16T05:51:56 [ingestion] INFO HN 2024-08-13..2024-08-19: 4141 stories >= 2 points, 1612 after tier sampling, 210 AI/ML kept {'keyword': 162, 'semantic': 6, 'domain': 36, 'arxiv_category': 6}
+2026-10-16T05:52:20 [ingestion] INFO HN 2024-08-20..2024-08-26: 3928 stories >= 2 points, 1534 after tier sampling, 204 AI/ML kept {'keyword': 160, 'domain': 26, 'semantic': 12, 'arxiv_category': 6}
+2026-10-16T05:52:46 [ingestion] INFO HN 2024-08-27..2024-09-02: 4133 stories >= 2 points, 1610 after tier sampling, 181 AI/ML kept {'keyword': 141, 'domain': 31, 'semantic': 3, 'arxiv_category': 6}
+2026-10-16T05:53:11 [ingestion] INFO HN 2024-09-03..2024-09-09: 4125 stories >= 2 points, 1645 after tier sampling, 199 AI/ML kept {'keyword': 162, 'semantic': 4, 'domain': 26, 'arxiv_category': 7}
+2026-10-16T05:53:35 [ingestion] INFO HN 2024-09-10..2024-09-16: 3977 stories >= 2 points, 1560 after tier sampling, 195 AI/ML kept {'keyword': 148, 'arxiv_category': 11, 'semantic': 5, 'domain': 31}
+2026-10-16T05:54:01 [ingestion] INFO HN 2024-09-17..2024-09-23: 4186 stories >= 2 points, 1627 after tier sampling, 208 AI/ML kept {'keyword': 163, 'semantic': 11, 'domain': 21, 'arxiv_category': 13}
+2026-10-16T05:54:29 [ingestion] INFO HN 2024-09-24..2024-09-30: 4211 stories >= 2 points, 1656 after tier sampling, 220 AI/ML kept {'keyword': 190, 'semantic': 6, 'domain': 20, 'arxiv_category': 4}
+2026-10-16T05:54:56 [ingestion] INFO HN 2024-10-01..2024-10-07: 4108 stories >= 2 points, 1600 after tier sampling, 216 AI/ML kept {'keyword': 168, 'domain': 30, 'arxiv_category': 14, 'semantic': 4}
+2026-10-16T05:55:22 [ingestion] INFO HN 2024-10-08..2024-10-14: 3948 stories >= 2 points, 1553 after tier sampling, 190 AI/ML kept {'keyword': 152, 'domain': 16, 'arxiv_category': 14, 'semantic': 8}
+2026-10-16T05:55:48 [ingestion] INFO HN 2024-10-15..2024-10-21: 4148 stories >= 2 points, 1597 after tier sampling, 211 AI/ML kept {'keyword': 167, 'domain': 29, 'arxiv_category': 9, 'semantic': 6}
+2026-10-16T05:56:15 [ingestion] INFO HN 2024-10-22..2024-10-28: 4020 stories >= 2 points, 1546 after tier sampling, 205 AI/ML kept {'keyword': 164, 'domain': 25, 'arxiv_category': 9, 'semantic': 7}
+2026-10-16T05:56:45 [ingestion] INFO HN 2024-10-29..2024-11-04: 4043 stories >= 2 points, 1604 after tier sampling, 213 AI/ML kept {'keyword': 154, 'domain': 29, 'arxiv_category': 18, 'semantic': 12}
+2026-10-16T05:57:07 [ingestion] INFO HN 2024-11-05..2024-11-11: 3667 stories >= 2 points, 1388 after tier sampling, 166 AI/ML kept {'keyword': 128, 'domain': 27, 'arxiv_category': 9, 'semantic': 2}
+2026-10-16T05:57:33 [ingestion] INFO HN 2024-11-12..2024-11-18: 3965 stories >= 2 points, 1570 after tier sampling, 194 AI/ML kept {'keyword': 150, 'arxiv_category': 15, 'domain': 20, 'semantic': 9}
+2026-10-16T05:58:06 [ingestion] INFO HN 2024-11-19..2024-11-25: 4030 stories >= 2 points, 1608 after tier sampling, 199 AI/ML kept {'domain': 27, 'keyword': 156, 'semantic': 7, 'arxiv_category': 9}
+2026-10-16T05:58:28 [ingestion] INFO HN 2024-11-26..2024-12-02: 3715 stories >= 2 points, 1459 after tier sampling, 174 AI/ML kept {'keyword': 134, 'arxiv_category': 14, 'domain': 18, 'semantic': 8}
+2026-10-16T05:58:53 [ingestion] INFO HN 2024-12-03..2024-12-09: 4082 stories >= 2 points, 1619 after tier sampling, 216 AI/ML kept {'keyword': 166, 'domain': 36, 'arxiv_category': 6, 'semantic': 8}
+2026-10-16T05:59:19 [ingestion] INFO HN 2024-12-10..2024-12-16: 4076 stories >= 2 points, 1584 after tier sampling, 226 AI/ML kept {'domain': 33, 'keyword': 172, 'arxiv_category': 8, 'semantic': 13}
+2026-10-16T05:59:41 [ingestion] INFO HN 2024-12-17..2024-12-23: 3834 stories >= 2 points, 1492 after tier sampling, 214 AI/ML kept {'keyword': 158, 'domain': 31, 'semantic': 11, 'arxiv_category': 14}
+2026-10-16T06:00:02 [ingestion] INFO HN 2024-12-24..2024-12-30: 3308 stories >= 2 points, 1289 after tier sampling, 166 AI/ML kept {'keyword': 132, 'domain': 23, 'semantic': 6, 'arxiv_category': 5}
+2026-10-16T06:01:23 [ingestion] WARNING request failed (HTTP Error 429: Unknown Error), retry 1: http://export.arxiv.org/api/query
+2026-10-16T06:01:35 [ingestion] WARNING request failed (HTTP Error 429: Unknown Error), retry 2: http://export.arxiv.org/api/query
+2026-10-16T06:02:05 [ingestion] WARNING request failed (HTTP Error 429: Too Many Requests), retry 3: http://export.arxiv.org/api/query
+2026-10-16T06:02:11 [ingestion] WARNING arXiv category lookup failed (API unreachable: http://export.arxiv.org/api/query)
+2026-10-16T06:02:24 [ingestion] INFO HN 2024-12-31..2025-01-06: 3639 stories >= 2 points, 1430 after tier sampling, 172 AI/ML kept {'keyword': 133, 'domain': 15, 'semantic': 14, 'unverified': 10}
+2026-10-16T06:03:06 [ingestion] WARNING request failed (HTTP Error 429: Unknown Error), retry 1: http://export.arxiv.org/api/query
+2026-10-16T06:03:38 [ingestion] WARNING request failed (The read operation timed out), retry 2: http://export.arxiv.org/api/query
+2026-10-16T06:04:10 [ingestion] INFO HN 2025-01-07..2025-01-13: 3990 stories >= 2 points, 1569 after tier sampling, 197 AI/ML kept {'keyword': 161, 'domain': 21, 'arxiv_category': 7, 'semantic': 8}
+2026-10-16T06:04:38 [ingestion] INFO HN 2025-01-14..2025-01-20: 4174 stories >= 2 points, 1686 after tier sampling, 231 AI/ML kept {'keyword': 186, 'arxiv_category': 9, 'domain': 32, 'semantic': 4}
+2026-10-16T06:05:05 [ingestion] INFO HN 2025-01-21..2025-01-27: 4194 stories >= 2 points, 1612 after tier sampling, 296 AI/ML kept {'keyword': 241, 'domain': 45, 'arxiv_category': 6, 'semantic': 4}
+2026-10-16T06:05:32 [ingestion] INFO HN 2025-01-28..2025-02-03: 4215 stories >= 2 points, 1700 after tier sampling, 361 AI/ML kept {'domain': 37, 'keyword': 303, 'semantic': 9, 'arxiv_category': 12}
+2026-10-16T06:06:00 [ingestion] INFO HN 2025-02-04..2025-02-10: 4270 stories >= 2 points, 1650 after tier sampling, 266 AI/ML kept {'keyword': 207, 'domain': 32, 'arxiv_category': 21, 'semantic': 6}
+2026-10-16T06:06:29 [ingestion] INFO HN 2025-02-11..2025-02-17: 4095 stories >= 2 points, 1634 after tier sampling, 244 AI/ML kept {'keyword': 200, 'domain': 22, 'arxiv_category': 17, 'semantic': 5}
+2026-10-16T06:06:56 [ingestion] INFO HN 2025-02-18..2025-02-24: 3954 stories >= 2 points, 1566 after tier sampling, 225 AI/ML kept {'keyword': 180, 'domain': 31, 'arxiv_category': 11, 'semantic': 3}
+2026-10-16T06:07:22 [ingestion] INFO HN 2025-02-25..2025-03-03: 4277 stories >= 2 points, 1693 after tier sampling, 256 AI/ML kept {'keyword': 211, 'arxiv_category': 10, 'domain': 28, 'semantic': 7}
+2026-10-16T06:07:49 [ingestion] INFO HN 2025-03-04..2025-03-10: 4368 stories >= 2 points, 1725 after tier sampling, 246 AI/ML kept {'keyword': 200, 'arxiv_category': 11, 'semantic': 7, 'domain': 28}
+2026-10-16T06:08:15 [ingestion] INFO HN 2025-03-11..2025-03-17: 4385 stories >= 2 points, 1721 after tier sampling, 226 AI/ML kept {'keyword': 181, 'domain': 31, 'semantic': 5, 'arxiv_category': 9}
+2026-10-16T06:08:41 [ingestion] INFO HN 2025-03-18..2025-03-24: 4420 stories >= 2 points, 1711 after tier sampling, 261 AI/ML kept {'keyword': 216, 'domain': 26, 'semantic': 9, 'arxiv_category': 10}
+2026-10-16T06:09:08 [ingestion] INFO HN 2025-03-25..2025-03-31: 4308 stories >= 2 points, 1768 after tier sampling, 252 AI/ML kept {'domain': 34, 'keyword': 197, 'arxiv_category': 11, 'semantic': 10}
+2026-10-16T06:09:34 [ingestion] INFO HN 2025-04-01..2025-04-07: 4338 stories >= 2 points, 1674 after tier sampling, 242 AI/ML kept {'keyword': 193, 'domain': 34, 'semantic': 6, 'arxiv_category': 9}
+2026-10-16T06:10:01 [ingestion] INFO HN 2025-04-08..2025-04-14: 4535 stories >= 2 points, 1797 after tier sampling, 285 AI/ML kept {'keyword': 222, 'domain': 46, 'arxiv_category': 8, 'semantic': 9}
+2026-10-16T06:10:42 [ingestion] INFO HN 2025-04-15..2025-04-21: 4287 stories >= 2 points, 1664 after tier sampling, 252 AI/ML kept {'keyword': 201, 'arxiv_category': 15, 'domain': 28, 'semantic': 8}
+2026-10-18T16:53:29 [ingestion] INFO snapshot_id=20261018T165329Z-d0f770 mode=auto data_root=/app/data
+2026-10-18T16:53:31 [ingestion] INFO HN: collecting 2 day(s) 2026-09-17 .. 2026-09-18 (points >= 2)
+2026-10-18T16:53:45 [ingestion] INFO HN 2026-09-17..2026-09-18: 1655 stories >= 2 points, 637 after tier sampling, 184 AI/ML kept {'keyword': 143, 'domain': 29, 'arxiv_category': 8, 'semantic': 4}
+2026-10-18T16:53:45 [ingestion] INFO hackernews: wrote 184 rows
+2026-10-18T16:58:01 [ingestion] INFO arxiv: wrote 4430 rows
+2026-10-18T16:58:01 [ingestion] WARNING huggingface: collector not implemented yet -> skipped (Hugging Face collector not written yet (see module docstring for the record format))
+2026-10-18T16:58:03 [ingestion] INFO done. raw snapshot 20261018T165329Z-d0f770 sources={'hackernews': 'api', 'arxiv': 'api', 'huggingface': 'not_implemented'} -> /app/data/raw/20261018T165329Z-d0f770
+2026-10-18T19:51:09 [ingestion] INFO snapshot_id=20261018T195109Z-3cdfed mode=auto data_root=/app/data
+2026-10-18T19:51:11 [ingestion] INFO HN: every day in the window is already collected -> nothing to do
+2026-10-18T19:51:11 [ingestion] INFO hackernews: wrote 0 rows
+2026-10-18T19:51:11 [ingestion] INFO arxiv: wrote 0 rows
+2026-10-18T19:51:11 [ingestion] WARNING huggingface: collector not implemented yet -> skipped (Hugging Face collector not written yet (see module docstring for the record format))
+2026-10-18T19:51:11 [ingestion] INFO no new rows from any source ({'hackernews': 'empty', 'arxiv': 'empty', 'huggingface': 'not_implemented'})
+2026-10-18T19:51:12 [ingestion] INFO done. raw snapshot 20261018T195109Z-3cdfed sources={'hackernews': 'empty', 'arxiv': 'empty', 'huggingface': 'not_implemented'} -> /app/data/raw/20261018T195109Z-3cdfed

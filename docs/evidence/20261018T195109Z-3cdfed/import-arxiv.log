@@ -1,0 +1,175 @@
+docker compose build ingestion preprocessing
+ Image researchpulse/ingestion:0.2.0 Building 
+ Image researchpulse/preprocessing:0.2.0 Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.06kB done
+#1 DONE 0.0s
+
+#2 [preprocessing internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.14kB done
+#2 DONE 0.0s
+
+#3 [ingestion internal] load build definition from Dockerfile
+#3 transferring dockerfile: 1.11kB done
+#3 DONE 0.0s
+
+#4 [ingestion internal] load metadata for docker.io/library/python:3.12-slim
+#4 DONE 0.2s
+
+#5 [ingestion internal] load metadata for ghcr.io/astral-sh/uv:0.8.15
+#5 DONE 0.3s
+
+#6 [preprocessing internal] load .dockerignore
+#6 transferring context: 2B done
+#6 DONE 0.0s
+
+#7 [ingestion internal] load build context
+#7 transferring context: 1.59kB 0.0s done
+#7 DONE 0.0s
+
+#8 [preprocessing internal] load build context
+#8 transferring context: 1.26kB done
+#8 DONE 0.0s
+
+#9 [ingestion] FROM ghcr.io/astral-sh/uv:0.8.15@sha256:a5727064a0de127bdb7c9d3c1383f3a9ac307d9f2d8a391edc7896c54289ced0
+#9 resolve ghcr.io/astral-sh/uv:0.8.15@sha256:a5727064a0de127bdb7c9d3c1383f3a9ac307d9f2d8a391edc7896c54289ced0 0.0s done
+#9 DONE 0.1s
+
+#10 [preprocessing stage-0  1/11] FROM docker.io/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#10 resolve docker.io/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 0.0s done
+#10 DONE 0.1s
+
+#11 [preprocessing stage-0  6/11] WORKDIR /app/src/data-processor
+#11 CACHED
+
+#12 [preprocessing stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#12 CACHED
+
+#13 [preprocessing stage-0  4/11] COPY src/shared /app/src/shared
+#13 CACHED
+
+#14 [preprocessing stage-0  8/11] COPY src/data-processor/preprocessing ./preprocessing
+#14 CACHED
+
+#15 [preprocessing stage-0  3/11] WORKDIR /app
+#15 CACHED
+
+#16 [preprocessing stage-0  2/11] COPY --from=ghcr.io/astral-sh/uv:0.8.15 /uv /uvx /bin/
+#16 CACHED
+
+#17 [preprocessing stage-0  5/11] COPY src/data-processor/pyproject.toml src/data-processor/uv.lock /app/src/data-processor/
+#17 CACHED
+
+#18 [preprocessing stage-0  9/11] COPY src/data-processor/tests ./tests
+#18 CACHED
+
+#19 [preprocessing stage-0 10/11] RUN uv sync --locked --no-dev
+#19 ...
+
+#20 [ingestion stage-0 10/11] RUN uv sync --locked --no-dev
+#20 CACHED
+
+#21 [ingestion stage-0  8/11] COPY src/data-collector/ingestion ./ingestion
+#21 CACHED
+
+#22 [ingestion stage-0  5/11] COPY src/data-collector/pyproject.toml src/data-collector/uv.lock /app/src/data-collector/
+#22 CACHED
+
+#23 [ingestion stage-0  4/11] COPY src/shared /app/src/shared
+#23 CACHED
+
+#24 [ingestion stage-0  7/11] RUN uv sync --locked --no-dev --no-install-project
+#24 CACHED
+
+#25 [ingestion stage-0  9/11] COPY src/data-collector/tests ./tests
+#25 CACHED
+
+#26 [ingestion stage-0  6/11] WORKDIR /app/src/data-collector
+#26 CACHED
+
+#27 [ingestion stage-0 11/11] COPY configs /app/configs
+#27 CACHED
+
+#16 [ingestion stage-0  2/11] COPY --from=ghcr.io/astral-sh/uv:0.8.15 /uv /uvx /bin/
+#16 CACHED
+
+#15 [ingestion stage-0  3/11] WORKDIR /app
+#15 CACHED
+
+#28 [ingestion] exporting to image
+#28 exporting layers
+#28 ...
+
+#19 [preprocessing stage-0 10/11] RUN uv sync --locked --no-dev
+#19 0.526 Resolved 36 packages in 4ms
+#19 0.536    Building rp-preprocessing @ file:///app/src/data-processor
+#19 1.303       Built rp-preprocessing @ file:///app/src/data-processor
+#19 1.308 Prepared 1 package in 772ms
+#19 1.308 Installed 1 package in 2ms
+#19 1.996 Bytecode compiled 2774 files in 685ms
+#19 1.996  + rp-preprocessing==0.2.0 (from file:///app/src/data-processor)
+#19 DONE 2.1s
+
+#29 [preprocessing stage-0 11/11] COPY configs /app/configs
+#29 DONE 0.1s
+
+#28 [ingestion] exporting to image
+#28 ...
+
+#30 [preprocessing] exporting to image
+#30 ...
+
+#28 [ingestion] exporting to image
+#28 exporting layers 38.5s done
+#28 exporting manifest sha256:863153159bca9b03f19f733eecb40dbb2a82aaa66d6a1b83c406cba248b89845
+#28 exporting manifest sha256:863153159bca9b03f19f733eecb40dbb2a82aaa66d6a1b83c406cba248b89845 0.0s done
+#28 exporting config sha256:9f275c7ea914cfe3f852284bfe319eee3cb91f313a96b76ba417e20804ff16d1 0.0s done
+#28 exporting attestation manifest sha256:2500edbf4ded53eba47d59851abaf1b7f70d62dedb19f8489a1d370650ff8a7b 0.0s done
+#28 exporting manifest list sha256:2e1be931234326e0b191df62836b3a93d28838e5780d7f5bea469e5236047945 0.0s done
+#28 naming to docker.io/researchpulse/ingestion:0.2.0 done
+#28 unpacking to docker.io/researchpulse/ingestion:0.2.0
+#28 unpacking to docker.io/researchpulse/ingestion:0.2.0 11.1s done
+#28 DONE 49.7s
+
+#30 [preprocessing] exporting to image
+#30 ...
+
+#31 [ingestion] resolving provenance for metadata file
+#31 DONE 0.0s
+
+#30 [preprocessing] exporting to image
+#30 exporting layers 55.0s done
+#30 exporting manifest sha256:dd192ccde7ccec31cec07b5d873c90c65a8ab83a1fa73f9d3f1fda3330e50284 0.0s done
+#30 exporting config sha256:7f06a3341913b1b638826a62d14046b72f6ad6b4800965f1f9aa40ebbe15ccf9 0.0s done
+#30 exporting attestation manifest sha256:f2e3aaf3ad4db0f5c5557c141e16465f7d91d0732d75f31b68dac413ad408451 0.0s done
+#30 exporting manifest list sha256:f82e91029da59995570413c0a50129d778385d9033e77fd5dcf87e80c092bb8b 0.0s done
+#30 naming to docker.io/researchpulse/preprocessing:0.2.0 done
+#30 unpacking to docker.io/researchpulse/preprocessing:0.2.0
+#30 unpacking to docker.io/researchpulse/preprocessing:0.2.0 21.5s done
+#30 DONE 76.7s
+
+#32 [preprocessing] resolving provenance for metadata file
+#32 DONE 0.0s
+ Image researchpulse/preprocessing:0.2.0 Built 
+ Image researchpulse/ingestion:0.2.0 Built 
+docker compose run --rm --no-deps ingestion python -m ingestion.import_arxiv_history 
+ Container researchpulse-ingestion-run-fef7ca88b2cf Creating 
+ Container researchpulse-ingestion-run-fef7ca88b2cf Created 
+2026-10-18T16:15:22 [remote] INFO pulled 1 file(s) from gs://unique-voice-511517-b8-researchpulse-data/data (state)
+2026-10-18T16:15:27 [remote] INFO pulled 1 file(s) from gs://unique-voice-511517-b8-researchpulse-data/data (external/arxiv/history_v1/arxiv_ai_lg_2023-09-01_2026-09-01_with_citations.csv)
+2026-10-18T16:15:27 [import_arxiv] INFO validating /app/data/external/arxiv/history_v1/arxiv_ai_lg_2023-09-01_2026-09-01_with_citations.csv ...
+2026-10-18T16:15:54 [import_arxiv] INFO raw snapshot 20261018T161535Z-e7c60a: 213374 papers (2023-09-01 .. 2026-09-01); state marks 2023-09-01 .. 2026-09-01 done
+2026-10-18T16:16:02 [remote] INFO pushed 4 file(s) to gs://unique-voice-511517-b8-researchpulse-data/data (raw/20261018T161535Z-e7c60a, raw/LATEST, state)
+2026-10-18T16:16:02 [import_arxiv] INFO done. Next: preprocess it into the warehouse with SNAPSHOT_ID=20261018T161535Z-e7c60a (`just import-arxiv` does this)
+docker compose run --rm --no-deps -e SNAPSHOT_ID=$(cat data/raw/LATEST) preprocessing
+ Container researchpulse-preprocessing-run-514760abc4fc Creating 
+ Container researchpulse-preprocessing-run-514760abc4fc Created 
+2026-10-18T16:16:09 [remote] INFO pulled 1 file(s) from gs://unique-voice-511517-b8-researchpulse-data/data (raw/20261018T161535Z-e7c60a, warehouse/posts.parquet)
+2026-10-18T16:16:09 [preprocessing] INFO snapshot_id=20261018T161535Z-e7c60a reading /app/data/raw/20261018T161535Z-e7c60a
+2026-10-18T16:16:20 [preprocessing] INFO loaded 213374 raw rows ({'arxiv': 213374})
+2026-10-18T16:41:24 [preprocessing] INFO drop non_english               11 rows
+2026-10-18T16:41:26 [preprocessing] INFO drop exact_duplicate_text      15 rows
+2026-10-18T16:41:43 [preprocessing] INFO drop near_duplicate_text        7 rows
+2026-10-18T16:41:57 [preprocessing] INFO warehouse now 258824 posts spanning 2023-09-01 01:23:28+00:00 .. 2026-09-16 23:17:02+00:00
+2026-10-18T16:42:06 [remote] INFO pushed 5 file(s) to gs://unique-voice-511517-b8-researchpulse-data/data (processed/20261018T161535Z-e7c60a, warehouse/posts.parquet, processed/LATEST)
+2026-10-18T16:42:06 [preprocessing] INFO done. 213374 -> 213341 rows. metrics={"rows_in": 213374, "rows_out": 213341, "rows_rejected": 33, "reject_reasons": {"exact_duplicate_text": 15, "non_english": 11, "near_duplicate_text": 7}, "by_platform": {"arxiv": 213341}, "warehouse_rows": 258824, "date_range": ["2023-09-01 01:23:28+00:00", "2026-09-01 23:52:01+00:00"]}
