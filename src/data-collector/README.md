@@ -18,11 +18,11 @@ One module per source in `ingestion/sources/`, so each teammate owns one file.
 |---|---|---|---|---|
 | `hackernews.jsonl` | `hackernews.py` | ✅ implemented | nothing | AI/ML **stories** (no comment texts) from the **past 3 years up to 30 days ago**, any link type, kept by the AI/ML filter, with day-relative popularity tiers; fetched nightly and incrementally (`just schedule`). Details below. |
 | `arxiv.jsonl` | `arxiv.py` | 🟡 interface ready, collector in progress | nothing | new papers in `cs.LG, cs.CL, cs.CV, cs.AI, cs.RO, stat.ML` |
-| `huggingface.jsonl` | `huggingface.py` | 🟡 interface ready, collector in progress | `HF_TOKEN` (optional) | new models, datasets and daily papers |
+| `huggingface.jsonl` | `huggingface.py` | ✅ implemented | `HF_TOKEN` (optional) | Daily Papers feed (+ keyword search) for the last `days_back` days; new models/datasets from the last `window_days` days, per search term and Hub tag. Spaces are not collected. |
 | `google_trends.jsonl` | `google_trends.py` | 🟡 interface ready, collector in progress | nothing | daily search interest per AI/ML keyword (a time series, not documents) |
 
 A collector that is not written yet raises `NotImplementedError`: ingestion logs
-`collector not implemented yet -> skipped` and carries on, so the pipeline runs today with Hacker News only.
+`collector not implemented yet -> skipped` and carries on, so the pipeline runs today with Hacker News and Hugging Face.
 
 ## Record formats (the contract with `preprocessing`)
 
