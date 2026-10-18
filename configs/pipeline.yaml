@@ -41,6 +41,8 @@ ingestion:
     max_days_per_run: 1100
   arxiv:         # arXiv API, free, no key (IMPLEMENTED; history imported once with `just import-arxiv`, then nightly)
     enabled: true
+  arxiv:         # arXiv API, free, no key (IMPLEMENTED; history imported once with `just import-arxiv`, then nightly)
+    enabled: true
     # Same scope as the history CSV (scripts/arxiv/download_arxiv_history.py): every paper whose categories
     # include one of these (cross-lists count), by the UTC day of its first version.
     categories: [cs.AI, cs.LG]
@@ -55,11 +57,38 @@ ingestion:
     delay_seconds: 5           # arXiv asks for >= 3 s between requests
     timeout_seconds: 120
     retries: 3                 # per request; HTTP 429 waits >= 60 / 120 / 240 s
-  huggingface:   # Hugging Face Hub API, HF_TOKEN optional (collector in progress)
+  huggingface:   # Hugging Face Hub API, HF_TOKEN optional (IMPLEMENTED 2026-10-18)
     enabled: true
-    kinds: [model, dataset, paper]
-    days_back: 35
-    limit: 2000
+    kinds: [paper, model, dataset]   # spaces intentionally excluded (noisy, little text - see decisions)
+    daily_papers:
+      days_back: 14            # one request per calendar day -> a clean daily time series
+      page_size: 100           # API max; a day is paged with p=0,1,... until a short page
+      max_pages_per_day: 5
+      search_queries:          # optional keyword search (/api/papers/search) for long-tail papers the
+        - "test-time compute" # daily feed misses
+        - "mixture of experts"
+        - "diffusion language model"
+        - "state space model"
+        - "agent benchmark"
+      search_limit: 50
+    artifacts:                 # new models/datasets, "people are building it" signal
+      per_query_limit: 100     # page size
+      window_days: 2           # keep artifacts created in the last N days (daily run -> 1-day overlap)
+      max_pages_per_query: 15  # safety cap; hitting it is logged, that query's count is then a lower bound
+      search_queries:
+        - "LLM"
+        - "diffusion"
+        - "reinforcement learning"
+        - "multimodal"
+        - "agent"
+        - "mixture of experts"
+        - "reasoning"
+      tags:                    # Hub pipeline_tag / tag taxonomy
+        - text-generation
+        - text-to-image
+        - reinforcement-learning
+        - robotics
+        - time-series-forecasting
 
 preprocessing:
   min_chars: 40

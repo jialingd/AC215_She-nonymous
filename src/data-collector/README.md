@@ -18,10 +18,10 @@ One module per source in `ingestion/sources/`, so each teammate owns one file.
 |---|---|---|---|---|
 | `hackernews.jsonl` | `hackernews.py` | ✅ implemented | nothing | AI/ML **stories** (no comment texts) from the **past 3 years up to 30 days ago**, any link type, kept by the AI/ML filter, with day-relative popularity tiers; fetched nightly and incrementally (`just schedule`). Details below. |
 | `arxiv.jsonl` | `arxiv.py` | ✅ implemented | nothing | every **cs.AI or cs.LG** paper (cross-lists count) by the UTC day of its first version; history imported once from a CSV (`just import-arxiv`), then the same 30-day lag as HN. Details below. |
-| `huggingface.jsonl` | `huggingface.py` | 🟡 interface ready, collector in progress | `HF_TOKEN` (optional) | new models, datasets and daily papers |
+| `huggingface.jsonl` | `huggingface.py` | ✅ implemented | `HF_TOKEN` (optional) | Daily Papers feed (+ keyword search) for the last `days_back` days; new models/datasets from the last `window_days` days, per search term and Hub tag. Spaces are not collected. |
 
 A collector that is not written yet raises `NotImplementedError`: ingestion logs
-`collector not implemented yet -> skipped` and carries on, so the pipeline runs today with Hacker News only.
+`collector not implemented yet -> skipped` and carries on. All three sources (Hacker News, arXiv, Hugging Face) are implemented now; only Google Trends was dropped (see decisions in researchpulse-context.md).
 
 ## Record formats (the contract with `preprocessing`)
 
@@ -76,6 +76,20 @@ To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it i
 5. **Not collected:** citation counts. They are always "as of today", so they would leak the future into the
    backtest; the history's Semantic Scholar counts are archived separately for after-the-fact evaluation.
 
+## Hugging Face collection logic
+
+1. **Daily Papers.** One request per day for the last `daily_papers.days_back` days (a clean daily time
+   series), paged with `p=0,1,...` until a short page; optional keyword search (`search_queries`,
+   `/api/papers/search`) picks up long-tail papers the daily feed misses. `created_at` = the day the paper hit
+   the HF feed (`submittedOnDailyAt`), not its arXiv date.
+2. **Artifacts.** New models and datasets created in the last `artifacts.window_days` days, paged newest-first
+   per search term (`search_queries`) and per Hub tag (`tags`) until an item falls outside the window; a query
+   that hits `max_pages_per_query` first is logged and its count is then a lower bound. Spaces are intentionally
+   not collected (noisy, little text, see `researchpulse-context.md`).
+3. **Client.** Stdlib `urllib` only (no new dependency): retries with backoff on 429 / 5xx, `Link` header
+   pagination, optional `HF_TOKEN` for a higher rate limit. Records from both collectors share one `id`
+   namespace (`"<kind>:<repo or arXiv id>"`) so they dedupe correctly within one `huggingface.jsonl`.
+
 ## Modes (`INGESTION_MODE` or `ingestion.mode`)
 
 - `auto` (default): run every enabled source; a source that is not implemented yet or fails is logged and skipped.
@@ -94,7 +108,7 @@ collected; there is no offline sample.
 | `ingestion/sources/hackernews.py` | Algolia search with retries, lagged window, tiers, AI/ML filter (implemented) |
 | `ingestion/sources/arxiv.py` | arXiv API client with rate limit + retries, day-by-day lagged window, consistency checks (implemented) |
 | `ingestion/import_arxiv_history.py` | one-off import of the history CSV as a raw snapshot + state (`just import-arxiv`) |
-| `ingestion/sources/huggingface.py` | record contract + `collect()` (in progress) |
+| `ingestion/sources/huggingface.py` | stdlib HTTP client + Daily Papers / artifacts collectors (implemented) |
 
 ## Output
 
