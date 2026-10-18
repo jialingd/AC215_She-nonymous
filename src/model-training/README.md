@@ -14,6 +14,8 @@ warehouse/posts.parquet ──► embed (MiniLM) ──► UMAP 5-d ──► HD
 | Step | Implementation | Setting (`configs/pipeline.yaml → topic_model`) |
 |---|---|---|
 | Embeddings | fastembed `sentence-transformers/all-MiniLM-L6-v2` (ONNX, 384-d, CPU); TF-IDF + SVD with `EMBEDDING_BACKEND=tfidf` | `embedding_backend`, `embedding_model` |
+| Embedding input + cache | first 300 characters of each post (title + start of the abstract; CPU time grows with text length); vectors cached by `post_id` in `data/cache/embeddings/` and the bucket, so a run only embeds new posts; progress logged every 5,000 posts, cache checkpointed every 50,000 | `embed_max_chars` |
+| Fit on a sample | BERTopic is fitted on a random sample of 50,000 posts, then every post is assigned with `transform()`; outliers go to the nearest topic by embedding similarity | `fit_sample` (0 = fit on all) |
 | Dimensionality reduction | UMAP, 5 components, cosine | `umap_n_neighbors: 15`, `umap_n_components: 5` |
 | Clustering | HDBSCAN (`eom`); outliers reassigned by c-TF-IDF | `min_topic_size: 15` |
 | Keywords | c-TF-IDF, 1–2 grams, English + `extra_stopwords` | `top_n_words: 8` |

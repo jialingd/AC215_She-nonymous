@@ -29,7 +29,9 @@ class Embedder:
             from fastembed import TextEmbedding
 
             cache = os.environ.get("FASTEMBED_CACHE_PATH", "/app/data/.model_cache")
-            self._model = TextEmbedding(self.model_name, cache_dir=cache)
+            # all logical CPUs (onnxruntime defaults to physical cores only, i.e. half of a GCP e2 VM's vCPUs)
+            threads = int(os.environ.get("EMBED_THREADS") or os.cpu_count() or 1)
+            self._model = TextEmbedding(self.model_name, cache_dir=cache, threads=threads)
         return self._model
 
     # ---------------------------------------------------------------- tfidf

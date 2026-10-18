@@ -73,6 +73,12 @@ topic_model:
   # tfidf     = no model download (override with EMBEDDING_BACKEND=tfidf), used by `just local`
   embedding_backend: fastembed
   embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  # Embed only the first N characters of each post (title + first sentences of an abstract): CPU time grows with
+  # text length, and full arXiv abstracts made the first run on 263k posts take hours. 0 = whole text.
+  # Embeddings are cached by post_id in data/cache/embeddings/ (+ bucket), so a run only embeds new posts.
+  embed_max_chars: 300
+  # Fit BERTopic on a random sample of this many posts, then assign every post with transform() (0 = fit on all).
+  fit_sample: 50000
   # bertopic (UMAP + HDBSCAN + c-TF-IDF) or kmeans (baseline / small data)
   clustering: bertopic
   min_topic_size: 15        # re-check with the TOPIC_EXPERIMENTS grid on real data (docs/experiments.md)

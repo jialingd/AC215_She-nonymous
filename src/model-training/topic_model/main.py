@@ -18,8 +18,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -37,7 +39,68 @@ from rp_common import (
 from rp_common.embeddings import Embedder
 
 log = get_logger("topic_model")
-MODEL_VERSION = "topics-baseline-v0.2"
+MODEL_VERSION = "topics-baseline-v0.3"
+EMBED_CHUNK = 5000         # log progress every this many posts
+EMBED_CHECKPOINT = 50000   # save (and push) the embedding cache every this many new posts
+
+
+# --------------------------------------------------------------------------- embedding cache
+def _save_cache(path: Path, rel: str, ids: list[str], vecs: np.ndarray) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.stem + ".tmp.npz")
+    np.savez(tmp, ids=np.asarray(ids), vecs=vecs.astype(np.float16))
+    tmp.replace(path)
+    remote.push(rel)
+
+
+def embed_cached(embedder: Embedder, post_ids: list[str], texts: list[str], max_chars: int) -> np.ndarray:
+    """Embeddings of every post, in post order. fastembed vectors are cached by post_id in
+    data/cache/embeddings/<model>_c<max_chars>.npz (and the bucket), so a run only embeds posts it has not
+    seen before (a nightly run: a few hundred). Progress is logged, and the cache is checkpointed during a
+    long first run so an interrupted run does not start from zero."""
+    def run(txts, on_checkpoint=None):
+        out, n, t0 = [], len(txts), time.time()
+        for i in range(0, n, EMBED_CHUNK):
+            out.append(np.asarray(embedder.embed(txts[i:i + EMBED_CHUNK]), dtype=np.float32))
+            done = min(i + EMBED_CHUNK, n)
+            rate = done / max(time.time() - t0, 1e-9)
+            log.info("embedding %d/%d (%.0f docs/s, ~%.0f min left)", done, n, rate, (n - done) / rate / 60)
+            if on_checkpoint and done % EMBED_CHECKPOINT == 0 and done < n:
+                on_checkpoint(done, np.vstack(out))
+        return np.vstack(out) if out else None
+
+    if embedder.backend != "fastembed":  # tfidf is refit on the corpus every run: nothing to cache
+        return run(texts)
+    key = re.sub(r"[^A-Za-z0-9]+", "-", embedder.name).strip("-") + f"_c{max_chars or 'all'}"
+    rel = f"cache/embeddings/{key}.npz"
+    path = DATA_ROOT / rel
+    remote.pull(rel)
+    old_ids, old_vecs = [], None
+    if path.exists():
+        z = np.load(path, allow_pickle=False)
+        old_ids, old_vecs = z["ids"].tolist(), z["vecs"]
+    index = {pid: i for i, pid in enumerate(old_ids)}
+    pos = np.array([index.get(pid, -1) for pid in post_ids])
+    missing = np.flatnonzero(pos < 0)
+    log.info("embedding cache %s: %d of %d posts cached, %d to embed", rel, len(post_ids) - len(missing),
+             len(post_ids), len(missing))
+
+    def checkpoint(done: int, new: np.ndarray) -> None:
+        ids = old_ids + [post_ids[i] for i in missing[:done]]
+        _save_cache(path, rel, ids, new if old_vecs is None else np.vstack([old_vecs, new.astype(np.float16)]))
+        log.info("embedding cache checkpoint: %d posts", len(ids))
+
+    new = run([texts[i] for i in missing], checkpoint) if len(missing) else None
+    dim = old_vecs.shape[1] if old_vecs is not None else new.shape[1]
+    emb = np.empty((len(post_ids), dim), dtype=np.float32)
+    hit = pos >= 0
+    if hit.any():
+        emb[hit] = old_vecs[pos[hit]].astype(np.float32)
+    if new is not None:
+        emb[missing] = new
+        ids = old_ids + [post_ids[i] for i in missing]
+        _save_cache(path, rel, ids, new if old_vecs is None else np.vstack([old_vecs, new.astype(np.float16)]))
+    return emb
 
 
 def build_topic_model(clustering: str, cfg: dict, n_docs: int):
@@ -104,13 +167,27 @@ def evaluate(topics: np.ndarray, embeddings: np.ndarray, keywords: dict[int, lis
 
 def fit_variant(name: str, clustering: str, cfg: dict, docs: list[str], emb: np.ndarray):
     t0 = time.time()
-    tm = build_topic_model(clustering, cfg, len(docs))
-    topics, _ = tm.fit_transform(docs, embeddings=emb)
-    topics = np.asarray(topics)
+    n, k = len(docs), int(cfg.get("fit_sample") or 0)
+    sampled = 0 < k < n
+    tm = build_topic_model(clustering, cfg, k if sampled else n)
+    if sampled:
+        # fit on a random sample (fast, small memory), then assign EVERY post with the fitted model
+        idx = np.sort(np.random.default_rng(cfg["random_state"]).choice(n, k, replace=False))
+        tm.fit([docs[i] for i in idx], embeddings=emb[idx])
+        topics = np.asarray(tm.transform(docs, embeddings=emb)[0])
+        log.info("variant %s: fitted on a sample of %d posts, assigned all %d with transform()", name, k, n)
+    else:
+        topics, _ = tm.fit_transform(docs, embeddings=emb)
+        topics = np.asarray(topics)
     if clustering == "bertopic" and (topics == -1).any() and (topics != -1).any():
-        # reassign HDBSCAN outliers to the nearest topic by c-TF-IDF similarity (keeps a few as -1)
-        topics = np.asarray(tm.reduce_outliers(docs, topics.tolist(), strategy="c-tf-idf", threshold=0.1))
-        tm.update_topics(docs, topics=topics.tolist(), vectorizer_model=tm.vectorizer_model)
+        if sampled:
+            # nearest topic by embedding similarity (cheap on 200k+ posts); keywords stay those of the fit
+            topics = np.asarray(tm.reduce_outliers(docs, topics.tolist(), strategy="embeddings",
+                                                   embeddings=emb, threshold=0.1))
+        else:
+            # reassign HDBSCAN outliers to the nearest topic by c-TF-IDF similarity (keeps a few as -1)
+            topics = np.asarray(tm.reduce_outliers(docs, topics.tolist(), strategy="c-tf-idf", threshold=0.1))
+            tm.update_topics(docs, topics=topics.tolist(), vectorizer_model=tm.vectorizer_model)
     keywords = {
         int(t): [w for w, _ in (tm.get_topic(t) or [])]
         for t in sorted(set(topics.tolist()))
@@ -133,9 +210,13 @@ def main() -> None:
     log.info("snapshot_id=%s fitting on %d warehouse posts (%s .. %s)", snapshot_id, len(posts),
              posts["created_at"].min(), posts["created_at"].max())
 
-    embedder = Embedder(cfg["embedding_backend"], cfg["embedding_model"]).fit(docs)
+    # embed the start of each post only (title + first sentences): arXiv abstracts are long and CPU time grows
+    # with text length; the full text is still used for the c-TF-IDF keywords
+    max_chars = int(cfg.get("embed_max_chars") or 0)
+    emb_texts = [d[:max_chars] for d in docs] if max_chars else docs
+    embedder = Embedder(cfg["embedding_backend"], cfg["embedding_model"]).fit(emb_texts)
     t0 = time.time()
-    emb = embedder.embed(docs)
+    emb = embed_cached(embedder, posts["post_id"].tolist(), emb_texts, max_chars)
     log.info("embedded %d docs with %s (%s) dim=%d in %.1fs", len(docs), embedder.backend, embedder.name,
              emb.shape[1], time.time() - t0)
 
