@@ -3,7 +3,7 @@ import json
 
 import pandas as pd
 
-from rag.main import dedup_papers, fingerprint, kb_files, load_kb_files, make_chunks
+from rag.main import dedup_papers, fingerprint, kb_files, keep_venues, load_kb_files, make_chunks
 
 ABS = "We propose a new method for test-time compute scaling and evaluate it on reasoning benchmarks."
 
@@ -49,7 +49,16 @@ def test_fingerprint_changes_with_content(tmp_path):
     f = tmp_path / "a.jsonl"
     f.write_text("1")
     cfg = {"chunk_words": 200, "chunk_overlap": 40, "collection": "c"}
-    a = fingerprint([f], [], cfg, "m")
-    assert a == fingerprint([f], [], cfg, "m")
+    a = fingerprint([f], cfg, "m")
+    assert a == fingerprint([f], cfg, "m")
+    assert a != fingerprint([f], {**cfg, "venues": ["ICLR"]}, "m")
     f.write_text("2")
-    assert a != fingerprint([f], [], cfg, "m")
+    assert a != fingerprint([f], cfg, "m")
+
+
+def test_only_configured_venues_are_kept(tmp_path):
+    rows = [{"paper_id": p, "title": f"Paper {p}", "abstract": ABS, "venue": v}
+            for p, v in [("n1", "neurips"), ("i1", "ICLR"), ("a1", "arXiv"), ("c1", "CVPR")]]
+    (tmp_path / "mixed.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    kb = keep_venues(load_kb_files(kb_files(tmp_path)), ["NeurIPS", "ICML", "ICLR"])
+    assert sorted(kb["paper_id"]) == ["i1", "n1"]

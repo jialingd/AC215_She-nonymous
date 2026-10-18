@@ -2,18 +2,18 @@
 
 **AC215 Milestone 2: MLOps infrastructure** · Haoyang Yu, Esther Li, Bernice Yuan, Jialing Deng
 
-ResearchPulse collects public AI/ML activity from Hacker News, arXiv, Hugging Face and Google Trends. It groups the documents into semantic topics and ranks the topics that are small now but likely to grow, using an LSTM trained on every topic's daily history. Each trend is explained with evidence retrieved from a knowledge base of NeurIPS, ICML, ICLR and arXiv papers.
+ResearchPulse collects public AI/ML activity from Hacker News, arXiv and Hugging Face. It groups the documents into semantic topics and ranks the topics that are small now but likely to grow, using an LSTM trained on every topic's daily history. Each trend is explained with evidence retrieved from a knowledge base of NeurIPS, ICML and ICLR papers.
 
 MS2 delivers a reproducible, containerized pipeline. One command runs everything:
 
 ```mermaid
 flowchart TB
-    SRC["<b>data sources</b><br/>Hacker News (implemented)<br/>arXiv · Hugging Face · Google Trends<br/>(collectors in progress)"]
+    SRC["<b>data sources</b><br/>Hacker News · arXiv (implemented)<br/>Hugging Face<br/>(collector in progress)"]
     SRC --> ING["<b>ingestion</b><br/>raw/{sid}/*.jsonl"]
     ING --> PRE["<b>preprocessing</b><br/>normalize · clean · dedup · hash authors<br/>warehouse/posts.parquet"]
     PRE --> TM["<b>topic_model</b><br/>MiniLM → BERTopic<br/>topics/{sid}"]
     TM --> TR["<b>trends</b><br/>LSTM ranking + baselines · backtest<br/>trends/{sid}"]
-    PRE -->|arXiv papers| RAG["<b>rag</b><br/>paper knowledge base<br/>chunk · embed"]
+    RAG["<b>rag</b><br/>paper knowledge base<br/>chunk · embed"]
     KB[("<b>paper files</b><br/>NeurIPS · ICML · ICLR<br/>data/kb/raw")] --> RAG
     RAG --> CH[("<b>chromadb</b><br/>vector DB")]
     TR --> API["<b>api</b><br/>FastAPI :8000"]
@@ -49,7 +49,8 @@ All data is real public API data. There is no synthetic or offline sample data i
 
 ## ⚠️ Open to-dos before submission
 
-- [ ] Collectors for **arXiv, Hugging Face and Google Trends** (teammates; interfaces in `src/data-collector/ingestion/sources/`).
+- [ ] Collector for **Hugging Face** (Bernice; interface in `src/data-collector/ingestion/sources/huggingface.py`).
+- [ ] **Import the arXiv history** once the bucket access is set up: CSV in `data/external/arxiv/history_v1/` (or the bucket), then `just import-arxiv` ([scripts/arxiv/](scripts/arxiv/README.md)).
 - [ ] **Commit the conference paper files to `data/kb/raw/`** (format in [src/rag-indexer/README.md](src/rag-indexer/README.md)). Until then the `rag` stage finds no papers and *why is it rising* returns no evidence.
 - [ ] Re-run the pipeline with the current HN collector and the LSTM, then `just evidence` and fill in the result tables in [docs/experiments.md](docs/experiments.md).
 - [ ] Run `notebooks/eda.ipynb` on that data and commit it with its outputs.
@@ -81,11 +82,11 @@ All data is real public API data. There is no synthetic or offline sample data i
 ├── secrets/                # service-account key(s) for GCS (git-ignored, never committed)
 ├── configs/pipeline.yaml   # every stage's parameters (recorded in each manifest)
 ├── src/                    # one folder per container (course template layout)
-│   ├── data-collector/     # ingestion: Hacker News (implemented) · arXiv · Hugging Face · Google Trends → raw jsonl
+│   ├── data-collector/     # ingestion: Hacker News · arXiv (implemented) · Hugging Face → raw jsonl
 │   ├── data-processor/     # preprocessing: normalize · validate · clean · language filter · dedup · hash authors → parquet
 │   ├── model-training/     # topic_model: fastembed MiniLM embeddings → BERTopic (UMAP+HDBSCAN+c-TF-IDF) | KMeans
 │   ├── trend-scoring/      # trends: topic×day series → LSTM (primary) vs rule score, 3 MS1 baselines, logistic regression; backtest
-│   ├── rag-indexer/        # rag: paper knowledge base (conference files + arXiv) → chunk → embed → ChromaDB
+│   ├── rag-indexer/        # rag: paper knowledge base (NeurIPS / ICML / ICLR files) → chunk → embed → ChromaDB
 │   ├── api-service/        # api: FastAPI backend for the app
 │   ├── frontend-app/       # frontend: static app (3 screens from MS1) served by nginx, proxies /api
 │   ├── shared/             # shared lib rp_common: snapshot ids, manifests, GCS data store, logging, embeddings
@@ -104,11 +105,11 @@ All data is real public API data. There is no synthetic or offline sample data i
 
 | Container | Input | Output (`data/<stage>/<snapshot_id>/`) | Key libraries |
 |---|---|---|---|
-| `ingestion` | HN Algolia / arXiv / Hugging Face Hub / Google Trends APIs (+ HN progress `state/` from the bucket) | `raw/…/{hackernews,arxiv,huggingface,google_trends}.jsonl` | urllib, fastembed (semantic AI/ML check of HN titles) (+ the collectors' libraries as they land) |
-| `preprocessing` | raw snapshot | `processed/…/posts.parquet`, `rejected.parquet`, `google_trends.parquet`, plus the cumulative `warehouse/posts.parquet` | pandas, pyarrow, langdetect |
+| `ingestion` | HN Algolia / arXiv / Hugging Face Hub APIs (+ HN progress `state/` from the bucket) | `raw/…/{hackernews,arxiv,huggingface}.jsonl` | urllib, fastembed (semantic AI/ML check of HN titles) (+ the collectors' libraries as they land) |
+| `preprocessing` | raw snapshot | `processed/…/posts.parquet`, `rejected.parquet`, plus the cumulative `warehouse/posts.parquet` | pandas, pyarrow, langdetect |
 | `topic_model` | warehouse | `topics/…/{doc_topics.parquet, topics.json, embeddings.npy}` | fastembed (ONNX MiniLM), BERTopic, UMAP, HDBSCAN |
 | `trends` | warehouse + topics | `trends/…/{topic_daily.parquet, trends.json, backtest.json}` | JAX + optax (LSTM), pandas, scikit-learn |
-| `rag` | paper files in `data/kb/raw/` + arXiv from the warehouse | ChromaDB collection + `rag/…/{papers.parquet, chunks.parquet, retrieval_examples.json}` | chromadb, fastembed |
+| `rag` | NeurIPS / ICML / ICLR paper files in `data/kb/raw/` | ChromaDB collection + `rag/…/{papers.parquet, chunks.parquet, retrieval_examples.json}` | chromadb, fastembed |
 | `chromadb` | n/a | vector DB server (`chromadb/chroma:1.5.9`) | n/a |
 | `api` | latest snapshots + ChromaDB | REST API on :8000 | FastAPI, uvicorn |
 | `frontend` | `/api/*` | web app on :8080 | nginx, vanilla JS |
@@ -129,6 +130,7 @@ just setup      # creates .env and secrets/; set DATA_BUCKET, put the service-ac
 just run        # build + run pipeline + start app (first build ≈ 5–10 min; first HN backfill 30–60 min)
 just logs       # follow all container logs
 just evidence   # copy logs + outputs of this run into docs/evidence/<snapshot_id>/
+just import-arxiv  # once: arXiv history 2023-09 → 2026-09 from the CSV (scripts/arxiv/README.md)
 just pipeline   # collect again → new snapshot (run nightly to grow the time series: just schedule)
 just stop
 ```
@@ -138,11 +140,12 @@ Data sources (one collector module each in `src/data-collector/ingestion/sources
 | Source | Status | `.env` |
 |---|---|---|
 | Hacker News | ✅ implemented (details below) | none |
-| arXiv | collector in progress (teammate) | none |
+| arXiv | ✅ implemented: history imported once, then nightly (details below) | none |
 | Hugging Face | collector in progress (teammate) | `HF_TOKEN` (optional) |
-| Google Trends | collector in progress (teammate) | none |
 
-A source whose collector is not written yet is skipped with a log line, so the pipeline runs today with Hacker News only.
+A source whose collector is not written yet is skipped with a log line, so the pipeline runs today with Hacker News and arXiv.
+
+**How arXiv is collected** ([src/data-collector/README.md](src/data-collector/README.md#arxiv-collection-logic)): every cs.AI or cs.LG paper (cross-lists count) by the UTC day of its first version, metadata only. The history 2023-09-01 → 2026-09-01 (213,374 papers) is imported once from a CSV with `just import-arxiv`; after that each nightly run fetches the day that has just turned 30 days old, the same lag as Hacker News, so both sources end on the same day.
 
 **How Hacker News is collected** (full logic in [src/data-collector/README.md](src/data-collector/README.md#hacker-news-collection-logic)):
 
@@ -209,9 +212,9 @@ Datasets, hyperparameters, results and next steps are in [docs/experiments.md](d
 
 ## 6. RAG pipeline (LLM track)
 
-The knowledge base is a corpus of **papers**, separate from the daily trend data: NeurIPS / ICML / ICLR papers imported manually by the team and committed to git in **`data/kb/raw/`**, plus the arXiv papers collected by the pipeline. Papers are normalized, deduplicated (the conference version wins over its arXiv preprint), chunked (200-word windows, 40 overlap), embedded with MiniLM and stored in ChromaDB with their metadata (venue, year, title, url). If nothing changed since the last run, the collection is reused. Each run writes `retrieval_examples.json`. How to add your papers and the file format: [src/rag-indexer/README.md](src/rag-indexer/README.md).
+The knowledge base is a corpus of **papers**, separate from the daily trend data: NeurIPS / ICML / ICLR papers imported manually by the team and committed to git in **`data/kb/raw/`**. The arXiv papers collected by the pipeline are a trend signal only and are not indexed, so the index stays the same across nightly runs. Papers are normalized, filtered to the venues in `rag.venues`, deduplicated, chunked (200-word windows, 40 overlap), embedded with MiniLM and stored in ChromaDB with their metadata (venue, year, title, url). If nothing changed since the last run, the collection is reused. Each run writes `retrieval_examples.json`. How to add your papers and the file format: [src/rag-indexer/README.md](src/rag-indexer/README.md).
 
-If the knowledge base is empty (no files in `data/kb/raw/` and no arXiv papers yet), `rag` logs a warning and finishes without an index; the app keeps working and says that no papers are available yet.
+If the knowledge base is empty (no files in `data/kb/raw/`), `rag` logs a warning and finishes without an index; the app keeps working and says that no papers are available yet.
 
 The API uses the same retriever:
 
@@ -251,7 +254,7 @@ There is also an evidence-search page that shows the RAG retrieval directly.
 
 ## 9. Responsible data use
 
-- We collect only public data: HN stories (no comment texts), arXiv papers, public Hugging Face metadata and aggregated Google Trends interest.
+- We collect only public data: HN stories (no comment texts), arXiv papers and public Hugging Face metadata.
 - Author names are replaced by salted SHA-256 hashes during preprocessing; raw usernames are never written past the raw layer.
 - `.env`, `secrets/` (service-account keys) and all generated data are git-ignored; only the curated paper files in `data/kb/raw/` are committed.
 - The containers' service account has only *Storage Object Admin* on the data bucket (least privilege).

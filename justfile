@@ -51,7 +51,8 @@ evidence:
 stop:
     {{compose}} down
 
-# delete the LOCAL generated data incl. the HN "days done" state (keeps data/kb). With DATA_BUCKET set, the
+# delete the LOCAL generated data incl. the HN / arXiv "days done" state (keeps data/kb and data/external;
+# afterwards run `just import-arxiv` again before the next pipeline). With DATA_BUCKET set, the
 # next run pulls everything back from the bucket; to really start over also empty the bucket prefix
 # (gcloud storage rm -r "$DATA_BUCKET/**").
 reset-data:
@@ -72,6 +73,14 @@ test *args: setup
 # same unit tests without Docker (each service in its own uv venv)
 test-local *args:
     for s in {{tested}}; do echo "== $s"; (cd $(bash scripts/service_dir.sh $s) && uv run --locked --with pytest pytest -q tests {{args}}); rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ] || exit $rc; done
+
+# ONE-OFF: import the arXiv history CSV (data/external/arxiv/history_v1/, else pulled from DATA_BUCKET) as a raw
+# snapshot, mark 2023-09-01..2026-09-01 done for the nightly arXiv collector, and preprocess it into the
+# warehouse. No API calls. Extra args go to the importer (e.g. just import-arxiv --force)
+import-arxiv *args: setup
+    {{compose}} build ingestion preprocessing
+    {{compose}} run --rm --no-deps ingestion python -m ingestion.import_arxiv_history {{args}}
+    {{compose}} run --rm --no-deps -e SNAPSHOT_ID=$(cat data/raw/LATEST) preprocessing
 
 # run the pipeline without Docker (uv venvs) on real API data; TF-IDF embeddings (no model download).
 # needs network (the collectors call the APIs); rag uses an embedded ChromaDB in data/chroma

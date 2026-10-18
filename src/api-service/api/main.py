@@ -170,7 +170,7 @@ def explain(topic_id: int, k: int = 5):
     meta = d["topics"][topic_id]
     trend = next((t for t in d["trends"]["topics"] if t["topic_id"] == topic_id), {})
     query = f"Why are researchers discussing {' '.join(meta['keywords'][:5])}?"
-    # evidence = papers from the knowledge base (NeurIPS / ICML / ICLR + arXiv), not the social posts
+    # evidence = papers from the knowledge base (NeurIPS / ICML / ICLR), not the social posts
     evidence = retrieve(query, k=k)
     key = os.environ.get("GEMINI_API_KEY")
     if not key:

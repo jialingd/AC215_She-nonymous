@@ -7,8 +7,6 @@ Sources (one module each in `ingestion/sources/`, so every teammate owns one fil
     hackernews      HN Algolia API: AI/ML stories, past 3 years up to 30 days ago (implemented)
     arxiv           arXiv API: new papers in AI/ML categories (collector in progress)
     huggingface     Hugging Face Hub: models / datasets / daily papers (collector in progress)
-    google_trends   Google Trends: daily search interest per keyword (collector in progress;
-                    a time series, not posts)
 
 The record format each collector must yield is documented in its module and in
 src/data-collector/README.md. Modes (INGESTION_MODE or configs/pipeline.yaml):

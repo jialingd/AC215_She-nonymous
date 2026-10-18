@@ -57,8 +57,7 @@ Hand-made features (per topic, as of date t): 7-day volume (log) · week-over-we
 (last 3 days vs previous 3) · moving-average z-score · unique-author growth · number of communities ·
 cross-platform flag · share of all posts · 7-day engagement (log) · engagement growth.
 
-Google Trends interest (`processed/<sid>/google_trends.parquet`) is the next input to add, once its collector
-writes data. Results and caveats: [`docs/experiments.md`](../../docs/experiments.md).
+Results and caveats: [`docs/experiments.md`](../../docs/experiments.md).
 
 ## Output (`data/trends/<sid>/`)
 

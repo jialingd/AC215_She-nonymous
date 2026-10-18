@@ -2,15 +2,15 @@
 
 **Why we need it.** For every emerging topic the app explains *why* it is rising, and the explanation
 must cite real research. The trend models (`topic_model`, `trends`) detect trends from the daily
-data (Hacker News, arXiv, Hugging Face, Google Trends). The LLM never predicts trends: it
+data (Hacker News, arXiv, Hugging Face). The LLM never predicts trends: it
 only summarizes papers that we retrieve for the topic.
 
 ## Two data flows
 
 | | Trend detection (daily pipeline) | Knowledge base (RAG) |
 |---|---|---|
-| Data | Hacker News, arXiv, Hugging Face, Google Trends | NeurIPS / ICML / ICLR papers + arXiv papers |
-| How it arrives | `ingestion` collectors, every night | conference papers: imported manually and committed to git in **`data/kb/raw/`**; arXiv: reused from the pipeline warehouse |
+| Data | Hacker News, arXiv, Hugging Face | NeurIPS / ICML / ICLR papers only (arXiv is a trend signal, not indexed) |
+| How it arrives | `ingestion` collectors, every night | imported manually and committed to git in **`data/kb/raw/`** |
 | Processed by | `preprocessing → topic_model → trends` | `rag` (normalize → dedup → chunk → embed → ChromaDB) |
 | Used for | ranking topics | *why is it rising* evidence + LLM explanation, search page |
 
@@ -21,15 +21,15 @@ to git in `data/kb/raw/` (no crawler; metadata + abstracts only).
 
 | Step | Implementation | Setting (`configs/pipeline.yaml → rag`) |
 |---|---|---|
-| Sources | every `.jsonl / .json / .csv / .parquet` under `data/kb/raw/` + warehouse rows with `platform == "arxiv"` | `kb_dir: kb/raw`, `include_pipeline_arxiv: true` |
+| Sources | every `.jsonl / .json / .csv / .parquet` under `data/kb/raw/`, filtered to the configured venues | `kb_dir: kb/raw`, `venues: [NeurIPS, ICML, ICLR]` |
 | Normalization | column aliases (e.g. `summary` → `abstract`, `conference` → `venue`); venue guessed from the file name if missing; rows without title or abstract dropped | n/a |
 | Dedup | by `paper_id`, then by normalized title; a conference version wins over its arXiv preprint | n/a |
 | Chunking | `title + ". " + abstract`, word windows; most abstracts are one chunk | `chunk_words: 200`, `chunk_overlap: 40` |
 | Metadata | `post_id` (= paper id), `title`, `platform` (`conference` / `arxiv`), `community` (e.g. `ICLR 2025`), `venue`, `year`, `day`, `url` | n/a |
 | Vectorization | fastembed `sentence-transformers/all-MiniLM-L6-v2` (ONNX, 384-d, CPU); TF-IDF + SVD with `EMBEDDING_BACKEND=tfidf` | `embedding_backend`, `embedding_model` |
 | Vector DB | ChromaDB server container, cosine distance; collection name includes the embedder | `collection: researchpulse_papers` |
-| Incremental | fingerprint = SHA-256 of KB files + arXiv ids + settings; unchanged → reuse the collection | n/a |
-| Empty knowledge base | no paper files and no arXiv papers → warning, no index, exit 0; the API returns "no papers yet" | n/a |
+| Incremental | fingerprint = SHA-256 of KB files + settings (incl. `venues`); unchanged → reuse the collection, so nightly runs do not re-embed | n/a |
+| Empty knowledge base | no paper files → warning, no index, exit 0; the API returns "no papers yet" | n/a |
 | Retrieval (runtime) | `src/api-service` `retrieve()`: embed the question, top-k from ChromaDB | `top_k: 5` |
 | Generation | optional Gemini call with an "answer only from these papers, cite [n]" prompt | `GEMINI_API_KEY` |
 

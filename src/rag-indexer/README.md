@@ -6,15 +6,16 @@ index is built from **research papers**, not from the daily trend data:
 | Knowledge-base source | How it gets here |
 |---|---|
 | Conference papers: NeurIPS, ICML, ICLR | imported manually (no crawler): the team commits paper files to **`data/kb/raw/`** in git (format below) |
-| arXiv papers | collected by `ingestion` → cleaned by `preprocessing` → read from the warehouse (`include_pipeline_arxiv: true`), once the arXiv collector is in |
 
-The daily Hacker News / Hugging Face / Google Trends data is used to **detect** trends
+Only the venues in `rag.venues` (NeurIPS, ICML, ICLR) are indexed. The arXiv papers collected by `ingestion` are a
+trend signal only and are **not** indexed, so the index does not change with the nightly runs.
+
+The daily Hacker News / arXiv / Hugging Face data is used to **detect** trends
 (`topic_model`, `trends`). The papers are used to **explain** them.
 
 ```
-data/kb/raw/*.jsonl|csv|json|parquet ─┐
-warehouse (platform == arxiv) ────────┼─► normalize + dedup ─► chunk (200 words, 40 overlap) ─► embed (MiniLM) ─► ChromaDB
-                                      │                                                                   └─► data/rag/<sid>/
+data/kb/raw/*.jsonl|csv|json|parquet ─► normalize ─► keep venues ─► dedup ─► chunk (200 words, 40 overlap) ─► embed (MiniLM) ─► ChromaDB
+                                                                                                                   └─► data/rag/<sid>/
 ```
 
 ## Where do the paper files go?
@@ -80,14 +81,14 @@ preprint and as a conference paper, the conference version is kept.
 | Key | Default | Meaning |
 |---|---|---|
 | `kb_dir` | `kb/raw` | path under `DATA_ROOT` (= `./data` in the repo) |
-| `include_pipeline_arxiv` | `true` | also index arXiv papers from the warehouse |
+| `venues` | `[NeurIPS, ICML, ICLR]` | only papers from these venues are indexed; other rows in `kb/raw` are skipped |
 | `embedding_backend`, `embedding_model` | fastembed, all-MiniLM-L6-v2 | TF-IDF + SVD with `EMBEDDING_BACKEND=tfidf` |
 | `chunk_words`, `chunk_overlap` | 200, 40 | an abstract is usually one chunk |
 | `collection` | `researchpulse_papers` | ChromaDB collection (the embedder name is appended) |
 | `example_queries`, `top_k` | 2 queries, 5 | retrieval demo written on every run |
 
-**Incremental rebuilds.** Each run computes a fingerprint of the KB files (SHA-256), the arXiv paper
-IDs and the settings. If it matches the previous run and the collection is complete, the collection
+**Incremental rebuilds.** Each run computes a fingerprint of the KB files (SHA-256) and the settings
+(including `venues`). If it matches the previous run and the collection is complete, the collection
 is reused instead of re-embedding every paper.
 
 ## Output
@@ -101,7 +102,7 @@ is reused instead of re-embedding every paper.
 
 ## Code map (`rag/main.py`)
 
-`kb_files()` → `load_kb_files()` / `normalize_papers()` (+ `pipeline_arxiv_papers()`) → `dedup_papers()` →
+`kb_files()` → `load_kb_files()` / `normalize_papers()` → `keep_venues()` → `dedup_papers()` →
 `make_chunks()` / `chunk_text()` → `fingerprint()` → `chroma_client()` / `collection_name()` → `main()`.
 At runtime `src/api-service` (`retrieve()`) embeds the question and queries the same collection.
 

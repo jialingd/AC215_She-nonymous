@@ -6,8 +6,8 @@ unchanged into a new, versioned **raw snapshot**.
 ```
 Hacker News (Algolia) ──┐
 arXiv API ──────────────┤
-Hugging Face Hub ───────┼──► ingestion ──► data/raw/<sid>/<source>.jsonl + manifest.json
-Google Trends ──────────┘                  data/raw/LATEST
+Hugging Face Hub ───────┴──► ingestion ──► data/raw/<sid>/<source>.jsonl + manifest.json
+                                           data/raw/LATEST
 ```
 
 ## Sources
@@ -17,12 +17,11 @@ One module per source in `ingestion/sources/`, so each teammate owns one file.
 | Source (`raw/<sid>/…`) | Module | Status | Needs (in `.env`, never in git) | What is collected (`configs/pipeline.yaml → ingestion.<source>`) |
 |---|---|---|---|---|
 | `hackernews.jsonl` | `hackernews.py` | ✅ implemented | nothing | AI/ML **stories** (no comment texts) from the **past 3 years up to 30 days ago**, any link type, kept by the AI/ML filter, with day-relative popularity tiers; fetched nightly and incrementally (`just schedule`). Details below. |
-| `arxiv.jsonl` | `arxiv.py` | 🟡 interface ready, collector in progress | nothing | new papers in `cs.LG, cs.CL, cs.CV, cs.AI, cs.RO, stat.ML` |
+| `arxiv.jsonl` | `arxiv.py` | ✅ implemented | nothing | every **cs.AI or cs.LG** paper (cross-lists count) by the UTC day of its first version; history imported once from a CSV (`just import-arxiv`), then the same 30-day lag as HN. Details below. |
 | `huggingface.jsonl` | `huggingface.py` | ✅ implemented | `HF_TOKEN` (optional) | Daily Papers feed (+ keyword search) for the last `days_back` days; new models/datasets from the last `window_days` days, per search term and Hub tag. Spaces are not collected. |
-| `google_trends.jsonl` | `google_trends.py` | 🟡 interface ready, collector in progress | nothing | daily search interest per AI/ML keyword (a time series, not documents) |
 
 A collector that is not written yet raises `NotImplementedError`: ingestion logs
-`collector not implemented yet -> skipped` and carries on, so the pipeline runs today with Hacker News and Hugging Face.
+`collector not implemented yet -> skipped` and carries on. All three sources (Hacker News, arXiv, Hugging Face) are implemented now; only Google Trends was dropped (see decisions in researchpulse-context.md).
 
 ## Record formats (the contract with `preprocessing`)
 
@@ -33,7 +32,6 @@ Every record needs a unique string `id`. The full field lists are in each module
 | hackernews | `id, kind (post), title, text, author, created_utc, points, num_comments, points_pct, pop_tier, sample_weight, day_rank, hn_type, url, domain, link_type, link_domains, arxiv_ids, ai_check, ai_score, permalink, story_id, collected_day` |
 | arxiv | `id (no version), title, abstract, authors[], categories[], primary_category, published, updated, url, pdf_url` |
 | huggingface | `id ("<kind>:<repo>"), kind (model/dataset/paper), title, text, author, created_at, likes, downloads, tags[], url` |
-| google_trends | `id ("<keyword>\|<date>"), keyword, date (YYYY-MM-DD), interest (0-100), geo, timeframe` |
 
 To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it in
 `sources/__init__.py`, add a config block, and add `normalize_<name>()` in
@@ -55,6 +53,43 @@ To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it i
 6. **Tags.** HN has no topic tags, only item types. Only `story` is queried (no job ads / polls); Ask HN / Show HN are kept (`hn_type`).
 7. **Checking the filter.** `just eval-hn-sample` / `just eval-hn-score` (`scripts/eval_hn_filter.py`): hand-label a sample of kept *and* rejected stories, get precision / recall and the best thresholds (Experiment 3 in `docs/experiments.md`).
 
+## arXiv collection logic
+
+1. **Scope.** Every paper whose categories include `cs.AI` or `cs.LG` (`categories`; cross-lists count), by the
+   UTC day of its **first** version (arXiv `submittedDate`). Metadata only (title, abstract, authors, categories).
+   Same rules as the history script, so history and nightly data match.
+2. **History, imported once (no API calls).** `scripts/arxiv/download_arxiv_history.py` produced
+   `arxiv_ai_lg_2023-09-01_2026-09-01_with_citations.csv` (213,374 papers + Semantic Scholar counts, which the
+   import drops). Put it in `data/external/arxiv/history_v1/` or the
+   bucket and run `just import-arxiv`: `ingestion/import_arxiv_history.py` validates the whole file, writes it as
+   one raw snapshot (`raw/<sid>/arxiv.jsonl`, manifest with the CSV's SHA-256), marks every day
+   2023-09-01 … 2026-09-01 done in `data/state/arxiv_days.json`, and preprocessing then adds it to the warehouse.
+   It refuses to run twice (`--force` to re-import).
+3. **Nightly.** Collects the days from `start_date` up to `window_end_days_ago` (30) days ago that are not done
+   yet: normally the one day that has just turned 30 days old, the same lag as Hacker News, so both sources end
+   on the same day. The first run after the import catches up the gap since 2026-09-01 (`max_days_per_run`
+   caps it). With an empty state (history not imported) it logs a warning and collects nothing, so a nightly
+   run never starts a multi-hour backfill.
+4. **API use.** One query per day, paged by 100, at least 5 s between requests (arXiv asks for ≥ 3 s), retries
+   with backoff on HTTP 429 / 5xx. A day is marked done only when all pages arrived and the counts agree; a
+   failing day stops the run and is retried the next night.
+5. **Not collected:** citation counts. They are always "as of today", so they would leak the future into the
+   backtest; the history's Semantic Scholar counts are archived separately for after-the-fact evaluation.
+
+## Hugging Face collection logic
+
+1. **Daily Papers.** One request per day for the last `daily_papers.days_back` days (a clean daily time
+   series), paged with `p=0,1,...` until a short page; optional keyword search (`search_queries`,
+   `/api/papers/search`) picks up long-tail papers the daily feed misses. `created_at` = the day the paper hit
+   the HF feed (`submittedOnDailyAt`), not its arXiv date.
+2. **Artifacts.** New models and datasets created in the last `artifacts.window_days` days, paged newest-first
+   per search term (`search_queries`) and per Hub tag (`tags`) until an item falls outside the window; a query
+   that hits `max_pages_per_query` first is logged and its count is then a lower bound. Spaces are intentionally
+   not collected (noisy, little text, see `researchpulse-context.md`).
+3. **Client.** Stdlib `urllib` only (no new dependency): retries with backoff on 429 / 5xx, `Link` header
+   pagination, optional `HF_TOKEN` for a higher rate limit. Records from both collectors share one `id`
+   namespace (`"<kind>:<repo or arXiv id>"`) so they dedupe correctly within one `huggingface.jsonl`.
+
 ## Modes (`INGESTION_MODE` or `ingestion.mode`)
 
 - `auto` (default): run every enabled source; a source that is not implemented yet or fails is logged and skipped.
@@ -71,7 +106,9 @@ collected; there is no offline sample.
 | `ingestion/main.py` | `collect_real()` runs the enabled sources, `write_jsonl()` dedups and writes, `main()` creates the snapshot ID, writes the manifest, updates `raw/LATEST` |
 | `ingestion/sources/__init__.py` | `SOURCES` registry (output name → module) |
 | `ingestion/sources/hackernews.py` | Algolia search with retries, lagged window, tiers, AI/ML filter (implemented) |
-| `ingestion/sources/{arxiv,huggingface,google_trends}.py` | record contract + `collect()` (teammates) |
+| `ingestion/sources/arxiv.py` | arXiv API client with rate limit + retries, day-by-day lagged window, consistency checks (implemented) |
+| `ingestion/import_arxiv_history.py` | one-off import of the history CSV as a raw snapshot + state (`just import-arxiv`) |
+| `ingestion/sources/huggingface.py` | stdlib HTTP client + Daily Papers / artifacts collectors (implemented) |
 
 ## Output
 
@@ -83,7 +120,10 @@ collected; there is no offline sample.
 `test_ingestion.py`: `test_registry_has_all_sources`, `test_write_jsonl_drops_duplicate_ids_and_empty_files`,
 `test_unimplemented_and_failing_sources_are_skipped`, `test_rows_written_before_a_failure_are_kept`.
 `test_hackernews.py`: the pure helpers of the HN collector (lagged window, day blocks, hosts and link types,
-keyword matching, the AI/ML rules, day-relative tiers and deterministic sampling). No network needed.
+keyword matching, the AI/ML rules, day-relative tiers and deterministic sampling).
+`test_arxiv.py`: lagged window, feed parsing and checks, paging, the nightly run (needs the imported history,
+marks only complete days, retries a failed day), and the history import (snapshot, manifest, state, validation
+before writing, no second import). No network needed: the API client is faked.
 
 ```bash
 docker compose run --rm --no-deps ingestion uv run --no-sync --with pytest pytest -q tests

@@ -5,8 +5,6 @@ Each normalizer returns the columns
     post_id, platform, kind, community, author_raw, created_at, title, text,
     score, num_comments, url
 Cleaning, filtering, dedup and author hashing happen afterwards in main.py for all sources alike.
-
-Google Trends is a keyword x day time series, not documents, so it gets its own table.
 """
 
 from __future__ import annotations
@@ -83,21 +81,3 @@ def normalize_huggingface(rows: list[dict]) -> pd.DataFrame:
         "url": _str(df, "url"),
     })
 
-
-def normalize_google_trends(rows: list[dict]) -> pd.DataFrame:
-    """keyword x day interest table: keyword, date, interest, geo, timeframe."""
-    cols = ["keyword", "date", "interest", "geo", "timeframe"]
-    df = pd.DataFrame(rows)
-    if df.empty:
-        return pd.DataFrame(columns=cols)
-    out = pd.DataFrame({
-        "keyword": _str(df, "keyword").str.lower().str.strip(),
-        "date": pd.to_datetime(df["date"], utc=True, errors="coerce").dt.floor("D"),
-        "interest": _int(df, "interest").clip(0, 100),
-        "geo": _str(df, "geo"),
-        "timeframe": _str(df, "timeframe"),
-    })
-    out = out.dropna(subset=["date"])
-    out = out[out["keyword"] != ""]
-    # one value per keyword/day/geo (keep the last request, e.g. a re-run)
-    return out.drop_duplicates(["keyword", "date", "geo"], keep="last").sort_values(["keyword", "date"]).reset_index(drop=True)

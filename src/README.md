@@ -16,11 +16,11 @@ src/<folder>/
 
 | Service (compose name) | Folder / package | Type | Reads | Writes | README |
 |---|---|---|---|---|---|
-| `ingestion` | `data-collector/ingestion` | one-shot job | Hacker News, arXiv, Hugging Face, Google Trends APIs | `data/raw/<sid>/` | [→](data-collector/README.md) |
-| `preprocessing` | `data-processor/preprocessing` | one-shot job | `raw/<sid>` | `processed/<sid>/` (incl. `google_trends.parquet`), `warehouse/posts.parquet` | [→](data-processor/README.md) |
+| `ingestion` | `data-collector/ingestion` | one-shot job | Hacker News, arXiv, Hugging Face APIs | `data/raw/<sid>/` | [→](data-collector/README.md) |
+| `preprocessing` | `data-processor/preprocessing` | one-shot job | `raw/<sid>` | `processed/<sid>/`, `warehouse/posts.parquet` | [→](data-processor/README.md) |
 | `topic_model` | `model-training/topic_model` | one-shot job | warehouse | `topics/<sid>/` | [→](model-training/README.md) |
 | `trends` | `trend-scoring/trends` | one-shot job | warehouse + topics | `trends/<sid>/` (LSTM ranking + backtest) | [→](trend-scoring/README.md) |
-| `rag` | `rag-indexer/rag` | one-shot job | paper knowledge base `data/kb/raw/` + arXiv from the warehouse | ChromaDB + `rag/<sid>/` | [→](rag-indexer/README.md) |
+| `rag` | `rag-indexer/rag` | one-shot job | paper knowledge base `data/kb/raw/` (NeurIPS / ICML / ICLR) | ChromaDB + `rag/<sid>/` | [→](rag-indexer/README.md) |
 | `api` | `api-service/api` | long-running | latest snapshots + ChromaDB | HTTP :8000 | [→](api-service/README.md) |
 | `frontend` | `frontend-app/` (static files) | long-running | `/api` | HTTP :8080 | [→](frontend-app/README.md) |
 

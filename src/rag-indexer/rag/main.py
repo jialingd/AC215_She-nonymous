@@ -3,10 +3,10 @@
 The knowledge base is NOT the daily social data. It is a corpus of papers that the explanation
 layer cites when it says *why* a topic is rising:
 
-  1. conference papers (NeurIPS / ICML / ICLR) uploaded by the team as files into
-     data/kb/raw/  (jsonl / json / csv / parquet, one paper per row, format below), and
-  2. arXiv papers collected by the pipeline (warehouse rows with platform == "arxiv"),
-     if rag.include_pipeline_arxiv is true.
+conference papers (NeurIPS / ICML / ICLR) uploaded by the team as files into data/kb/raw/
+(jsonl / json / csv / parquet, one paper per row, format below). Only the venues listed in
+rag.venues are indexed; the arXiv papers collected by the pipeline are NOT part of the knowledge
+base (they are a trend signal only), so the index does not change with the nightly runs.
 
 This folder holds only the processing code. The paper files are a static corpus that the team imports manually (no crawler) and
 commits to git in data/kb/raw/.
@@ -21,7 +21,7 @@ Paper record (column names; aliases in brackets are accepted):
     published [date, created_at]   ISO date (optional)
     url       [link, pdf_url]      optional
 
-Input : data/kb/raw/* (+ data/warehouse/posts.parquet for arXiv)
+Input : data/kb/raw/*
 Output: ChromaDB collection (server at $CHROMA_HOST:$CHROMA_PORT, or embedded at data/chroma)
         data/rag/<snapshot_id>/papers.parquet            normalized knowledge base (one row per paper)
         data/rag/<snapshot_id>/chunks.parquet            chunk_id, paper_id, text, metadata
@@ -162,20 +162,14 @@ def load_kb_files(files: list[Path]) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True) if frames else normalize_papers(pd.DataFrame(), "unknown")
 
 
-def pipeline_arxiv_papers() -> pd.DataFrame:
-    """arXiv papers collected by ingestion (warehouse rows with platform == 'arxiv')."""
-    wh = DATA_ROOT / "warehouse" / "posts.parquet"
-    if not wh.exists():
-        return normalize_papers(pd.DataFrame(), "arXiv")
-    posts = pd.read_parquet(wh)
-    a = posts[posts["platform"] == "arxiv"]
-    if a.empty:
-        return normalize_papers(pd.DataFrame(), "arXiv")
-    abstract = [t[len(ti):].strip() if t.startswith(ti) else t for t, ti in zip(a["text"], a["title"])]
-    return normalize_papers(pd.DataFrame({
-        "paper_id": a["post_id"].str.replace("arxiv:", "", regex=False), "title": a["title"],
-        "abstract": abstract, "venue": "arXiv", "published": a["created_at"], "url": a["url"],
-    }), "arXiv")
+def keep_venues(papers: pd.DataFrame, venues: list[str]) -> pd.DataFrame:
+    """Keep only papers from the configured venues (case-insensitive, e.g. NeurIPS / ICML / ICLR)."""
+    allowed = {CONFERENCES.get(v.lower(), v).lower() for v in venues}
+    keep = papers["venue"].str.lower().isin(allowed)
+    if (~keep).any():
+        log.info("skipped %d papers from other venues: %s", int((~keep).sum()),
+                 papers.loc[~keep, "venue"].value_counts().head(10).to_dict())
+    return papers[keep].reset_index(drop=True)
 
 
 def dedup_papers(papers: pd.DataFrame) -> pd.DataFrame:
@@ -213,12 +207,12 @@ def make_chunks(papers: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["chunk_id", "text", *META_COLS])
 
 
-def fingerprint(files: list[Path], arxiv_ids: list[str], cfg: dict, embedding: str) -> str:
+def fingerprint(files: list[Path], cfg: dict, embedding: str) -> str:
     h = hashlib.sha256()
     for f in files:
         h.update(f"{f.name}:{file_sha256(f)}\n".encode())
-    h.update(("\n".join(sorted(arxiv_ids))).encode())
-    h.update(json.dumps({k: cfg.get(k) for k in ("chunk_words", "chunk_overlap", "collection")}, sort_keys=True).encode())
+    h.update(json.dumps({k: cfg.get(k) for k in ("chunk_words", "chunk_overlap", "collection", "venues")},
+                        sort_keys=True).encode())
     h.update(embedding.encode())
     return h.hexdigest()[:16]
 
@@ -271,21 +265,19 @@ def main() -> None:
     out_dir = stage_dir("rag", snapshot_id)
     # paper files: the bucket's copy of kb/raw/ plus the files committed to git (bind-mounted data/kb/raw/);
     # files that exist only locally are uploaded, so the bucket always holds the full knowledge base
-    remote.pull(cfg["kb_dir"], f"processed/{snapshot_id}/manifest.json", "warehouse/posts.parquet")
+    remote.pull(cfg["kb_dir"])
     remote.push(cfg["kb_dir"])
 
     files = kb_files(DATA_ROOT / cfg["kb_dir"])
     if not files:
         log.warning("no paper files in %s (see src/rag-indexer/README.md)", DATA_ROOT / cfg["kb_dir"])
-    parts = [load_kb_files(files)]
-    if cfg.get("include_pipeline_arxiv", True):
-        ax = pipeline_arxiv_papers()
-        log.info("pipeline arXiv papers from the warehouse: %d", len(ax))
-        parts.append(ax)
-    papers = dedup_papers(pd.concat(parts, ignore_index=True))
+    papers = load_kb_files(files)
+    if cfg.get("venues"):
+        papers = keep_venues(papers, cfg["venues"])
+    papers = dedup_papers(papers)
     if papers.empty:
         # exit 0 so the api still starts; it answers "no papers in the knowledge base yet" until files are added
-        log.warning("knowledge base is empty: add paper files to data/kb/raw/ or enable the arXiv collector "
+        log.warning("knowledge base is empty: add NeurIPS / ICML / ICLR paper files to data/kb/raw/ "
                     "-> no vector index built this run")
         m = Manifest(snapshot_id=snapshot_id, stage="rag", params={**cfg, "collection_name": None, "kb_files": []})
         m.metrics = {"papers": 0, "chunks": 0}
@@ -298,7 +290,7 @@ def main() -> None:
 
     chunks = make_chunks(papers, cfg)
     embedder = Embedder(cfg["embedding_backend"], cfg["embedding_model"])
-    fp = fingerprint(files, papers.loc[papers["source"] == "arxiv", "paper_id"].tolist(), cfg, embedder.name)
+    fp = fingerprint(files, cfg, embedder.name)
     client = chroma_client()
     name = collection_name(cfg["collection"], embedder)
 
@@ -365,8 +357,6 @@ def main() -> None:
     m = Manifest(snapshot_id=snapshot_id, stage="rag",
                  params={**cfg, "embedding": embedder.name, "collection_name": name,
                          "kb_files": [{"name": f.name, "sha256": file_sha256(f)} for f in files]})
-    if cfg.get("include_pipeline_arxiv", True) and (DATA_ROOT / "processed" / snapshot_id / "manifest.json").exists():
-        m.add_parent("processed", snapshot_id)
     for f in ("papers.parquet", "chunks.parquet", "retrieval_examples.json"):
         m.add_file(out_dir / f, rows=len(papers) if f == "papers.parquet" else len(chunks) if f == "chunks.parquet" else len(examples))
     m.metrics = {"papers": len(papers), "chunks": len(chunks), "collection_count": col.count(),

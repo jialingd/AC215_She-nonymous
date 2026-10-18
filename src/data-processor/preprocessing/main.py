@@ -1,9 +1,8 @@
 """Preprocessing container: raw snapshot -> clean, unified, deduplicated posts table.
 
-Input : data/raw/<snapshot_id>/{hackernews,arxiv,huggingface,google_trends}.jsonl
+Input : data/raw/<snapshot_id>/{hackernews,arxiv,huggingface}.jsonl
 Output: data/processed/<snapshot_id>/posts.parquet       (this snapshot only)
         data/processed/<snapshot_id>/rejected.parquet    (dropped rows + reason, for auditing)
-        data/processed/<snapshot_id>/google_trends.parquet  (keyword x day search interest, not posts)
         data/warehouse/posts.parquet                     (incremental time-indexed store, all snapshots)
 
 Steps: normalize schema -> validate -> clean text -> filter (length, language)
@@ -35,7 +34,6 @@ from rp_common import (
 
 from preprocessing.sources import (
     normalize_arxiv,
-    normalize_google_trends,
     normalize_huggingface,
 )
 
@@ -119,15 +117,22 @@ def shingles(t: str, k: int = 5) -> set[str]:
 def near_duplicates(texts: list[str], threshold: float) -> set[int]:
     """Indices to drop: posts whose 5-shingle Jaccard with an earlier post >= threshold.
 
-    Uses MinHash-free bucketing by first 8 words to stay O(n) for our data sizes.
+    Uses MinHash-free bucketing by first 8 words to stay O(n) for our data sizes. Shingles are computed only
+    for posts that share a bucket, so memory stays small even for the 200k+ arXiv abstracts of the history.
     """
-    drop, buckets = set(), {}
-    sh = [shingles(t) for t in texts]
+    drop, buckets, cache = set(), {}, {}
+
+    def sh(i: int) -> set[str]:
+        if i not in cache:
+            cache[i] = shingles(texts[i])
+        return cache[i]
+
     for i, t in enumerate(texts):
         key = " ".join(re.findall(r"\w+", t.lower())[:8])
         for j in buckets.get(key, []):
-            inter = len(sh[i] & sh[j])
-            if inter and inter / len(sh[i] | sh[j]) >= threshold:
+            a, b = sh(i), sh(j)
+            inter = len(a & b)
+            if inter and inter / len(a | b) >= threshold:
                 drop.add(i)
                 break
         else:
@@ -249,13 +254,6 @@ def main() -> None:
     m.add_file(posts_path, rows=len(df))
     m.add_file(rej_path, rows=len(rej))
 
-    # ---- Google Trends: keyword x day time series, kept separate from the documents
-    gt = normalize_google_trends(read_jsonl(raw_dir / "google_trends.jsonl"))
-    if len(gt):
-        gt_path = out_dir / "google_trends.parquet"
-        gt.to_parquet(gt_path, index=False)
-        m.add_file(gt_path, rows=len(gt))
-        log.info("google trends: %d keyword-days for %d keywords", len(gt), gt["keyword"].nunique())
     m.metrics = {
         "rows_in": n_in,
         "rows_out": len(df),
