@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from rp_common import remote
@@ -37,6 +37,7 @@ from rp_common import (
     DATA_ROOT,
     Manifest,
     get_logger,
+    load_config,
     new_snapshot_id,
     set_latest,
     stage_dir,
@@ -132,12 +133,27 @@ def import_history(dir_path: Path, start: date, end: date, root: Path | None = N
     return snapshot_id
 
 
+def lag_boundary(window_end_days_ago: int | None = None, today: date | None = None) -> date:
+    """The same `window_end_days_ago` cutoff the nightly collector (and arXiv/HN) uses: importing days newer
+    than this would put HF-only days at the recent edge of the warehouse (configs/pipeline.yaml: "otherwise
+    the last 30 days of the warehouse would be HF-only"). Reads ingestion.huggingface.daily_papers config."""
+    if window_end_days_ago is None:
+        cfg = (load_config()["ingestion"].get("huggingface") or {}).get("daily_papers") or {}
+        window_end_days_ago = int(cfg.get("window_end_days_ago", 30))
+    today = today or datetime.now(timezone.utc).date()
+    return today - timedelta(days=window_end_days_ago)
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dir", default=DEFAULT_DIR,
                   help=f"path relative to DATA_ROOT (and the bucket); default {DEFAULT_DIR}")
     p.add_argument("--start", type=date.fromisoformat, default=None, help="default: earliest day=... file found")
-    p.add_argument("--end", type=date.fromisoformat, default=None, help="default: latest day=... file found")
+    p.add_argument("--end", type=date.fromisoformat, default=None,
+                  help="default: min(latest day=... file found, today - window_end_days_ago) -- see --no-lag")
+    p.add_argument("--no-lag", action="store_true",
+                  help="import up to the latest day=... file found even if that is within window_end_days_ago "
+                       "of today (recreates the HF-only-recent-days imbalance the lag exists to avoid)")
     p.add_argument("--force", action="store_true", help="import even if state/huggingface_days.json already has days")
     args = p.parse_args(argv)
 
@@ -149,7 +165,19 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(f"history dir not found: {path} (put the day=*.jsonl files there, or push them to "
                          f"the bucket at <DATA_BUCKET>/{args.dir})")
     auto_start, auto_end = available_range(path)
-    start, end = args.start or auto_start, args.end or auto_end
+    start = args.start or auto_start
+    if args.end:
+        end = args.end
+    elif args.no_lag:
+        end = auto_end
+    else:
+        boundary = lag_boundary()
+        end = min(auto_end, boundary)
+        if end < auto_end:
+            log.info("backfill has days up to %s, but window_end_days_ago keeps the warehouse's recent edge "
+                     "arXiv/HN-covered too -> importing only up to %s (%d day(s) newer left for a later "
+                     "import once arXiv/HN catch up to them; pass --end or --no-lag to override)",
+                     auto_end, end, (auto_end - end).days)
     if start > end:
         p.error("--start must be on or before --end")
     snapshot_id = import_history(path, start, end, force=args.force, dir_name=args.dir)
