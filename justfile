@@ -82,6 +82,13 @@ import-arxiv *args: setup
     {{compose}} run --rm --no-deps ingestion python -m ingestion.import_arxiv_history {{args}}
     {{compose}} run --rm --no-deps -e SNAPSHOT_ID=$(cat data/raw/LATEST) preprocessing
 
+# one-off: import the Hugging Face Daily Papers backfill (scripts/huggingface/backfill.py) into raw/ +
+# warehouse. No API calls. Extra args go to the importer (e.g. just import-huggingface --force)
+import-huggingface *args: setup
+    {{compose}} build ingestion preprocessing
+    {{compose}} run --rm --no-deps ingestion python -m ingestion.import_huggingface_history {{args}}
+    {{compose}} run --rm --no-deps -e SNAPSHOT_ID=$(cat data/raw/LATEST) preprocessing
+
 # run the pipeline without Docker (uv venvs) on real API data; TF-IDF embeddings (no model download).
 # needs network (the collectors call the APIs); rag uses an embedded ChromaDB in data/chroma
 local:

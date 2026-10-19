@@ -39,9 +39,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any, Iterable
 
-from rp_common import get_logger
+from rp_common import DATA_ROOT, get_logger
 
 log = get_logger("ingestion")
 
@@ -257,6 +258,55 @@ def _collect_artifacts(kind: str, cfg: dict) -> Iterable[dict]:
             if row["id"] and row["id"] not in seen:
                 seen.add(row["id"])
                 yield row
+
+
+# --------------------------------------------------------------------------- history import / day state
+# One-off backfill (ingestion/import_huggingface_history.py) reads scripts/huggingface/backfill.py's
+# day=YYYY-MM-DD.jsonl dump and marks every imported day done here, mirroring arxiv.py's state tracking.
+# NOT YET consulted by _collect_daily_papers()/collect() above (still a fixed trailing days_back window) --
+# a nightly run after the import keeps re-fetching the last days_back days, which is harmless (duplicate
+# post_ids just overwrite themselves in the warehouse, see preprocessing/main.py) but does not yet use this
+# file to extend the covered range the way arxiv.collect() does. Left for a follow-up.
+def state_path(root: Path | None = None) -> Path:
+    return (root or DATA_ROOT) / "state" / "huggingface_days.json"
+
+
+def load_done(root: Path | None = None) -> set[str]:
+    p = state_path(root)
+    return set(json.loads(p.read_text())) if p.exists() else set()
+
+
+def mark_done(days: Iterable[str], root: Path | None = None) -> None:
+    p = state_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(sorted(load_done(root) | set(days)), indent=0))
+
+
+def day_range(start: dt.date, end: dt.date) -> list[dt.date]:
+    return [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
+
+
+def record_from_backfill_row(row: dict[str, Any]) -> dict[str, Any]:
+    """One row of scripts/huggingface/backfill.py's day=YYYY-MM-DD.jsonl dump -> collector record.
+
+    Same record shape as _paper_row() above (preprocessing.normalize_huggingface() does not care which
+    produced it), built from the backfill's snake_case field names instead of a live /api/daily_papers
+    response (e.g. submitted_at vs submittedOnDailyAt)."""
+    arxiv_id = row.get("arxiv_id") or row.get("id") or ""
+    authors = row.get("authors") or []
+    author = ", ".join(a for a in authors[:5] if a) or (row.get("organization") or None)
+    return {
+        "id": f"paper:{arxiv_id}" if arxiv_id else None,
+        "kind": "paper",
+        "title": row.get("title") or "",
+        "text": row.get("summary") or "",
+        "author": author,
+        "created_at": row.get("submitted_at") or row.get("published_at"),
+        "likes": row.get("upvotes", 0),
+        "downloads": 0,
+        "tags": row.get("ai_keywords") or [],
+        "url": row.get("url") or (f"https://huggingface.co/papers/{arxiv_id}" if arxiv_id else None),
+    }
 
 
 # --------------------------------------------------------------------------- entry point
