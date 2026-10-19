@@ -1,0 +1,112 @@
+{
+  "snapshot_id": "20261018T210739Z-0dfd08",
+  "stage": "rag",
+  "params": {
+    "kb_dir": "kb/raw",
+    "venues": [
+      "NeurIPS",
+      "ICML",
+      "ICLR"
+    ],
+    "embedding_backend": "fastembed",
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "chunk_words": 200,
+    "chunk_overlap": 40,
+    "collection": "researchpulse_papers",
+    "example_queries": [
+      "Which new methods scale inference-time reasoning in language models?",
+      "What is known about diffusion models for text generation?"
+    ],
+    "top_k": 5,
+    "embedding": "sentence-transformers/all-MiniLM-L6-v2",
+    "collection_name": "researchpulse_papers_sentence-transformers_all-MiniLM-L6-v2",
+    "kb_files": [
+      {
+        "name": "conference_papers_2023_2026_cleaned_v2.csv",
+        "sha256": "b4cb129bc56087459f2696a519508b52316bb8f0e2b2dcb11a8676b91da301ae"
+      },
+      {
+        "name": "2023.parquet",
+        "sha256": "f372dbd6c2ed86a9ac60d0ccad29125a541d26ecea25e5f1a1d13523203ad491"
+      },
+      {
+        "name": "2024.parquet",
+        "sha256": "324bbb7e38e579e8b972d574e9d8a56dfbda8f5bc2a5cdb786839f315d495e74"
+      },
+      {
+        "name": "2025.parquet",
+        "sha256": "09bf54819f2272aefac0e362f0aecfa21d40e025142deaacfda0b42b3ce2bd97"
+      },
+      {
+        "name": "2026.parquet",
+        "sha256": "d88d823ea76a040676befda41291f376a6a97b2b11495ef88967ba4c3396b2cb"
+      },
+      {
+        "name": "2023.parquet",
+        "sha256": "1830cdc71a02c46af5a81aead71fe5758dee73159fbe474e86b71674cf854e11"
+      },
+      {
+        "name": "2024.parquet",
+        "sha256": "791e3251abfa657fecde051b7f8fd83298ffb33502874e0fc7b2ef6d4d1fd0b1"
+      },
+      {
+        "name": "2025.parquet",
+        "sha256": "fa3eda77451c6fa7ac3d767d729b2f59c02d7df9bba68a5c5a481c106946dd48"
+      },
+      {
+        "name": "2026.parquet",
+        "sha256": "de071cbd2a33482d18cb3c8bce68c16a82ad71b9437d35df433ff9c56d024d93"
+      },
+      {
+        "name": "2023.parquet",
+        "sha256": "6994d5e9dabda86a9691e0a6dec4aac0d7fb30e54d677f588c3acc5fd1df9495"
+      },
+      {
+        "name": "2024.parquet",
+        "sha256": "40a148d74af172f1ce800ff9bdb401ee1cab2c9c5916402b2c86598cead33d3b"
+      },
+      {
+        "name": "2025.parquet",
+        "sha256": "63af761d2148958ac5bb8e6a7beb2d5673645c8ee117f98c1ce87ff68808e2a1"
+      }
+    ]
+  },
+  "parents": [],
+  "files": [
+    {
+      "name": "papers.parquet",
+      "sha256": "71cf89a999ef051b49bdeda680b1720fd46f059889f025e04c1d4eb238489ba8",
+      "bytes": 23989849,
+      "rows": 31090
+    },
+    {
+      "name": "chunks.parquet",
+      "sha256": "afe91dea43908790f6deb66f10e91b9c11a20f5e5c5b99cb6d490660d635e912",
+      "bytes": 26277376,
+      "rows": 41631
+    },
+    {
+      "name": "retrieval_examples.json",
+      "sha256": "3953f2b2436ea20754b6238e131b28b3b841f36156cbabea15db6c2e28e22306",
+      "bytes": 13919,
+      "rows": 2
+    }
+  ],
+  "metrics": {
+    "papers": 31090,
+    "chunks": 41631,
+    "collection_count": 41631,
+    "papers_by_venue": {
+      "ICLR": 10456,
+      "ICML": 10608,
+      "NeurIPS": 10026
+    },
+    "kb_fingerprint": "1bbb14cd2b6345f1",
+    "reused_from": null
+  },
+  "created_at": "2026-10-18T22:06:49.156206+00:00",
+  "code_version": {
+    "image_version": "0.2.0",
+    "git_commit": "6cdd129"
+  }
+}
