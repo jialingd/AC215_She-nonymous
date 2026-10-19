@@ -130,11 +130,11 @@ The HN collector is incremental: the first run backfills the past 3 years (up to
 | `chromadb/chroma:<tag> not found` | set `CHROMA_IMAGE_TAG` in `.env` to the version in `src/rag-indexer/uv.lock` (`grep -A1 'name = "chromadb"' src/rag-indexer/uv.lock`), or `latest` |
 | `uv sync --locked` fails during build | the lock file is stale: run `just lock` and rebuild |
 | topic_model is slow on its first run | it downloads the MiniLM model (~90 MB) to `data/.model_cache` once; UMAP/numba JIT takes ~20 s |
-| `ingestion` logs `collector not implemented yet -> skipped` | expected for Hugging Face until its collector is merged; for arXiv a warning `state/arxiv_days.json is empty` means the history has not been imported yet (`just import-arxiv`) |
+| `ingestion` logs `collector not implemented yet -> skipped` | not expected in MS2 (all three collectors are implemented); for arXiv a warning `state/arxiv_days.json is empty` means the history has not been imported yet (`just import-arxiv`) |
 | `403 … does not have storage.objects.…` or `DefaultCredentialsError` | the key is missing from `secrets/`, `GOOGLE_APPLICATION_CREDENTIALS` in `.env` is wrong, or the account lacks Storage Object Admin on the bucket (section 3) |
 | containers re-collect the whole HN history although `data/` has it | the bucket is empty: run `just gcs-push` once to upload the local data |
 | `ingestion` logs `hackernews collection failed` | the Algolia API was unreachable; rows written before the failure are kept, the rest is fetched on the next run |
-| `rag` logs `knowledge base is empty` | no paper files in `data/kb/raw/` yet; add them (see `data/kb/raw/README.md`) and run `docker compose up -d chromadb && docker compose run --rm --no-deps rag` |
+| `rag` logs `knowledge base is empty` | no paper files in `data/kb/raw/` yet; add them (see [`data/README.md`](../data/README.md#kbraw-paper-knowledge-base-for-rag)) and run `docker compose up -d chromadb && docker compose run --rm --no-deps rag` |
 | `trends` logs `LSTM not available … ranking by rule_score` | not enough history yet to train the LSTM (`min_train_sequences`); it switches over automatically once there is |
 | API returns 503 "No 'trends' data yet" | the pipeline has not finished, or a stage failed: `docker compose ps -a` (look for non-zero exit codes) |
 | Out of memory while building or fitting | `docker compose build --parallel 1`, or temporarily resize the VM to e2-standard-4 |
