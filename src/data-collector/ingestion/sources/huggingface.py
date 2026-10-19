@@ -134,12 +134,16 @@ def _paper_row(item: dict[str, Any]) -> dict[str, Any]:
 
 
 def _collect_daily_papers(cfg: dict) -> Iterable[dict]:
+    """Same lag as HN/arXiv (window_end_days_ago): the `days_back`-day window ending `window_end_days_ago`
+    days ago, NOT "today" -- otherwise the most recent window_end_days_ago days of the warehouse would have
+    HF as the only source (see TODO.md "No 30-day lag")."""
     page_size = min(int(cfg.get("page_size", 100)), 100)  # API max is 100
     days_back = int(cfg.get("days_back", 14))
+    window_end_days_ago = int(cfg.get("window_end_days_ago", 30))
     max_pages_per_day = int(cfg.get("max_pages_per_day", 5))
     seen: set[str] = set()
 
-    for d in range(days_back):
+    for d in range(window_end_days_ago, window_end_days_ago + days_back):
         date = (dt.date.today() - dt.timedelta(days=d)).isoformat()
         for page in range(max_pages_per_day):
             items = _rows_from_response(
@@ -154,11 +158,13 @@ def _collect_daily_papers(cfg: dict) -> Iterable[dict]:
             if len(items) < page_size:
                 break
 
+    # /api/papers/search has no date-range parameter -> apply the same lag by filtering created_at here.
+    cutoff = _cutoff_iso(window_end_days_ago)
     for q in cfg.get("search_queries", []):
         data = _get_json("/api/papers/search", {"q": q[:250], "limit": cfg.get("search_limit", 50)})
         for item in _rows_from_response(data, ("papers",)):
             row = _paper_row(item)
-            if row["id"] and row["id"] not in seen:
+            if row["id"] and row["id"] not in seen and row["created_at"] and row["created_at"] < cutoff:
                 seen.add(row["id"])
                 yield row
 

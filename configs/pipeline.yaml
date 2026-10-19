@@ -41,8 +41,6 @@ ingestion:
     max_days_per_run: 1100
   arxiv:         # arXiv API, free, no key (IMPLEMENTED; history imported once with `just import-arxiv`, then nightly)
     enabled: true
-  arxiv:         # arXiv API, free, no key (IMPLEMENTED; history imported once with `just import-arxiv`, then nightly)
-    enabled: true
     # Same scope as the history CSV (scripts/arxiv/download_arxiv_history.py): every paper whose categories
     # include one of these (cross-lists count), by the UTC day of its first version.
     categories: [cs.AI, cs.LG]
@@ -59,9 +57,12 @@ ingestion:
     retries: 3                 # per request; HTTP 429 waits >= 60 / 120 / 240 s
   huggingface:   # Hugging Face Hub API, HF_TOKEN optional (IMPLEMENTED 2026-10-18)
     enabled: true
-    kinds: [paper, model, dataset]   # spaces intentionally excluded (noisy, little text - see decisions)
+    kinds: [paper]   # models/datasets disabled for MS2: can only page newest-first (many pages to
+                     # reach a 30-day-old lag), and Bernice's EDA found them noisy. See TODO.md.
     daily_papers:
-      days_back: 14            # one request per calendar day -> a clean daily time series
+      days_back: 14            # width of the window (days), one request per calendar day
+      window_end_days_ago: 30  # same lag as HN/arXiv: window is [30+days_back, 30) days ago,
+                                # not "today" -- otherwise the last 30 days of the warehouse would be HF-only
       page_size: 100           # API max; a day is paged with p=0,1,... until a short page
       max_pages_per_day: 5
       search_queries:          # optional keyword search (/api/papers/search) for long-tail papers the

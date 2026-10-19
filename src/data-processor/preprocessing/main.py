@@ -213,6 +213,18 @@ def main() -> None:
         reject(~df["text"].map(is_english), "non_english")
 
     reject(df.duplicated("post_id", keep="first"), "duplicate_id")
+
+    # A Hugging Face "daily paper" often *is* a paper already collected independently via arXiv
+    # (platform=="arxiv"): same underlying paper, two different post_ids ("arxiv:<id>" vs "hf:paper:<id>"),
+    # slightly different text (HF appends ai_keywords tags) -> the exact post_id/text dedup above does not
+    # catch it, and topic/trend volume would double-count the paper. Prefer the arXiv row (canonical
+    # abstract, no tag noise) and drop the HF duplicate. Only within this snapshot's batch, not against the
+    # warehouse -- see TODO.md "Double counting with arXiv" before importing HF history across many snapshots.
+    arxiv_ids_present = set(df.loc[df["platform"] == "arxiv", "post_id"].str.slice(len("arxiv:")))
+    is_hf_paper = (df["platform"] == "hf") & (df["kind"] == "paper")
+    hf_paper_arxiv_id = df["post_id"].where(is_hf_paper).str.slice(len("hf:paper:"))
+    reject(is_hf_paper & hf_paper_arxiv_id.isin(arxiv_ids_present), "duplicate_hf_arxiv_paper")
+
     reject(df.duplicated("text", keep="first"), "exact_duplicate_text")
     df = df.sort_values("created_at").reset_index(drop=True)
     nd = near_duplicates(df["text"].tolist(), cfg["near_duplicate_threshold"])
