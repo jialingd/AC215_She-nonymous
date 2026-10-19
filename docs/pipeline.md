@@ -37,7 +37,7 @@ One collector module per source in `ingestion/sources/`; each yields records in 
 |---|---|---|
 | Hacker News | ✅ implemented | **stories only** (no comment texts) from the **past 3 years up to 30 days ago**, kept if they pass the AI/ML filter (link to an AI venue / lab or any `*.ai` site, link to an AI/ML arXiv paper, AI/ML keyword in title or URL, or semantically close to AI/ML); **day-relative popularity tiers** (top 5 % and 75–95th percentile all kept, lower 75 % sampled at 20 % with weight 5); fetched nightly and incrementally (`just schedule`) |
 | arXiv | ✅ implemented | every cs.AI or cs.LG paper by the day of its first version; history 2023-09-01 → 2026-09-01 imported once from a CSV (`just import-arxiv`), then nightly the day that has just turned 30 days old (`data/state/arxiv_days.json`) |
-| Hugging Face | collector in progress (teammate) | new models, datasets, daily papers |
+| Hugging Face | ✅ implemented for MS2: Daily Papers, a 14-day window ending 30 days ago (models / datasets in MS3) | daily papers |
 
 - **Modes** (`INGESTION_MODE` or `ingestion.mode`):
   - `auto`: run every enabled source; a collector that is not written yet, or that fails, is logged and skipped
