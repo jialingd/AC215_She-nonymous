@@ -1,6 +1,6 @@
 """Hugging Face Hub: new / trending models, datasets and daily papers.
 
-Merged from the standalone `huggingFace/{client,papers,artifacts}.py` dev scripts (commit
+Merged from the standalone `scripts/huggingface/{client,papers,artifacts}.py` dev scripts (commit
 0649ebf on milestone2-template, field names verified against a live run on 2026-10-16) into
 this collector. Stdlib only (urllib) -- no new dependency, no `just lock` needed.
 
