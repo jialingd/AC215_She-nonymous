@@ -5,13 +5,23 @@ Merged from the standalone `scripts/huggingface/{client,papers,artifacts}.py` de
 this collector. Stdlib only (urllib) -- no new dependency, no `just lock` needed.
 
 Collects:
-  - Daily Papers: the HF "papers of the day" feed, `cfg["daily_papers"]["days_back"]` days back
-    (one request per day -> a clean daily time series), plus optional keyword search for
-    long-tail papers the feed misses (`search_queries`).
+  - Daily Papers: the HF "papers of the day" feed (one request per day -> a clean daily time series),
+    plus optional keyword search for long-tail papers the feed misses (`search_queries`).
   - Models / datasets created in the last `cfg["artifacts"]["window_days"]` days, per search
     term and per Hub tag (`search_queries` / `tags`), paged newest-first.
   - Spaces are intentionally NOT collected (decision 2026-10-17: mostly course homework /
     consumer apps, little text, few link to a paper -- see researchpulse-context.md).
+
+Daily Papers WHEN: the same incremental, state-tracked catch-up as arxiv.py/hackernews.py (changed from a
+fixed trailing `days_back`-day window on 2026-10-19 -- a nightly run was re-fetching the same 14 days every
+time instead of advancing, so importing the history made it stall just past the end of the backfill).
+  * History 2023-09-01 .. (the lag boundary at import time) is imported ONCE from the Daily Papers backfill
+    (`just import-huggingface`, see ingestion/import_huggingface_history.py). The import also marks those
+    days done in data/state/huggingface_days.json.
+  * Every nightly run collects the days from `start_date` up to `window_end_days_ago` (30) days ago that are
+    not done yet: normally the one day that has just turned 30 days old.
+  * Empty state (history not imported): a warning and nothing is collected, so a nightly run never starts a
+    multi-year backfill by accident.
 
 HF_TOKEN (or HUGGINGFACE_TOKEN) in the environment is optional and only raises the rate limit;
 every endpoint used here is public.
@@ -134,33 +144,71 @@ def _paper_row(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _collect_daily_papers(cfg: dict) -> Iterable[dict]:
-    """Same lag as HN/arXiv (window_end_days_ago): the `days_back`-day window ending `window_end_days_ago`
-    days ago, NOT "today" -- otherwise the most recent window_end_days_ago days of the warehouse would have
-    HF as the only source (see TODO.md "No 30-day lag")."""
-    page_size = min(int(cfg.get("page_size", 100)), 100)  # API max is 100
-    days_back = int(cfg.get("days_back", 14))
-    window_end_days_ago = int(cfg.get("window_end_days_ago", 30))
-    max_pages_per_day = int(cfg.get("max_pages_per_day", 5))
-    seen: set[str] = set()
+def _fetch_day_papers(date_str: str, page_size: int, max_pages: int) -> list[dict]:
+    """Every Daily Papers row for one UTC day (YYYY-MM-DD), all pages."""
+    rows, seen = [], set()
+    for page in range(max_pages):
+        items = _rows_from_response(
+            _get_json("/api/daily_papers", {"date": date_str, "limit": page_size, "p": page}),
+            ("papers", "dailyPapers"),
+        )
+        for item in items:
+            row = _paper_row(item)
+            if row["id"] and row["id"] not in seen:
+                seen.add(row["id"])
+                rows.append(row)
+        if len(items) < page_size:
+            break
+    return rows
 
-    for d in range(window_end_days_ago, window_end_days_ago + days_back):
-        date = (dt.date.today() - dt.timedelta(days=d)).isoformat()
-        for page in range(max_pages_per_day):
-            items = _rows_from_response(
-                _get_json("/api/daily_papers", {"date": date, "limit": page_size, "p": page}),
-                ("papers", "dailyPapers"),
-            )
-            for item in items:
-                row = _paper_row(item)
-                if row["id"] and row["id"] not in seen:
-                    seen.add(row["id"])
-                    yield row
-            if len(items) < page_size:
-                break
+
+def _collect_daily_papers(cfg: dict, today: dt.date | None = None, root: Path | None = None) -> Iterable[dict]:
+    """Same incremental, state-tracked catch-up as arxiv.collect() / hackernews.collect(): one
+    /api/daily_papers request per day, for the days from `start_date` up to `window_end_days_ago` days ago
+    that are not in state/huggingface_days.json yet. `just import-huggingface` marks the backfilled days
+    done; a nightly run after that only fetches the day that has just turned `window_end_days_ago` days old.
+    With an empty state (history not imported) nothing is collected, so a run never starts a multi-year
+    backfill by accident."""
+    page_size = min(int(cfg.get("page_size", 100)), 100)  # API max is 100
+    max_pages_per_day = int(cfg.get("max_pages_per_day", 5))
+    window_end_days_ago = int(cfg.get("window_end_days_ago", 30))
+    start = dt.date.fromisoformat(str(cfg.get("start_date", "2023-09-01")))
+    today = today or dt.datetime.now(dt.timezone.utc).date()
+    last = today - dt.timedelta(days=window_end_days_ago)
+
+    done = load_done(root)
+    if not done:
+        log.warning("huggingface: %s is empty -> import the history first (`just import-huggingface`). "
+                    "Nothing collected, so a run does not start a multi-year backfill by accident.",
+                    state_path(root))
+    else:
+        days = target_days(start, last, done)
+        if not days:
+            log.info("huggingface: every day up to %s is already collected -> nothing to do", last)
+        else:
+            cap = int(cfg.get("max_days_per_run", 60))
+            if len(days) > cap:
+                log.warning("huggingface: %d days missing, collecting the oldest %d this run "
+                            "(max_days_per_run)", len(days), cap)
+                days = days[:cap]
+            log.info("huggingface: collecting daily papers for %d day(s) %s .. %s", len(days), days[0], days[-1])
+            for day in days:
+                date_str = day.isoformat()
+                try:
+                    rows = _fetch_day_papers(date_str, page_size, max_pages_per_day)
+                except Exception as e:  # noqa: BLE001 - stop politely, keep what is done, retry next run
+                    log.error("huggingface %s failed (%s: %s) -> not marked done; stopping this run, "
+                             "retried next run", day, type(e).__name__, e)
+                    break
+                yield from rows
+                mark_done([date_str], root)
+                log.info("huggingface %s: %d papers", day, len(rows))
 
     # /api/papers/search has no date-range parameter -> apply the same lag by filtering created_at here.
+    # Not state-tracked (no "day" to mark done): re-queried every run, duplicates settle via write_jsonl's
+    # per-run id dedup and the warehouse's post_id dedup (keep="last").
     cutoff = _cutoff_iso(window_end_days_ago)
+    seen: set[str] = set()
     for q in cfg.get("search_queries", []):
         data = _get_json("/api/papers/search", {"q": q[:250], "limit": cfg.get("search_limit", 50)})
         for item in _rows_from_response(data, ("papers",)):
@@ -262,11 +310,8 @@ def _collect_artifacts(kind: str, cfg: dict) -> Iterable[dict]:
 
 # --------------------------------------------------------------------------- history import / day state
 # One-off backfill (ingestion/import_huggingface_history.py) reads scripts/huggingface/backfill.py's
-# day=YYYY-MM-DD.jsonl dump and marks every imported day done here, mirroring arxiv.py's state tracking.
-# NOT YET consulted by _collect_daily_papers()/collect() above (still a fixed trailing days_back window) --
-# a nightly run after the import keeps re-fetching the last days_back days, which is harmless (duplicate
-# post_ids just overwrite themselves in the warehouse, see preprocessing/main.py) but does not yet use this
-# file to extend the covered range the way arxiv.collect() does. Left for a follow-up.
+# day=YYYY-MM-DD.jsonl dump and marks every imported day done here; _collect_daily_papers() above consults
+# it the same way arxiv.py/hackernews.py do, for the same incremental catch-up.
 def state_path(root: Path | None = None) -> Path:
     return (root or DATA_ROOT) / "state" / "huggingface_days.json"
 
@@ -284,6 +329,11 @@ def mark_done(days: Iterable[str], root: Path | None = None) -> None:
 
 def day_range(start: dt.date, end: dt.date) -> list[dt.date]:
     return [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
+
+
+def target_days(start: dt.date, last: dt.date, done: set[str]) -> list[dt.date]:
+    """Days in [start, last] that have not been collected yet, oldest first."""
+    return [d for d in day_range(start, last) if d.isoformat() not in done]
 
 
 def record_from_backfill_row(row: dict[str, Any]) -> dict[str, Any]:
@@ -310,12 +360,11 @@ def record_from_backfill_row(row: dict[str, Any]) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- entry point
-def collect(cfg: dict) -> Iterable[dict]:
+def collect(cfg: dict, today: dt.date | None = None, root: Path | None = None) -> Iterable[dict]:
     kinds = cfg.get("kinds") or ["paper", "model", "dataset"]
     if "paper" in kinds:
         papers_cfg = cfg.get("daily_papers") or {}
-        log.info("huggingface: collecting daily papers (days_back=%s)", papers_cfg.get("days_back", 14))
-        yield from _collect_daily_papers(papers_cfg)
+        yield from _collect_daily_papers(papers_cfg, today=today, root=root)
     artifacts_cfg = cfg.get("artifacts") or {}
     for kind in ("model", "dataset"):
         if kind in kinds:

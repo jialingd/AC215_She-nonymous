@@ -60,9 +60,15 @@ ingestion:
     kinds: [paper]   # models/datasets disabled for MS2: can only page newest-first (many pages to
                      # reach a 30-day-old lag), and Bernice's EDA found them noisy. See TODO.md.
     daily_papers:
-      days_back: 14            # width of the window (days), one request per calendar day
-      window_end_days_ago: 30  # same lag as HN/arXiv: window is [30+days_back, 30) days ago,
-                                # not "today" -- otherwise the last 30 days of the warehouse would be HF-only
+      # Same incremental, state-tracked catch-up as arxiv/hackernews (changed 2026-10-19: used to be a
+      # fixed trailing 14-day window re-fetched every run, which stalled once the history was imported).
+      # History 2023-09-01..(lag boundary at import time) is imported once (`just import-huggingface`,
+      # marks data/state/huggingface_days.json). Each nightly run then fetches the day that just turned
+      # window_end_days_ago days old -- not "today", otherwise the last 30 days of the warehouse would be
+      # HF-only. Empty state (history not imported): nothing is collected.
+      start_date: 2023-09-01
+      window_end_days_ago: 30
+      max_days_per_run: 60     # cap for a catch-up
       page_size: 100           # API max; a day is paged with p=0,1,... until a short page
       max_pages_per_day: 5
       search_queries:          # optional keyword search (/api/papers/search) for long-tail papers the
