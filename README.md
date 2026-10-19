@@ -8,7 +8,7 @@ MS2 delivers a reproducible, containerized pipeline. One command runs everything
 
 ```mermaid
 flowchart TB
-    SRC["<b>data sources</b><br/>Hacker News · arXiv (implemented)<br/>Hugging Face<br/>(collector in progress)"]
+    SRC["<b>data sources</b><br/>Hacker News · arXiv<br/>Hugging Face (Daily Papers)"]
     SRC --> ING["<b>ingestion</b><br/>raw/{sid}/*.jsonl"]
     ING --> PRE["<b>preprocessing</b><br/>normalize · clean · dedup · hash authors<br/>warehouse/posts.parquet"]
     PRE --> TM["<b>topic_model</b><br/>MiniLM → BERTopic<br/>topics/{sid}"]
@@ -47,26 +47,16 @@ All data is real public API data. There is no synthetic or offline sample data i
 
 ---
 
-## ⚠️ Open to-dos before submission
+Open items and the plan for MS3 are tracked in [TODO.md](TODO.md).
 
-- [ ] Collector for **Hugging Face** (Bernice; interface in `src/data-collector/ingestion/sources/huggingface.py`).
-- [ ] **Import the arXiv history** once the bucket access is set up: CSV in `data/external/arxiv/history_v1/` (or the bucket), then `just import-arxiv` ([scripts/arxiv/](scripts/arxiv/README.md)).
-- [ ] **Commit the conference paper files to `data/kb/raw/`** (format in [src/rag-indexer/README.md](src/rag-indexer/README.md)). Until then the `rag` stage finds no papers and *why is it rising* returns no evidence.
-- [ ] Re-run the pipeline with the current HN collector and the LSTM, then `just evidence` and fill in the result tables in [docs/experiments.md](docs/experiments.md).
-- [ ] Run `notebooks/eda.ipynb` on that data and commit it with its outputs.
-- [ ] New screenshots of the running app and of `docker compose ps -a` on the VM into `docs/evidence/screenshots/`.
-- [ ] **Create the `data-service-account` key** (Storage Object Admin) and put it in `secrets/` on the machines that run the pipeline ([docs/setup_vm.md](docs/setup_vm.md#3-get-the-code-and-configure)); set `DATA_BUCKET` in `.env`.
-- [ ] **Push images to Artifact Registry** (`just push-images`), then screenshot the Artifact Registry and Cloud Storage bucket Console pages for the evidence folder.
-- [ ] Set `GEMINI_API_KEY` in `.env` on the VM so *why is it rising* uses the LLM instead of the template.
-
-### Where to find what
+## Where to find what
 
 | I want to… | Go to |
 |---|---|
 | understand the app design (Process / Execution / State, ports, GCP services) | [docs/architecture.md](docs/architecture.md) |
 | see the data exploration behind our preprocessing and modelling choices | [notebooks/eda.ipynb](notebooks/eda.ipynb) |
 | read about one container (inputs, outputs, settings, how to run it alone) | the `README.md` in each folder: [ingestion](src/data-collector/README.md) · [preprocessing](src/data-processor/README.md) · [topic_model](src/model-training/README.md) · [trends](src/trend-scoring/README.md) · [rag](src/rag-indexer/README.md) · [api](src/api-service/README.md) · [frontend](src/frontend-app/README.md) |
-| add papers to the RAG knowledge base | [data/kb/raw/](data/kb/raw/README.md) |
+| add papers to the RAG knowledge base | [data/README.md](data/README.md#kbraw-paper-knowledge-base-for-rag) |
 | change a parameter | [configs/](configs/README.md) |
 | reproduce a run / see evidence | [docs/](docs/README.md), [scripts/](scripts/README.md) |
 | understand the shared library | [src/shared/](src/shared/README.md) |
@@ -82,7 +72,7 @@ All data is real public API data. There is no synthetic or offline sample data i
 ├── secrets/                # service-account key(s) for GCS (git-ignored, never committed)
 ├── configs/pipeline.yaml   # every stage's parameters (recorded in each manifest)
 ├── src/                    # one folder per container (course template layout)
-│   ├── data-collector/     # ingestion: Hacker News · arXiv (implemented) · Hugging Face → raw jsonl
+│   ├── data-collector/     # ingestion: Hacker News · arXiv · Hugging Face Daily Papers → raw jsonl
 │   ├── data-processor/     # preprocessing: normalize · validate · clean · language filter · dedup · hash authors → parquet
 │   ├── model-training/     # topic_model: fastembed MiniLM embeddings → BERTopic (UMAP+HDBSCAN+c-TF-IDF) | KMeans
 │   ├── trend-scoring/      # trends: topic×day series → LSTM (primary) vs rule score, 3 MS1 baselines, logistic regression; backtest
@@ -141,9 +131,9 @@ Data sources (one collector module each in `src/data-collector/ingestion/sources
 |---|---|---|
 | Hacker News | ✅ implemented (details below) | none |
 | arXiv | ✅ implemented: history imported once, then nightly (details below) | none |
-| Hugging Face | collector in progress (teammate) | `HF_TOKEN` (optional) |
+| Hugging Face | ✅ implemented for MS2: Daily Papers, a 14-day window ending 30 days ago (models / datasets and the history import follow in MS3) | `HF_TOKEN` (optional) |
 
-A source whose collector is not written yet is skipped with a log line, so the pipeline runs today with Hacker News and arXiv.
+All three sources are collected in MS2 (Hugging Face: Daily Papers only).
 
 **How arXiv is collected** ([src/data-collector/README.md](src/data-collector/README.md#arxiv-collection-logic)): every cs.AI or cs.LG paper (cross-lists count) by the UTC day of its first version, metadata only. The history 2023-09-01 → 2026-09-01 (213,374 papers) is imported once from a CSV with `just import-arxiv`; after that each nightly run fetches the day that has just turned 30 days old, the same lag as Hacker News, so both sources end on the same day.
 
@@ -225,7 +215,7 @@ Design details: [docs/rag.md](docs/rag.md).
 
 ## 7. App skeleton
 
-The app implements the three screens from the MS1 mock-up with real backend calls:
+The app implements the three screens from the MS1 mock-up with real backend calls. Wireframes and the design refinements of MS2: [docs/mockup.md](docs/mockup.md).
 
 1. **Emerging trends dashboard:** cards ranked by the LSTM, with P(grow), rule score, 7-day volume, week-over-week change, source coverage and a 28-day sparkline. Filters by research area.
 2. **Topic detail:** growth curve by source, a "why is it rising" panel (RAG evidence plus optional LLM), representative posts, linked arXiv papers, communities and related topics.
@@ -246,7 +236,7 @@ There is also an evidence-search page that shows the RAG retrieval directly.
 | Data / version tracking | manifests, `docs/data_versioning.md` |
 | RAG: chunking, vectorization, DB, retrieval example | `src/rag-indexer`, `docs/rag.md`, `retrieval_examples.json` |
 | Ingestion/preprocessing + model + experiment logs | `src/{data-collector,data-processor,model-training,trend-scoring}`, `docs/experiments.md`, `data/experiments/*.jsonl` |
-| App mock-up + minimal working skeleton | `src/frontend-app/`, `src/api-service`, §7 |
+| App mock-up + minimal working skeleton | [docs/mockup.md](docs/mockup.md), `src/frontend-app/`, `src/api-service`, §7 |
 | Solution and technical architecture (Lecture 12) | [`docs/architecture.md`](docs/architecture.md) |
 | Interactive notebook (EDA) | [`notebooks/eda.ipynb`](notebooks/eda.ipynb) |
 | Images in Artifact Registry, data and models in GCS | every container reads/writes the GCS bucket (`DATA_BUCKET`, `rp_common/remote.py`); `just push-images`; [`scripts/`](scripts/README.md) |
