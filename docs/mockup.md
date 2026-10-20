@@ -57,7 +57,7 @@ API: `GET /api/trends`
 +-----------------------------------------------------------------------------------+
 ```
 
-Screenshot: [02_app_topic_detail_mcp_growth_curve_rag_evidence.png](evidence/screenshots/02_app_topic_detail_mcp_growth_curve_rag_evidence.png) ·
+Screenshot: [02_app_topic_detail_growth_curve_why_rising.png](evidence/screenshots/02_app_topic_detail_growth_curve_why_rising.png) ·
 API: `GET /api/topics/{id}`, `GET /api/topics/{id}/explain`
 
 ## 3. Researcher view
