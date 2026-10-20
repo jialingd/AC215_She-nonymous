@@ -17,10 +17,10 @@ Background and reasoning for each item: [docs/experiments.md](docs/experiments.m
 
 ## MS2 (due 2026-10-20)
 
-- [ ] Screenshots: `docker compose ps -a` on the VM, the app (dashboard, topic detail, *why is it rising*), Swagger, Artifact Registry and the bucket in the Cloud Console → `docs/evidence/screenshots/`
+- [ ] Screenshots (re-taken 2026-10-20; commit the files): `docker compose ps -a` on the VM, the app (dashboard, topic detail, *why is it rising*), Swagger, Artifact Registry and the bucket in the Cloud Console → `docs/evidence/screenshots/`
 - [ ] Commit `docs/evidence/20261018T195109Z-3cdfed/` (`just evidence`; install `uv` on the VM first so the processed-posts sample is written too)
 - [ ] Fill the result tables in `docs/experiments.md` (datasets, topic model, backtest) and state the limits below
-- [ ] `just push-images` (Artifact Registry)
+- [x] `just push-images` (Artifact Registry): pushed to Bernice's project `researchpulse-511821` on 2026-10-20 (no push permission in the shared project `unique-voice-511517-b8`); [ ] push again to the shared project once an owner grants Artifact Registry Writer
 - [x] Review and merge `topic-model-fast` into `milestone2-template` (already an ancestor of `milestone2-template`)
 - [x] Hugging Face collector in `src/data-collector/ingestion/sources/huggingface.py` (Yi Yuan / Bernice, merged into `topic-model-fast`); open issues below under **Hugging Face (team)**
 - [x] ~~`configs/pipeline.yaml` has the `arxiv:` key twice~~: deleted the first, empty block (Bernice, 2026-10-19)

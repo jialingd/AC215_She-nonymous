@@ -15,6 +15,6 @@
 | Folder | Run |
 |---|---|
 | `20261013T191658Z-eb705d/` | Docker run on the GCP VM `researchpulse-vm`, real Hacker News data, MiniLM embeddings. **Earlier collector and model:** 15 HN keyword queries, stories + comments, last 35 days (before the AI/ML filter, the 3-year lagged window and the popularity tiers) and `trends-baseline-v0.2` (before the LSTM). Kept as the first end-to-end evidence; superseded by the next run. |
-| `screenshots/` | the running app and `docker compose ps -a` on the VM (to be re-taken after the next run) |
+| `screenshots/` | the running app, `docker compose ps -a` on the VM, Swagger, the shared bucket and Artifact Registry (re-taken after the 2026-10-20 run, snapshot `20261020T064206Z-05709d`) |
 
 New evidence: `just run && just evidence`, then commit `docs/evidence/<sid>/`.

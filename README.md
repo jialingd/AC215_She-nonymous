@@ -176,6 +176,12 @@ just push-images   # build the 7 images and push them to Artifact Registry (:0.2
 just run-gar       # on any VM: pull those images and run without building
 ```
 
+**Where the MS2 images are:** the images of commit `663ebae` (tags `0.2.0` and `663ebae`) were pushed to
+`us-east1-docker.pkg.dev/researchpulse-511821/researchpulse` (Bernice's own GCP project, because her account has no
+Artifact Registry permission in the shared project `unique-voice-511517-b8`; screenshots in
+`docs/evidence/screenshots/`). The team repository named in `.env.example` is still empty until an owner of the shared
+project grants push access; teammates can build from source with `just run`, which does not need the registry.
+
 See [scripts/README.md](scripts/README.md) and [docs/architecture.md](docs/architecture.md#3-technical-architecture-gcp).
 
 ## 4. Data versioning
