@@ -21,10 +21,10 @@ Background and reasoning for each item: [docs/experiments.md](docs/experiments.m
 - [ ] Commit `docs/evidence/20261018T195109Z-3cdfed/` (`just evidence`; install `uv` on the VM first so the processed-posts sample is written too)
 - [ ] Fill the result tables in `docs/experiments.md` (datasets, topic model, backtest) and state the limits below
 - [ ] `just push-images` (Artifact Registry)
-- [ ] Review and merge `topic-model-fast` into `milestone2-template`
+- [x] Review and merge `topic-model-fast` into `milestone2-template` (already an ancestor of `milestone2-template`)
 - [x] Hugging Face collector in `src/data-collector/ingestion/sources/huggingface.py` (Yi Yuan / Bernice, merged into `topic-model-fast`); open issues below under **Hugging Face (team)**
 - [x] ~~`configs/pipeline.yaml` has the `arxiv:` key twice~~: deleted the first, empty block (Bernice, 2026-10-19)
-- [ ] Fix links to the removed `data/kb/raw/README.md` (now `data/README.md`) in `README.md` and `docs/setup_vm.md`
+- [x] Fix links to the removed `data/kb/raw/README.md` (now `data/README.md`) in `README.md` and `docs/setup_vm.md`
 
 ## Evaluation (MS3)
 
@@ -60,7 +60,7 @@ Found when merging the HF collector (2026-10-18). Not changed yet; agree with Be
 
 - [x] ~~**No 30-day lag.**~~ Daily Papers now use `window_end_days_ago` (30, same as HN/arXiv): the 14-day window ends 30 days ago, not today; `search_queries` results are filtered the same way (the search endpoint has no date param). (Bernice, 2026-10-19)
 - [x] ~~**Models / datasets** can only be paged newest-first~~: `kinds: [paper]` for MS2 (Bernice, 2026-10-19). Re-enable for MS3 once they count new artifacts instead of cumulative likes/downloads.
-- [ ] **No history in the pipeline.** Only the last 14 days are collected each run, so the HF series (and the LSTM's `hf` feature) is ~0 before today. Import Bernice's Daily Papers backfill (2023-09-01 → 2026-10-15, 18,346 papers) like `just import-arxiv`, with a `state/huggingface_days.json`.
+- [x] ~~**No history in the pipeline.**~~ Imported (17,337 papers, 2023-09-01 → 2026-09-20, `state/huggingface_days.json`). Original note: **No history in the pipeline.** Only the last 14 days are collected each run, so the HF series (and the LSTM's `hf` feature) is ~0 before today. Import Bernice's Daily Papers backfill (2023-09-01 → 2026-10-15, 18,346 papers) like `just import-arxiv`, with a `state/huggingface_days.json`.
 - [x] ~~**Double counting with arXiv.**~~ For MS2: drop the `hf:paper:` row when its arXiv id is already present as an `arxiv:` row in the same snapshot (`preprocessing/main.py`, reason `duplicate_hf_arxiv_paper`); keeps the canonical arXiv text, no tag noise. (Bernice, 2026-10-19). Only dedups within one snapshot's batch, not against the warehouse, so after the history import the HF rows overlap arXiv: handled downstream (2026-10-20) -- `trends` counts `hf` rows only as the `hf` / `hf_upvotes` attention columns (never `posts` / engagement / authors / communities / label) and `topic_model` leaves them out of the fit (`fit_exclude_hf_papers`). Whether `hf_upvotes` should become an LSTM input is still open for MS3.
 - [ ] Topic sampling: `fit_sample` (50k) is drawn from all sources together, so small sources (HN, HF) get few posts in the sample; consider a per-source minimum (e.g. 10k each).
 

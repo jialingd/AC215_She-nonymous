@@ -20,9 +20,9 @@ All experiments run on **real** data collected by the pipeline. Every run append
 |---|---|---|---|
 | **Hacker News** | Algolia API, AI/ML stories of the past 3 years up to 30 days ago, collected nightly | **45,657 stories**, 2023-10-17 → 2026-09-18 (1,068 days, median 37 kept stories per day; low-popularity stories sampled at 20 % with weight 5) | real public discussion; no key needed |
 | **arXiv** | arXiv API, cs.AI or cs.LG (incl. cross-lists), by day of first version | **217,771 papers**: history 2023-09-01 → 2026-09-01 (213,374 in the CSV → 213,341 after preprocessing: 15 exact and 7 near duplicates, 11 non-English) + 4,430 collected for 2026-09-02 → 09-18; then one day per night (30-day lag) | papers per topic per day; not part of the RAG knowledge base. Semantic Scholar citation counts (retrieved 2026-10) are kept separately for after-the-fact evaluation only, never as features |
-| **Hugging Face** | Hub API: models, datasets, daily papers | collector in progress | `HF_TOKEN` optional |
+| **Hugging Face** | Hub API: daily papers (models / datasets are implemented but switched off for MS2, `kinds: [paper]`) | **17,337 papers** in the warehouse: Daily Papers history 2023-09-01 → 2026-09-20 imported once from the backfill (`just import-huggingface`), then one day per night (30-day lag); a few hundred keyword-search hits are older (down to 2018) | **attention signal only, not volume**: a daily paper is an arXiv paper that is already counted, so it is left out of `posts`, the label, authors and communities (only the per-day `hf` / `hf_upvotes` columns and the LSTM's `log1p(hf)` input) and out of the topic fit (`fit_exclude_hf_papers`); `HF_TOKEN` optional |
 
-Each run appends to `data/warehouse/posts.parquet` (263,428 posts on 2026-10-18). Both sources stop 30 days
+Each run appends to `data/warehouse/posts.parquet` (281,206 posts on 2026-10-20: arXiv 218,079, HN 45,790, Hugging Face 17,337; 263,428 without Hugging Face on 2026-10-18). Both sources stop 30 days
 before today, so they end on the same day; nightly runs (cron, see setup_vm.md) extend both by one day.
 arXiv makes up 83 % of the posts (250–360 papers per weekday vs a few dozen kept HN stories), which matters for
 the trend label (Experiment 2, limits).
@@ -130,24 +130,24 @@ so the model learns what the weeks before a take-off look like across topics. Vo
 **Results.** precision@5 averaged over the test as-of dates (*base rate* = share of topics that really grew,
 i.e. the expected precision of a random ranking):
 
-| scorer | 2026-10-16: HN only (45k stories) | **2026-10-18: HN + arXiv (263k posts)** |
-|---|---|---|
-| as-of dates (train / test period) | 1,038 (2023-11-07 → 2025-07-20 / 2025-07-21 → 2026-09-09) | 1,086 (2023-09-22 → 2025-07-03 / 2025-07-04 → 2026-09-11) |
-| base rate (test) | 0.147 | 0.193 |
-| **lstm** | **0.522** | **0.704** |
-| logreg | 0.456 | 0.588 |
-| engagement | 0.228 | 0.230 |
-| popularity | 0.120 | 0.148 |
-| rule_score | 0.079 | 0.090 |
-| wow_growth | 0.045 | 0.086 |
-| ma_zscore | 0.055 | 0.040 |
+| scorer | 2026-10-16: HN only (45k stories) | 2026-10-18: HN + arXiv (263k posts) | **2026-10-20: + Hugging Face as attention signal (281k posts, 263k count as volume)** |
+|---|---|---|---|
+| as-of dates (train / test period) | 1,038 (2023-11-07 → 2025-07-20 / 2025-07-21 → 2026-09-09) | 1,086 (2023-09-22 → 2025-07-03 / 2025-07-04 → 2026-09-11) | 1,088 (2023-09-22 → 2025-07-04 / 2025-07-05 → 2026-09-13) |
+| base rate (test) | 0.147 | 0.193 | 0.195 |
+| **lstm** | 0.522 | 0.704 | **0.676** |
+| logreg | 0.456 | 0.588 | 0.582 |
+| engagement | 0.228 | 0.230 | 0.232 |
+| popularity | 0.120 | 0.148 | 0.150 |
+| rule_score | 0.079 | 0.090 | 0.078 |
+| wow_growth | 0.045 | 0.086 | 0.078 |
+| ma_zscore | 0.055 | 0.040 | 0.051 |
 
-*Source: `docs/evidence/20261018T195109Z-3cdfed/backtest.json` and `trends.jsonl`.* LSTM: 265k training windows
-(447k for the final refit on all dates), 20 epochs, 607 s; the training loss was still falling at epoch 20.
+*Source: `docs/evidence/20261018T195109Z-3cdfed/backtest.json` and `trends.jsonl` (2026-10-16 / 10-18 columns), `docs/evidence/20261020T064206Z-05709d/backtest.json` (2026-10-20 column).* LSTM, 2026-10-18 run: 265k training windows
+(447k for the final refit on all dates), 20 epochs, 607 s; 2026-10-20 run: 270k windows (456k for the refit), 20 epochs, 405 s + 679 s. In both runs the training loss was still falling at epoch 20.
 
 **Takeaways:**
 
-1. The LSTM is the best scorer in both runs (3.7× the base rate with HN + arXiv) and beats the logistic
+1. The LSTM is the best scorer in every run (3.5× the base rate with HN + arXiv + Hugging Face as attention signal) and beats the logistic
    regression on the same hand-made features, so the 28-day sequence carries information the 7-day summary
    features do not.
 2. The growth-based baselines (week-over-week growth, MA z-score, rule score) score **below** the base rate:
@@ -157,6 +157,11 @@ i.e. the expected precision of a random ranking):
    check how large its top-5 topics are, because the label requires ≥ 5 posts next week.
 4. Adding arXiv raised every learned scorer, but the label is total volume and arXiv is 83 % of it, so the
    numbers mostly measure *paper* growth (limits below).
+5. 2026-10-20 run: Hugging Face rows no longer count as volume, so the label is the same as on 2026-10-18 and the
+   baselines (which only read volume / engagement) barely move (0.04 – 0.15 on both). The LSTM went from 0.704 to
+   0.676. Three things changed at once (topics refit without the Hugging Face papers, 2 more days of data, the
+   LSTM's `hf` input now non-zero for three years), plus training noise, so the drop cannot be attributed to
+   Hugging Face; it is still 3.5× the base rate and well above logreg (0.582).
 
 For reference, the 2026-10-13 run (earlier collector, no LSTM, only 35 days of data → 8 as-of dates, 4 test
 dates, 74 % positive test cases) gave precision@5: popularity 0.25, ma_zscore 0.35, wow_growth 0.50,
@@ -175,6 +180,15 @@ which was the main reason for the 3-year backfill.
    diluted. Options (team decision): separate labels per source, shares instead of counts, or ranking topics
    where papers and discussion grow together.
 5. One horizon only (7 days). Compare 7 / 14 / 30 days.
+6. **Hugging Face is not an independent source.** Daily papers are arXiv papers (17,337 of them, mostly already in
+   the arXiv rows), so they are not counted as volume; their only effect is the `hf` input of the LSTM. Whether
+   `hf_upvotes` should be an input too, and whether upvotes depend on paper age (history is collected 0 – 3 years
+   after posting, nightly after 30 days), is open (MS3).
+7. **The ranking favours small, shrinking topics.** In the 2026-10-20 dashboard all top-9 topics have 5 – 31 posts
+   in the last 7 days and most have negative week-over-week growth (e.g. −88 %, −51 %, −48 %) while the LSTM gives
+   P(grow) ≥ 0.87. Some topic labels are URL fragments or HN jokes (`httpswww…`, "claude / unicorns / rainbows"). The
+   backtest precision (0.68) is an average over all as-of dates, not a statement about this day's top-5; we have
+   not yet looked at which topics the LSTM favours (TODO.md, Evaluation).
 
 ## Experiment 3: Hacker News AI/ML filter (to run)
 
@@ -195,7 +209,7 @@ which was the main reason for the 3-year backfill.
 
 The full list with reasoning is in [`TODO.md`](../TODO.md). Main points:
 
-1. Hugging Face collector in the pipeline.
+1. Hugging Face: switch models / datasets back on (count new artifacts, not likes / downloads); decide on `hf_upvotes` as a model input.
 1. Time-ordered train / validation / test split and a walk-forward backtest; prediction horizons of 7 / 14 / 30 days;
    Semantic Scholar citation counts as a long-term (after-the-fact) validation of the topics flagged early.
 1. Redefine the label so arXiv volume does not dominate (see limits).
