@@ -4,13 +4,14 @@ All experiments run on **real** data collected by the pipeline. Every run append
 `data/experiments/topic_model.jsonl` and `data/experiments/trends.jsonl`; `just evidence` copies them to
 `docs/evidence/<snapshot_id>/`.
 
-> **Status (Oct 18).** Three real-data runs so far:
+> **Status (Oct 20).** Four real-data runs so far:
 >
 > | run | data | evidence |
 > |---|---|---|
 > | 2026-10-13 | earlier HN collector (keyword queries, stories + comments, 35 days, no AI/ML filter), no LSTM | `docs/evidence/20261013T191658Z-eb705d/` |
 > | 2026-10-16 | current HN collector, 3 years (45,483 stories), LSTM | logged in `topic_model.jsonl` / `trends.jsonl` of the next folder |
-> | **2026-10-18 (main result)** | **HN 45,657 + arXiv 217,771 = 263,428 posts**, 2023-09-01 → 2026-09-18, fast topic model | **`docs/evidence/20261018T195109Z-3cdfed/`** |
+> | 2026-10-18 | HN 45,657 + arXiv 217,771 = 263,428 posts, 2023-09-01 → 2026-09-18, fast topic model | `docs/evidence/20261018T195109Z-3cdfed/` |
+| **2026-10-20 (latest)** | **same volume sources + 17,337 Hugging Face papers as an attention signal** (281,206 posts in the warehouse, 2023-09-01 → 2026-09-20) | **`docs/evidence/20261020T064206Z-05709d/`** |
 >
 > Open items and ideas: [`TODO.md`](../TODO.md).
 
