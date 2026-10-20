@@ -1,0 +1,116 @@
+[
+  {
+    "query": "Which new methods scale inference-time reasoning in language models?",
+    "top_k": 5,
+    "collection": "researchpulse_papers_sentence-transformers_all-MiniLM-L6-v2",
+    "results": [
+      {
+        "rank": 1,
+        "similarity": 0.673,
+        "text": "A Theoretical Study on Bridging Internal Probability and Self-Consistency for LLM Reasoning. Test-time scaling seeks to improve the reasoning performance of large language models (LLMs) by adding computational resources. A prevalent approach within the field is *sampling-based test-time scaling methods*, which enhance reasoning by generating multiple reasoning paths for a given input during inference. However, despite its practical success, the theoretical foundations remain underexplored. In this paper, we provide the first theoretical framework for analyzing sampling-based test-time scaling methods, grounded in the perspective of confidence estimation. Based on the framework, we analyze two dominant paradigms: self-consistency and perplexity, and reveal key limitations: self-consistency suffers from high estimation error while perplexity exhibits substantial modeling error and possible degradation of the estimation error convergence. To address these limitations, we introduce RPC, a hybrid method that leverages our theoretical insights through two key components: *Perplexity Consistency* and *Reasoning Pruning*. *Perplexity Consistency* combines the strengths of self-consistency and perplexity, boosting the convergence rate of estimation error from linear to exponential while preserving model error. *Reasoning Pruning* prevents degradation by eliminating low-probability reasoning paths. Both theoretical analysis and empirical results across seven benchmark datasets demonstrate that RPC has a strong potential for reducing reasoning error.",
+        "post_id": "E0PaeSszLz",
+        "title": "A Theoretical Study on Bridging Internal Probability and Self-Consistency for LLM Reasoning",
+        "venue": "NeurIPS",
+        "year": 2025,
+        "url": ""
+      },
+      {
+        "rank": 2,
+        "similarity": 0.6641,
+        "text": "Let Me Think! A Long Chain of Thought Can Be Worth Exponentially Many Short Ones. Inference-time computation has emerged as a promising scaling axis for improving large language model reasoning. However, despite yielding impressive performance, the optimal allocation of inference-time computation remains poorly understood. A central question is whether to prioritize sequential scaling (e.g., longer chains of thought) or parallel scaling (e.g., majority voting across multiple short chains of thought). In this work, we seek to illuminate the landscape of test-time scaling by demonstrating the existence of reasoning settings where sequential scaling offers an exponential advantage over parallel scaling. These settings are based on graph connectivity problems in challenging distributions of graphs. We validate our theoretical findings with comprehensive experiments across a range of language models, including models trained from scratch for graph connectivity with different chain of thought strategies as well as large reasoning models.",
+        "post_id": "GuvQJGgbLm",
+        "title": "Let Me Think! A Long Chain of Thought Can Be Worth Exponentially Many Short Ones",
+        "venue": "NeurIPS",
+        "year": 2025,
+        "url": ""
+      },
+      {
+        "rank": 3,
+        "similarity": 0.6281,
+        "text": "Long Chain-of-Thought Reasoning Across Languages. While large reasoning models have shown remarkable ability to generate long chains-of-thought (CoTs) in English, we still lack understanding of how these long-form reasoning abilities transfer to the vast majority of the world’s languages. In this work, we systematically investigate four key stages of model development–scaling, pretraining, post-training, and inference–to understand how long CoT capabilities extend beyond English. We compare two reasoning settings across nine non-English target languages: En-CoT, where models process target-language inputs, but reason in English; and Target-CoT, where models both process inputs and generate long CoTs in the target language. We find that scaling reasoning model size improves multilingual task performance in En-CoT, but Target-CoT performance lags behind. This gap widens for tasks requiring long, multi-step CoTs such as mathematical reasoning. Shifting to pretraining, we find that adding a specialized reasoning stage enhances En-CoT performance but degrades Target-CoT, whereas broad multilingual pretraining improves both modes simultaneously. Given the scarcity of high-quality reasoning traces in languages other than English, we explore synthetic data curation approaches for post-training. We demonstrate that fine-tuning on reasoning traces automatically translated from gold English traces outperforms fine-tuning on target-language traces distilled from large reasoning models. Finally, we report",
+        "post_id": "2kKXbsRhYI",
+        "title": "Long Chain-of-Thought Reasoning Across Languages",
+        "venue": "ICLR",
+        "year": 2026,
+        "url": ""
+      },
+      {
+        "rank": 4,
+        "similarity": 0.6269,
+        "text": "task competence of base model and training duration, suggesting that RL can explore and populate new regions of solution space over time. These findings offer new insights into the conditions under which RL meaningfully expands reasoning boundaries in language models and establish a foundation for future work on long-horizon RL for reasoning. We will release model weights and data to support further research.",
+        "post_id": "YPsJha5HXQ",
+        "title": "ProRL: Prolonged Reinforcement Learning Expands Reasoning Boundaries in Large Language Models",
+        "venue": "NeurIPS",
+        "year": 2025,
+        "url": ""
+      },
+      {
+        "rank": 5,
+        "similarity": 0.6214,
+        "text": "Training Language Models to Reason Efficiently. Scaling model size and training data has led to great advances in the performance of Large Language Models (LLMs). However, the diminishing returns of this approach necessitate alternative methods to improve model capabilities, particularly in tasks requiring advanced reasoning. Large reasoning models, which leverage long chain-of-thoughts, bring unprecedented breakthroughs in problem-solving capabilities but at a substantial deployment cost associated to longer generations. Reducing inference costs is crucial for the economic feasibility, user experience, and environmental sustainability of these models. In this work, we propose to train large reasoning models to reason efficiently. Our method incentivizes models to minimize unnecessary computational overhead while largely maintaining accuracy, thereby achieving substantial deployment efficiency gains. It enables the derivation of a family of reasoning models with varying efficiency levels, controlled via a single hyperparameter. Experiments on two open-weight large reasoning models demonstrate significant reductions in inference cost while preserving most of the accuracy.",
+        "post_id": "AiZxn84Wdo",
+        "title": "Training Language Models to Reason Efficiently",
+        "venue": "NeurIPS",
+        "year": 2025,
+        "url": ""
+      }
+    ]
+  },
+  {
+    "query": "What is known about diffusion models for text generation?",
+    "top_k": 5,
+    "collection": "researchpulse_papers_sentence-transformers_all-MiniLM-L6-v2",
+    "results": [
+      {
+        "rank": 1,
+        "similarity": 0.7219,
+        "text": "in unconditional and conditional text generation. Specifically, the hybrid model achieves better (un)conditional text generation using 8 to 32 times fewer denoising steps than the diffusion model alone. In addition to presenting an effective discrete diffusion generation algorithm, this paper emphasizes the importance of modeling inter-variable dependencies in discrete diffusion.",
+        "post_id": "FXw0okNcOb",
+        "title": "Discrete Copula Diffusion",
+        "venue": "ICLR",
+        "year": 2025,
+        "url": ""
+      },
+      {
+        "rank": 2,
+        "similarity": 0.6832,
+        "text": "Energy-Based Diffusion Language Models for Text Generation. Despite remarkable progress in autoregressive language models, alternative generative paradigms beyond left-to-right generation are still being actively explored. Discrete diffusion models, with the capacity for parallel generation, have recently emerged as a promising alternative. Unfortunately, these models still underperform the autoregressive counterparts, with the performance gap increasing when reducing the number of sampling steps. Our analysis reveals that this degradation is a consequence of an imperfect approximation used by diffusion models. In this work, we propose Energy-based Diffusion Language Model (EDLM), an energy-based model operating at the full sequence level for each diffusion step, introduced to improve the underlying approximation used by diffusion models. More specifically, we introduce an EBM in a residual form, and show that its parameters can be obtained by leveraging a pretrained autoregressive model or by finetuning a bidirectional transformer via noise contrastive estimation. We also propose an efficient generation algorithm via parallel important sampling. Comprehensive experiments on language modeling benchmarks show that our model can consistently outperform state-of-the-art diffusion models by a significant margin, and approaches autoregressive models' perplexity. We further show that, without any generation performance drop, our framework offers a 1.3x sampling speedup over existing diffusion",
+        "post_id": "sL2F9YCMXf",
+        "title": "Energy-Based Diffusion Language Models for Text Generation",
+        "venue": "ICLR",
+        "year": 2025,
+        "url": ""
+      },
+      {
+        "rank": 3,
+        "similarity": 0.6748,
+        "text": "Text Generation with Diffusion Language Models: A Pre-training Approach with Continuous Paragraph Denoise. In this paper, we introduce a novel dIffusion language modEl pre-training framework for text generation, which we call GENIE. GENIE is a large-scale pre-trained diffusion language model that consists of an encoder and a diffusion-based decoder, which can generate text by gradually transforming a random noise sequence into a coherent text sequence. To pre-train GENIE on a large-scale language corpus, we design a new continuous paragraph denoise objective, which encourages the diffusion-decoder to reconstruct a clean text paragraph from a corrupted version, while preserving the semantic and syntactic coherence. We evaluate GENIE on four downstream text generation benchmarks, namely XSum, CNN/DailyMail, Gigaword, and CommonGen. Our experimental results show that GENIE achieves comparable performance with the state-of-the-art autoregressive models on these benchmarks, and generates more diverse text samples. The code and models of GENIE are available at https://github.com/microsoft/ProphetNet/tree/master/GENIE.",
+        "post_id": "oY8JcQzahW",
+        "title": "Text Generation with Diffusion Language Models: A Pre-training Approach with Continuous Paragraph Denoise",
+        "venue": "ICML",
+        "year": 2023,
+        "url": ""
+      },
+      {
+        "rank": 4,
+        "similarity": 0.6747,
+        "text": "generated sample, TGDMat outperforms all baseline models, highlighting the importance of text-guided diffusion. Further, in the genera- tion task, TGDMat surpasses all baselines and their text-fusion variants, showcasing the effectiveness of the joint diffusion paradigm. Additionally, incorporating textual knowledge reduces overall training and sampling computational overhead while enhancing generative performance when utilizing real-world textual prompts from experts. Code is available at https://github.com/kdmsit/TGDMat",
+        "post_id": "AkBrb7yQ0G",
+        "title": "Periodic Materials Generation using Text-Guided Joint Diffusion Model",
+        "venue": "ICLR",
+        "year": 2025,
+        "url": ""
+      },
+      {
+        "rank": 5,
+        "similarity": 0.6725,
+        "text": "AR-Diffusion: Auto-Regressive Diffusion Model for Text Generation. Diffusion models have gained significant attention in the realm of image generation due to their exceptional performance. Their success has been recently expanded to text generation via generating all tokens within a sequence concurrently. However, natural language exhibits a far more pronounced sequential dependency in comparison to images, and the majority of existing language models are trained with a left-to-right auto-regressive approach. To account for the inherent sequential characteristic of natural language, we introduce Auto-Regressive Diffusion (AR-Diffusion). AR-Diffusion ensures that the generation of tokens on the right depends on the generated ones on the left, a mechanism achieved through employing a dynamic number of denoising steps that vary based on token position. This results in tokens on the left undergoing fewer denoising steps than those on the right, thereby enabling them to generate earlier and subsequently influence the generation of tokens on the right. In a series of experiments on various text generation tasks, including text summarization, machine translation, and common sense generation, AR-Diffusion clearly demonstrated its superiority over existing diffusion language models and that it can be $100\\times\\sim600\\times$ faster when achieving comparable results. Our code is available at https://github.com/microsoft/ProphetNet/tree/master/AR-diffusion.",
+        "post_id": "0EG6qUQ4xE",
+        "title": "AR-Diffusion: Auto-Regressive Diffusion Model for Text Generation",
+        "venue": "NeurIPS",
+        "year": 2023,
+        "url": ""
+      }
+    ]
+  }
+]

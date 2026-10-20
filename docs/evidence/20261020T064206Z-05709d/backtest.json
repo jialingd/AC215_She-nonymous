@@ -1,0 +1,94 @@
+{
+  "primary_model": "lstm",
+  "n_asof_dates": 1088,
+  "train_dates": [
+    "2023-09-22",
+    "2025-07-04"
+  ],
+  "test_dates": [
+    "2025-07-05",
+    "2026-09-13"
+  ],
+  "positive_rate_test": 0.1948,
+  "precision_at_5": {
+    "popularity": 0.15,
+    "engagement": 0.2321,
+    "wow_growth": 0.078,
+    "ma_zscore": 0.0509,
+    "rule_score": 0.0784,
+    "logreg": 0.5821,
+    "lstm": 0.6757
+  },
+  "lstm": {
+    "train_windows": 270255,
+    "positive_rate": 0.1488,
+    "loss_by_epoch": [
+      1.0331,
+      1.0073,
+      1.0012,
+      0.9975,
+      0.9943,
+      0.9915,
+      0.9895,
+      0.9877,
+      0.9848,
+      0.9827,
+      0.9805,
+      0.9783,
+      0.9763,
+      0.9745,
+      0.9723,
+      0.9698,
+      0.9678,
+      0.9654,
+      0.9629,
+      0.9609
+    ],
+    "fit_seconds": 405.1,
+    "lookback": 28,
+    "hidden": 32,
+    "epochs": 20,
+    "refit_all_dates": {
+      "train_windows": 455872,
+      "positive_rate": 0.1673,
+      "loss_by_epoch": [
+        0.9995,
+        0.9794,
+        0.9739,
+        0.9708,
+        0.9685,
+        0.9662,
+        0.9641,
+        0.9622,
+        0.9608,
+        0.9594,
+        0.9581,
+        0.9561,
+        0.9549,
+        0.9532,
+        0.9516,
+        0.9501,
+        0.9488,
+        0.947,
+        0.9458,
+        0.9441
+      ],
+      "fit_seconds": 679.1,
+      "lookback": 28,
+      "hidden": 32,
+      "epochs": 20
+    }
+  },
+  "logreg_coefficients": {
+    "log_volume": 0.887,
+    "log_growth": -0.292,
+    "acceleration": 0.038,
+    "ma_zscore": -0.53,
+    "author_growth": 0.06,
+    "n_communities": 0.097,
+    "cross_platform": -0.183,
+    "share": -0.684,
+    "log_engagement": 0.449,
+    "engagement_growth": -0.184
+  }
+}

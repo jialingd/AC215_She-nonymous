@@ -1,0 +1,86 @@
+2026-10-19T23:20:56 [rag] INFO KB file conference_papers_2023_2026_cleaned_v2.csv: 31090 papers
+2026-10-19T23:20:56 [rag] INFO KB file 2023.parquet: 1271 papers
+2026-10-19T23:20:56 [rag] INFO KB file 2024.parquet: 1887 papers
+2026-10-19T23:20:56 [rag] INFO KB file 2025.parquet: 3058 papers
+2026-10-19T23:20:56 [rag] INFO KB file 2026.parquet: 4240 papers
+2026-10-19T23:20:56 [rag] INFO KB file 2023.parquet: 1518 papers
+2026-10-19T23:20:56 [rag] INFO KB file 2024.parquet: 2097 papers
+2026-10-19T23:20:56 [rag] INFO KB file 2025.parquet: 2539 papers
+2026-10-19T23:20:57 [rag] INFO KB file 2026.parquet: 4454 papers
+2026-10-19T23:20:57 [rag] INFO KB file 2023.parquet: 2583 papers
+2026-10-19T23:20:57 [rag] INFO KB file 2024.parquet: 3265 papers
+2026-10-19T23:20:57 [rag] INFO KB file 2025.parquet: 4178 papers
+2026-10-19T23:20:57 [rag] INFO snapshot_id=20261019T224746Z-8f5b0a knowledge base: 31090 papers {'ICLR': 10456, 'ICML': 10608, 'NeurIPS': 10026}
+2026-10-19T23:21:04 [rag] INFO connected to ChromaDB server chromadb:8000
+2026-10-19T23:21:04 [rag] INFO chunked 31090 papers -> 41631 chunks (chunk_words=200 overlap=40)
+2026-10-20T00:58:20 [rag] INFO embedded 41631 chunks with sentence-transformers/all-MiniLM-L6-v2 dim=384 in 5835.6s
+2026-10-20T01:00:28 [rag] INFO added 41631 chunks to collection 'researchpulse_papers_sentence-transformers_all-MiniLM-L6-v2' (count=41631)
+2026-10-20T01:00:29 [rag] INFO QUERY: Which new methods scale inference-time reasoning in language models?
+2026-10-20T01:00:29 [rag] INFO   1. sim=0.673 [NeurIPS 2025] A Theoretical Study on Bridging Internal Probability and Self-Consistency for LLM Reasoning
+2026-10-20T01:00:29 [rag] INFO   2. sim=0.664 [NeurIPS 2025] Let Me Think! A Long Chain of Thought Can Be Worth Exponentially Many Short Ones
+2026-10-20T01:00:29 [rag] INFO   3. sim=0.628 [ICLR 2026] Long Chain-of-Thought Reasoning Across Languages
+2026-10-20T01:00:29 [rag] INFO   4. sim=0.627 [NeurIPS 2025] ProRL: Prolonged Reinforcement Learning Expands Reasoning Boundaries in Large Language Models
+2026-10-20T01:00:29 [rag] INFO   5. sim=0.621 [NeurIPS 2025] Training Language Models to Reason Efficiently
+2026-10-20T01:00:29 [rag] INFO QUERY: What is known about diffusion models for text generation?
+2026-10-20T01:00:29 [rag] INFO   1. sim=0.722 [ICLR 2025] Discrete Copula Diffusion
+2026-10-20T01:00:29 [rag] INFO   2. sim=0.683 [ICLR 2025] Energy-Based Diffusion Language Models for Text Generation
+2026-10-20T01:00:29 [rag] INFO   3. sim=0.675 [ICML 2023] Text Generation with Diffusion Language Models: A Pre-training Approach with Continuous Paragraph De
+2026-10-20T01:00:29 [rag] INFO   4. sim=0.675 [ICLR 2025] Periodic Materials Generation using Text-Guided Joint Diffusion Model
+2026-10-20T01:00:29 [rag] INFO   5. sim=0.672 [NeurIPS 2023] AR-Diffusion: Auto-Regressive Diffusion Model for Text Generation
+2026-10-20T01:00:33 [rag] INFO done.
+2026-10-20T03:45:30 [rag] INFO KB file conference_papers_2023_2026_cleaned_v2.csv: 31090 papers
+2026-10-20T03:45:31 [rag] INFO KB file 2023.parquet: 1271 papers
+2026-10-20T03:45:31 [rag] INFO KB file 2024.parquet: 1887 papers
+2026-10-20T03:45:31 [rag] INFO KB file 2025.parquet: 3058 papers
+2026-10-20T03:45:31 [rag] INFO KB file 2026.parquet: 4240 papers
+2026-10-20T03:45:31 [rag] INFO KB file 2023.parquet: 1518 papers
+2026-10-20T03:45:31 [rag] INFO KB file 2024.parquet: 2097 papers
+2026-10-20T03:45:31 [rag] INFO KB file 2025.parquet: 2539 papers
+2026-10-20T03:45:31 [rag] INFO KB file 2026.parquet: 4454 papers
+2026-10-20T03:45:31 [rag] INFO KB file 2023.parquet: 2583 papers
+2026-10-20T03:45:31 [rag] INFO KB file 2024.parquet: 3265 papers
+2026-10-20T03:45:32 [rag] INFO KB file 2025.parquet: 4178 papers
+2026-10-20T03:45:32 [rag] INFO snapshot_id=20261020T031638Z-94251e knowledge base: 31090 papers {'ICLR': 10456, 'ICML': 10608, 'NeurIPS': 10026}
+2026-10-20T03:45:39 [rag] INFO connected to ChromaDB server chromadb:8000
+2026-10-20T03:45:39 [rag] INFO knowledge base unchanged (fingerprint 1bbb14cd2b6345f1) -> reusing collection 'researchpulse_papers_sentence-transformers_all-MiniLM-L6-v2' from 20261019T224746Z-8f5b0a
+2026-10-20T03:45:42 [rag] INFO QUERY: Which new methods scale inference-time reasoning in language models?
+2026-10-20T03:45:42 [rag] INFO   1. sim=0.673 [NeurIPS 2025] A Theoretical Study on Bridging Internal Probability and Self-Consistency for LLM Reasoning
+2026-10-20T03:45:42 [rag] INFO   2. sim=0.664 [NeurIPS 2025] Let Me Think! A Long Chain of Thought Can Be Worth Exponentially Many Short Ones
+2026-10-20T03:45:42 [rag] INFO   3. sim=0.628 [ICLR 2026] Long Chain-of-Thought Reasoning Across Languages
+2026-10-20T03:45:42 [rag] INFO   4. sim=0.627 [NeurIPS 2025] ProRL: Prolonged Reinforcement Learning Expands Reasoning Boundaries in Large Language Models
+2026-10-20T03:45:42 [rag] INFO   5. sim=0.621 [NeurIPS 2025] Training Language Models to Reason Efficiently
+2026-10-20T03:45:42 [rag] INFO QUERY: What is known about diffusion models for text generation?
+2026-10-20T03:45:42 [rag] INFO   1. sim=0.722 [ICLR 2025] Discrete Copula Diffusion
+2026-10-20T03:45:42 [rag] INFO   2. sim=0.683 [ICLR 2025] Energy-Based Diffusion Language Models for Text Generation
+2026-10-20T03:45:42 [rag] INFO   3. sim=0.675 [ICML 2023] Text Generation with Diffusion Language Models: A Pre-training Approach with Continuous Paragraph De
+2026-10-20T03:45:42 [rag] INFO   4. sim=0.675 [ICLR 2025] Periodic Materials Generation using Text-Guided Joint Diffusion Model
+2026-10-20T03:45:42 [rag] INFO   5. sim=0.672 [NeurIPS 2023] AR-Diffusion: Auto-Regressive Diffusion Model for Text Generation
+2026-10-20T03:45:45 [rag] INFO done.
+2026-10-20T07:05:28 [rag] INFO KB file conference_papers_2023_2026_cleaned_v2.csv: 31090 papers
+2026-10-20T07:05:28 [rag] INFO KB file 2023.parquet: 1271 papers
+2026-10-20T07:05:28 [rag] INFO KB file 2024.parquet: 1887 papers
+2026-10-20T07:05:28 [rag] INFO KB file 2025.parquet: 3058 papers
+2026-10-20T07:05:28 [rag] INFO KB file 2026.parquet: 4240 papers
+2026-10-20T07:05:28 [rag] INFO KB file 2023.parquet: 1518 papers
+2026-10-20T07:05:28 [rag] INFO KB file 2024.parquet: 2097 papers
+2026-10-20T07:05:29 [rag] INFO KB file 2025.parquet: 2539 papers
+2026-10-20T07:05:29 [rag] INFO KB file 2026.parquet: 4454 papers
+2026-10-20T07:05:29 [rag] INFO KB file 2023.parquet: 2583 papers
+2026-10-20T07:05:29 [rag] INFO KB file 2024.parquet: 3265 papers
+2026-10-20T07:05:29 [rag] INFO KB file 2025.parquet: 4178 papers
+2026-10-20T07:05:29 [rag] INFO snapshot_id=20261020T064206Z-05709d knowledge base: 31090 papers {'ICLR': 10456, 'ICML': 10608, 'NeurIPS': 10026}
+2026-10-20T07:05:36 [rag] INFO connected to ChromaDB server chromadb:8000
+2026-10-20T07:05:36 [rag] INFO knowledge base unchanged (fingerprint 1bbb14cd2b6345f1) -> reusing collection 'researchpulse_papers_sentence-transformers_all-MiniLM-L6-v2' from 20261020T031638Z-94251e
+2026-10-20T07:05:39 [rag] INFO QUERY: Which new methods scale inference-time reasoning in language models?
+2026-10-20T07:05:39 [rag] INFO   1. sim=0.673 [NeurIPS 2025] A Theoretical Study on Bridging Internal Probability and Self-Consistency for LLM Reasoning
+2026-10-20T07:05:39 [rag] INFO   2. sim=0.664 [NeurIPS 2025] Let Me Think! A Long Chain of Thought Can Be Worth Exponentially Many Short Ones
+2026-10-20T07:05:39 [rag] INFO   3. sim=0.628 [ICLR 2026] Long Chain-of-Thought Reasoning Across Languages
+2026-10-20T07:05:39 [rag] INFO   4. sim=0.627 [NeurIPS 2025] ProRL: Prolonged Reinforcement Learning Expands Reasoning Boundaries in Large Language Models
+2026-10-20T07:05:39 [rag] INFO   5. sim=0.621 [NeurIPS 2025] Training Language Models to Reason Efficiently
+2026-10-20T07:05:39 [rag] INFO QUERY: What is known about diffusion models for text generation?
+2026-10-20T07:05:39 [rag] INFO   1. sim=0.722 [ICLR 2025] Discrete Copula Diffusion
+2026-10-20T07:05:39 [rag] INFO   2. sim=0.683 [ICLR 2025] Energy-Based Diffusion Language Models for Text Generation
+2026-10-20T07:05:39 [rag] INFO   3. sim=0.675 [ICML 2023] Text Generation with Diffusion Language Models: A Pre-training Approach with Continuous Paragraph De
+2026-10-20T07:05:39 [rag] INFO   4. sim=0.675 [ICLR 2025] Periodic Materials Generation using Text-Guided Joint Diffusion Model
+2026-10-20T07:05:39 [rag] INFO   5. sim=0.672 [NeurIPS 2023] AR-Diffusion: Auto-Regressive Diffusion Model for Text Generation
+2026-10-20T07:05:42 [rag] INFO done.

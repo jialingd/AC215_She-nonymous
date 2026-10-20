@@ -1,0 +1,57 @@
+2026-10-18T21:07:53 [topic_model] INFO snapshot_id=20261018T210739Z-0dfd08 fitting on 263428 warehouse posts (2023-09-01 01:23:28+00:00 .. 2026-09-18 23:54:42+00:00)
+2026-10-19T07:16:56 [topic_model] INFO embedded 263428 docs with fastembed (sentence-transformers/all-MiniLM-L6-v2) dim=384 in 36543.1s
+2026-10-19T22:48:19 [topic_model] INFO snapshot_id=20261019T224746Z-8f5b0a fitting on 280997 warehouse posts (2018-11-20 16:05:05+00:00 .. 2026-09-19 23:47:35+00:00)
+2026-10-19T22:48:21 [topic_model] INFO embedding cache cache/embeddings/sentence-transformers-all-MiniLM-L6-v2_c300.npz: 264180 of 280997 posts cached, 16817 to embed
+2026-10-19T22:51:27 [topic_model] INFO embedding 5000/16817 (27 docs/s, ~7 min left)
+2026-10-19T22:54:19 [topic_model] INFO embedding 10000/16817 (28 docs/s, ~4 min left)
+2026-10-19T22:57:16 [topic_model] INFO embedding 15000/16817 (28 docs/s, ~1 min left)
+2026-10-19T22:58:19 [topic_model] INFO embedding 16817/16817 (28 docs/s, ~0 min left)
+2026-10-19T22:58:26 [topic_model] INFO embedded 280997 docs with fastembed (sentence-transformers/all-MiniLM-L6-v2) dim=384 in 607.7s
+2026-10-19T23:05:00 [topic_model] INFO variant bertopic_mts15: fitted on a sample of 50000 posts, assigned all 280997 with transform()
+2026-10-19T23:05:10 [topic_model] INFO variant bertopic_mts15               {'n_topics': 408, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0276, 'topic_diversity': 0.9298, 'fit_seconds': 403.03}
+2026-10-19T23:10:19 [topic_model] INFO variant bertopic_mts5: fitted on a sample of 50000 posts, assigned all 280997 with transform()
+2026-10-19T23:10:43 [topic_model] INFO variant bertopic_mts5                {'n_topics': 1112, 'outlier_fraction': 0.0, 'silhouette_cosine': -0.027, 'topic_diversity': 0.9623, 'fit_seconds': 333.26}
+2026-10-19T23:15:51 [topic_model] INFO variant bertopic_mts8: fitted on a sample of 50000 posts, assigned all 280997 with transform()
+2026-10-19T23:16:06 [topic_model] INFO variant bertopic_mts8                {'n_topics': 680, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0071, 'topic_diversity': 0.9476, 'fit_seconds': 323.16}
+2026-10-19T23:17:06 [topic_model] INFO variant kmeans_k6: fitted on a sample of 50000 posts, assigned all 280997 with transform()
+2026-10-19T23:17:07 [topic_model] INFO variant kmeans_k6                    {'n_topics': 6, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0621, 'topic_diversity': 0.9167, 'fit_seconds': 60.37}
+2026-10-19T23:18:14 [topic_model] INFO variant kmeans_k8: fitted on a sample of 50000 posts, assigned all 280997 with transform()
+2026-10-19T23:18:14 [topic_model] INFO variant kmeans_k8                    {'n_topics': 8, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.064, 'topic_diversity': 0.8906, 'fit_seconds': 67.16}
+2026-10-19T23:19:34 [topic_model] INFO variant kmeans_k12: fitted on a sample of 50000 posts, assigned all 280997 with transform()
+2026-10-19T23:19:35 [topic_model] INFO variant kmeans_k12                   {'n_topics': 12, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0486, 'topic_diversity': 0.8125, 'fit_seconds': 80.08}
+2026-10-19T23:20:41 [topic_model] INFO done. 408 topics. top: ['cot / mathematical / lrms', 'mri / ct / cancer', 'age ai / tao / placebo', 'pde / pdes / equations', 'node / gnns / graph', 'mdps / qlearning / actorcritic', 'fl / federated / clients', 'transformers / attention / ssms']
+2026-10-20T03:22:32 [topic_model] INFO snapshot_id=20261020T031638Z-94251e fitting on 281053 warehouse posts (2018-11-20 16:05:05+00:00 .. 2026-09-20 23:22:20+00:00)
+2026-10-20T03:22:35 [topic_model] INFO embedding cache cache/embeddings/sentence-transformers-all-MiniLM-L6-v2_c300.npz: 280997 of 281053 posts cached, 56 to embed
+2026-10-20T03:22:40 [topic_model] INFO embedding 56/56 (11 docs/s, ~0 min left)
+2026-10-20T03:22:47 [topic_model] INFO embedded 281053 docs with fastembed (sentence-transformers/all-MiniLM-L6-v2) dim=384 in 14.8s
+2026-10-20T03:29:15 [topic_model] INFO variant bertopic_mts15: fitted on a sample of 50000 posts, assigned all 281053 with transform()
+2026-10-20T03:29:23 [topic_model] INFO variant bertopic_mts15               {'n_topics': 380, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0317, 'topic_diversity': 0.9339, 'fit_seconds': 395.66}
+2026-10-20T03:34:38 [topic_model] INFO variant bertopic_mts5: fitted on a sample of 50000 posts, assigned all 281053 with transform()
+2026-10-20T03:35:01 [topic_model] INFO variant bertopic_mts5                {'n_topics': 1080, 'outlier_fraction': 0.0, 'silhouette_cosine': -0.0139, 'topic_diversity': 0.9608, 'fit_seconds': 338.41}
+2026-10-20T03:40:09 [topic_model] INFO variant bertopic_mts8: fitted on a sample of 50000 posts, assigned all 281053 with transform()
+2026-10-20T03:40:22 [topic_model] INFO variant bertopic_mts8                {'n_topics': 639, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.001, 'topic_diversity': 0.9491, 'fit_seconds': 320.78}
+2026-10-20T03:41:33 [topic_model] INFO variant kmeans_k6: fitted on a sample of 50000 posts, assigned all 281053 with transform()
+2026-10-20T03:41:34 [topic_model] INFO variant kmeans_k6                    {'n_topics': 6, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0591, 'topic_diversity': 0.8958, 'fit_seconds': 71.07}
+2026-10-20T03:42:44 [topic_model] INFO variant kmeans_k8: fitted on a sample of 50000 posts, assigned all 281053 with transform()
+2026-10-20T03:42:45 [topic_model] INFO variant kmeans_k8                    {'n_topics': 8, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0501, 'topic_diversity': 0.8438, 'fit_seconds': 70.99}
+2026-10-20T03:44:12 [topic_model] INFO variant kmeans_k12: fitted on a sample of 50000 posts, assigned all 281053 with transform()
+2026-10-20T03:44:13 [topic_model] INFO variant kmeans_k12                   {'n_topics': 12, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.049, 'topic_diversity': 0.8438, 'fit_seconds': 87.49}
+2026-10-20T03:45:15 [topic_model] INFO done. 380 topics. top: ['hn / app / mcp', 'fiction / moat / moat ai', 'llm agents / agents / memory', 'pdes / pde / equations', 'cot / lrms / chainofthought', 'descent / gradient descent / sgd', 'federated / fl / clients', 'rl / deep reinforcement / gcrl']
+2026-10-20T06:42:51 [topic_model] INFO snapshot_id=20261020T064206Z-05709d fitting on 281206 warehouse posts (2018-11-20 16:05:05+00:00 .. 2026-09-20 23:54:38+00:00)
+2026-10-20T06:42:57 [topic_model] INFO embedding cache cache/embeddings/sentence-transformers-all-MiniLM-L6-v2_c300.npz: 281053 of 281206 posts cached, 153 to embed
+2026-10-20T06:43:06 [topic_model] INFO embedding 153/153 (18 docs/s, ~0 min left)
+2026-10-20T06:43:15 [topic_model] INFO embedded 281206 docs with fastembed (sentence-transformers/all-MiniLM-L6-v2) dim=384 in 23.3s
+2026-10-20T06:43:15 [topic_model] INFO topic fit leaves out 17337 Hugging Face paper rows (they are still assigned a topic)
+2026-10-20T06:49:47 [topic_model] INFO variant bertopic_mts15: fitted on 50000 of 263869 eligible posts, assigned all 281206 with transform()
+2026-10-20T06:49:56 [topic_model] INFO variant bertopic_mts15               {'n_topics': 419, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0266, 'topic_diversity': 0.9397, 'fit_seconds': 400.78}
+2026-10-20T06:55:02 [topic_model] INFO variant bertopic_mts5: fitted on 50000 of 263869 eligible posts, assigned all 281206 with transform()
+2026-10-20T06:55:25 [topic_model] INFO variant bertopic_mts5                {'n_topics': 1060, 'outlier_fraction': 0.0, 'silhouette_cosine': -0.017, 'topic_diversity': 0.9649, 'fit_seconds': 329.18}
+2026-10-20T07:00:27 [topic_model] INFO variant bertopic_mts8: fitted on 50000 of 263869 eligible posts, assigned all 281206 with transform()
+2026-10-20T07:00:42 [topic_model] INFO variant bertopic_mts8                {'n_topics': 706, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0042, 'topic_diversity': 0.9494, 'fit_seconds': 317.59}
+2026-10-20T07:01:41 [topic_model] INFO variant kmeans_k6: fitted on 50000 of 263869 eligible posts, assigned all 281206 with transform()
+2026-10-20T07:01:41 [topic_model] INFO variant kmeans_k6                    {'n_topics': 6, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0653, 'topic_diversity': 0.8958, 'fit_seconds': 58.61}
+2026-10-20T07:02:50 [topic_model] INFO variant kmeans_k8: fitted on 50000 of 263869 eligible posts, assigned all 281206 with transform()
+2026-10-20T07:02:51 [topic_model] INFO variant kmeans_k8                    {'n_topics': 8, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0661, 'topic_diversity': 0.8281, 'fit_seconds': 68.85}
+2026-10-20T07:04:06 [topic_model] INFO variant kmeans_k12: fitted on 50000 of 263869 eligible posts, assigned all 281206 with transform()
+2026-10-20T07:04:07 [topic_model] INFO variant kmeans_k12                   {'n_topics': 12, 'outlier_fraction': 0.0, 'silhouette_cosine': 0.0538, 'topic_diversity': 0.875, 'fit_seconds': 75.64}
+2026-10-20T07:05:12 [topic_model] INFO done. 419 topics. top: ['vlms / mllms / visual', 'texttoimage / t2i / image generation', 'cot / chainofthought / reasoning', 'federated / fl / clients', 'professor / ai garbage / skill future', 'beaver ai / ai agent / beaver', 'hn / love / git', 'deep reinforcement / rl algorithms / rl']

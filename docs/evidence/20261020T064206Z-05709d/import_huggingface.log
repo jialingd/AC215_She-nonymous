@@ -1,0 +1,5 @@
+2026-10-19T22:21:55 [import_huggingface] INFO backfill has days up to 2026-10-15, but window_end_days_ago keeps the warehouse's recent edge arXiv/HN-covered too -> importing only up to 2026-09-19 (26 day(s) newer left for a later import once arXiv/HN catch up to them; pass --end or --no-lag to override)
+2026-10-19T22:21:55 [import_huggingface] INFO validating /app/data/external/huggingface/daily_papers_v1 (2023-09-01 .. 2026-09-19) ...
+2026-10-19T22:21:59 [import_huggingface] INFO raw snapshot 20261019T222156Z-77d731: 17169 papers over 1115 day(s) (2023-09-01 .. 2026-09-19); state marks them done
+2026-10-19T22:22:00 [import_huggingface] INFO done. Next: preprocess it into the warehouse with SNAPSHOT_ID=20261019T222156Z-77d731 (`just import-huggingface` does this)
+2026-10-20T06:39:58 [import_huggingface] INFO backfill has days up to 2026-10-15, but window_end_days_ago keeps the warehouse's recent edge arXiv/HN-covered too -> importing only up to 2026-09-20 (25 day(s) newer left for a later import once arXiv/HN catch up to them; pass --end or --no-lag to override)

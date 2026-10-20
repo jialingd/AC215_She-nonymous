@@ -1,0 +1,19 @@
+2026-10-18T21:07:45 [preprocessing] INFO snapshot_id=20261018T210739Z-0dfd08 reading /app/data/raw/20261018T210739Z-0dfd08
+2026-10-18T21:07:45 [preprocessing] INFO raw snapshot 20261018T210739Z-0dfd08 has no new rows -> warehouse unchanged
+2026-10-19T22:22:08 [preprocessing] INFO snapshot_id=20261019T222156Z-77d731 reading /app/data/raw/20261019T222156Z-77d731
+2026-10-19T22:22:09 [preprocessing] INFO loaded 17169 raw rows ({'hf': 17169})
+2026-10-19T22:24:43 [preprocessing] INFO warehouse now 280996 posts spanning 2018-11-20 16:05:05+00:00 .. 2026-09-19 23:47:35+00:00
+2026-10-19T22:24:48 [preprocessing] INFO done. 17169 -> 17169 rows. metrics={"rows_in": 17169, "rows_out": 17169, "rows_rejected": 0, "reject_reasons": {}, "by_platform": {"hf": 17169}, "warehouse_rows": 280996, "date_range": ["2023-09-01 00:00:00+00:00", "2026-09-18 00:00:00+00:00"]}
+2026-10-19T22:47:55 [preprocessing] INFO snapshot_id=20261019T224746Z-8f5b0a reading /app/data/raw/20261019T224746Z-8f5b0a
+2026-10-19T22:47:56 [preprocessing] INFO loaded 244 raw rows ({'hf': 244})
+2026-10-19T22:48:06 [preprocessing] INFO warehouse now 280997 posts spanning 2018-11-20 16:05:05+00:00 .. 2026-09-19 23:47:35+00:00
+2026-10-19T22:48:11 [preprocessing] INFO done. 244 -> 244 rows. metrics={"rows_in": 244, "rows_out": 244, "rows_rejected": 0, "reject_reasons": {}, "by_platform": {"hf": 244}, "warehouse_rows": 280997, "date_range": ["2018-11-20 16:05:05+00:00", "2026-09-18 00:00:00+00:00"]}
+2026-10-20T03:21:56 [preprocessing] INFO snapshot_id=20261020T031638Z-94251e reading /app/data/raw/20261020T031638Z-94251e
+2026-10-20T03:21:56 [preprocessing] INFO loaded 302 raw rows ({'hf': 244, 'hn': 58})
+2026-10-20T03:21:59 [preprocessing] INFO drop non_english                2 rows
+2026-10-20T03:22:07 [preprocessing] INFO warehouse now 281053 posts spanning 2018-11-20 16:05:05+00:00 .. 2026-09-20 23:22:20+00:00
+2026-10-20T03:22:14 [preprocessing] INFO done. 302 -> 300 rows. metrics={"rows_in": 302, "rows_out": 300, "rows_rejected": 2, "reject_reasons": {"non_english": 2}, "by_platform": {"hf": 244, "hn": 56}, "warehouse_rows": 281053, "date_range": ["2018-11-20 16:05:05+00:00", "2026-09-20 23:22:20+00:00"]}
+2026-10-20T06:42:21 [preprocessing] INFO snapshot_id=20261020T064206Z-05709d reading /app/data/raw/20261020T064206Z-05709d
+2026-10-20T06:42:21 [preprocessing] INFO loaded 396 raw rows ({'hf': 243, 'arxiv': 153})
+2026-10-20T06:42:32 [preprocessing] INFO warehouse now 281206 posts spanning 2018-11-20 16:05:05+00:00 .. 2026-09-20 23:54:38+00:00
+2026-10-20T06:42:37 [preprocessing] INFO done. 396 -> 396 rows. metrics={"rows_in": 396, "rows_out": 396, "rows_rejected": 0, "reject_reasons": {}, "by_platform": {"hf": 243, "arxiv": 153}, "warehouse_rows": 281206, "date_range": ["2018-11-20 16:05:05+00:00", "2026-09-20 23:54:38+00:00"]}

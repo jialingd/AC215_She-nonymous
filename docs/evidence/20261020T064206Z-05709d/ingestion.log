@@ -1,0 +1,30 @@
+2026-10-18T21:07:39 [ingestion] INFO snapshot_id=20261018T210739Z-0dfd08 mode=auto data_root=/app/data
+2026-10-18T21:07:40 [ingestion] INFO HN: every day in the window is already collected -> nothing to do
+2026-10-18T21:07:40 [ingestion] INFO hackernews: wrote 0 rows
+2026-10-18T21:07:40 [ingestion] INFO arxiv: wrote 0 rows
+2026-10-18T21:07:40 [ingestion] WARNING huggingface: collector not implemented yet -> skipped (Hugging Face collector not written yet (see module docstring for the record format))
+2026-10-18T21:07:40 [ingestion] INFO no new rows from any source ({'hackernews': 'empty', 'arxiv': 'empty', 'huggingface': 'not_implemented'})
+2026-10-18T21:07:40 [ingestion] INFO done. raw snapshot 20261018T210739Z-0dfd08 sources={'hackernews': 'empty', 'arxiv': 'empty', 'huggingface': 'not_implemented'} -> /app/data/raw/20261018T210739Z-0dfd08
+2026-10-19T22:47:46 [ingestion] INFO snapshot_id=20261019T224746Z-8f5b0a mode=auto data_root=/app/data
+2026-10-19T22:47:47 [ingestion] INFO HN: every day in the window is already collected -> nothing to do
+2026-10-19T22:47:47 [ingestion] INFO hackernews: wrote 0 rows
+2026-10-19T22:47:47 [ingestion] INFO arxiv: wrote 0 rows
+2026-10-19T22:47:47 [ingestion] INFO huggingface: every day up to 2026-09-19 is already collected -> nothing to do
+2026-10-19T22:47:49 [ingestion] INFO huggingface: wrote 244 rows
+2026-10-19T22:47:50 [ingestion] INFO done. raw snapshot 20261019T224746Z-8f5b0a sources={'hackernews': 'empty', 'arxiv': 'empty', 'huggingface': 'api'} -> /app/data/raw/20261019T224746Z-8f5b0a
+2026-10-20T03:16:38 [ingestion] INFO snapshot_id=20261020T031638Z-94251e mode=auto data_root=/app/data
+2026-10-20T03:16:40 [ingestion] INFO HN: collecting 1 day(s) 2026-09-20 .. 2026-09-20 (points >= 2)
+2026-10-20T03:16:45 [ingestion] INFO HN 2026-09-20..2026-09-20: 628 stories >= 2 points, 232 after tier sampling, 58 AI/ML kept {'keyword': 54, 'domain': 4}
+2026-10-20T03:16:45 [ingestion] INFO hackernews: wrote 58 rows
+2026-10-20T03:21:48 [ingestion] INFO arxiv: wrote 0 rows
+2026-10-20T03:21:48 [ingestion] INFO huggingface: collecting daily papers for 1 day(s) 2026-09-20 .. 2026-09-20
+2026-10-20T03:21:48 [ingestion] INFO huggingface 2026-09-20: 0 papers
+2026-10-20T03:21:49 [ingestion] INFO huggingface: wrote 244 rows
+2026-10-20T03:21:50 [ingestion] INFO done. raw snapshot 20261020T031638Z-94251e sources={'hackernews': 'api', 'arxiv': 'empty', 'huggingface': 'api'} -> /app/data/raw/20261020T031638Z-94251e
+2026-10-20T06:42:06 [ingestion] INFO snapshot_id=20261020T064206Z-05709d mode=auto data_root=/app/data
+2026-10-20T06:42:07 [ingestion] INFO HN: every day in the window is already collected -> nothing to do
+2026-10-20T06:42:07 [ingestion] INFO hackernews: wrote 0 rows
+2026-10-20T06:42:13 [ingestion] INFO arxiv: wrote 153 rows
+2026-10-20T06:42:13 [ingestion] INFO huggingface: every day up to 2026-09-20 is already collected -> nothing to do
+2026-10-20T06:42:16 [ingestion] INFO huggingface: wrote 243 rows
+2026-10-20T06:42:16 [ingestion] INFO done. raw snapshot 20261020T064206Z-05709d sources={'hackernews': 'empty', 'arxiv': 'api', 'huggingface': 'api'} -> /app/data/raw/20261020T064206Z-05709d

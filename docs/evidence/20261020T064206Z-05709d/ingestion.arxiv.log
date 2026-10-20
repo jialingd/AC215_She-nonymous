@@ -1,0 +1,9 @@
+2026-10-18T21:07:40 [ingestion.arxiv] INFO arXiv: every day up to 2026-09-18 is already collected -> nothing to do
+2026-10-19T22:47:47 [ingestion.arxiv] INFO arXiv: every day up to 2026-09-19 is already collected -> nothing to do
+2026-10-20T03:16:45 [ingestion.arxiv] INFO arXiv: collecting 1 day(s) 2026-09-20 .. 2026-09-20, categories ['cs.AI', 'cs.LG']
+2026-10-20T03:16:46 [ingestion.arxiv] WARNING arXiv HTTP 429; retry 1/3 in 60s
+2026-10-20T03:17:46 [ingestion.arxiv] WARNING arXiv HTTP 429; retry 2/3 in 120s
+2026-10-20T03:20:47 [ingestion.arxiv] WARNING arXiv HTTP 503; retry 3/3 in 60s
+2026-10-20T03:21:48 [ingestion.arxiv] ERROR arXiv 2026-09-20 failed (HTTPError: HTTP Error 429: Unknown Error) -> not marked done; stopping this run, retried next run
+2026-10-20T06:42:07 [ingestion.arxiv] INFO arXiv: collecting 1 day(s) 2026-09-20 .. 2026-09-20, categories ['cs.AI', 'cs.LG']
+2026-10-20T06:42:13 [ingestion.arxiv] INFO arXiv 2026-09-20: 153 papers
