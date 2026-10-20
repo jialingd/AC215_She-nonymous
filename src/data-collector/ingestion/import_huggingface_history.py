@@ -21,8 +21,10 @@ days unless --force.
 NOT DONE HERE (by design, agreed for MS2): cross-warehouse dedup against arXiv. preprocessing/main.py's
 duplicate_hf_arxiv_paper filter only drops a Hugging Face paper row when the matching "arxiv:<id>" row is in
 the SAME snapshot's batch; this import writes a huggingface-only snapshot, so none of these ~18k papers will
-be caught even though most of them are already in the arXiv warehouse. Expect real double-counting in
-topic/trend volume until a cross-warehouse dedup pass is added (TODO.md "Double counting with arXiv").
+be caught even though most of them are already in the arXiv warehouse. That is handled downstream instead:
+trends/main.py counts Hugging Face rows as an attention signal only (`hf` / `hf_upvotes` columns of
+topic_daily.parquet), never as topic volume, and topic_model leaves them out of the fit sample
+(`fit_exclude_hf_papers`), so the overlap does not double-count papers in volume, labels or topics.
 """
 
 from __future__ import annotations

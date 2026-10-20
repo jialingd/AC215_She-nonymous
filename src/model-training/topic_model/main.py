@@ -165,17 +165,34 @@ def evaluate(topics: np.ndarray, embeddings: np.ndarray, keywords: dict[int, lis
     return m
 
 
-def fit_variant(name: str, clustering: str, cfg: dict, docs: list[str], emb: np.ndarray):
+def fit_pool(n: int, k: int, eligible: np.ndarray | None) -> np.ndarray | None:
+    """Post indices to draw the fit sample from, or None = fit on every post (fit_transform).
+
+    k = fit_sample (0 = no limit). `eligible` (bool per post) leaves posts out of the FIT only; every post still
+    gets a topic with transform()."""
+    pool = np.arange(n) if eligible is None else np.flatnonzero(eligible)
+    if len(pool) == n and not 0 < k < n:
+        return None
+    return pool
+
+
+def fit_variant(name: str, clustering: str, cfg: dict, docs: list[str], emb: np.ndarray,
+                eligible: np.ndarray | None = None):
     t0 = time.time()
     n, k = len(docs), int(cfg.get("fit_sample") or 0)
-    sampled = 0 < k < n
+    pool = fit_pool(n, k, eligible)
+    sampled = pool is not None
+    if sampled:
+        k = min(k, len(pool)) if k else len(pool)
     tm = build_topic_model(clustering, cfg, k if sampled else n)
     if sampled:
-        # fit on a random sample (fast, small memory), then assign EVERY post with the fitted model
-        idx = np.sort(np.random.default_rng(cfg["random_state"]).choice(n, k, replace=False))
+        # fit on a random sample of the eligible posts (fast, small memory), then assign EVERY post with the
+        # fitted model
+        idx = np.sort(np.random.default_rng(cfg["random_state"]).choice(pool, k, replace=False))
         tm.fit([docs[i] for i in idx], embeddings=emb[idx])
         topics = np.asarray(tm.transform(docs, embeddings=emb)[0])
-        log.info("variant %s: fitted on a sample of %d posts, assigned all %d with transform()", name, k, n)
+        log.info("variant %s: fitted on %d of %d eligible posts, assigned all %d with transform()", name, k,
+                 len(pool), n)
     else:
         topics, _ = tm.fit_transform(docs, embeddings=emb)
         topics = np.asarray(topics)
@@ -231,8 +248,15 @@ def main() -> None:
     exp_dir = DATA_ROOT / "experiments"
     exp_dir.mkdir(parents=True, exist_ok=True)
     result = None
+    eligible = None
+    if cfg.get("fit_exclude_hf_papers", True):
+        # a Hugging Face daily paper is an arXiv paper that is already in the warehouse: its near-copy would
+        # weigh that paper twice in topic discovery. It still gets a topic via transform().
+        eligible = ~((posts["platform"] == "hf") & (posts["kind"] == "paper")).to_numpy()
+        log.info("topic fit leaves out %d Hugging Face paper rows (they are still assigned a topic)",
+                 int((~eligible).sum()))
     for name, (clustering, vcfg) in variants.items():
-        tm, topics, keywords, metrics = fit_variant(name, clustering, vcfg, docs, emb)
+        tm, topics, keywords, metrics = fit_variant(name, clustering, vcfg, docs, emb, eligible)
         with open(exp_dir / "topic_model.jsonl", "a") as f:
             f.write(json.dumps({
                 "ts": datetime.now(timezone.utc).isoformat(),

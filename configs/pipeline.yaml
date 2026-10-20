@@ -115,6 +115,9 @@ topic_model:
   embed_max_chars: 300
   # Fit BERTopic on a random sample of this many posts, then assign every post with transform() (0 = fit on all).
   fit_sample: 50000
+  # Leave Hugging Face daily papers out of the fit sample: each is an arXiv paper already in the warehouse, so it
+  # would count twice in topic discovery. They still get a topic via transform() (attention signal in trends).
+  fit_exclude_hf_papers: true
   # bertopic (UMAP + HDBSCAN + c-TF-IDF) or kmeans (baseline / small data)
   clustering: bertopic
   min_topic_size: 15        # re-check with the TOPIC_EXPERIMENTS grid on real data (docs/experiments.md)

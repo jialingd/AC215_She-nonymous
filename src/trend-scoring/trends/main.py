@@ -25,6 +25,12 @@ Baselines it is compared with in the backtest (proposal "Success and Evaluation"
 Backtest label for topic k at as-of date t: volume in (t, t+7d] >= growth_label_ratio x volume in
 (t-7d, t] and at least min_topic_posts posts. Precision@K = share of top-K topics that grew.
 
+HUGGING FACE is an ATTENTION SIGNAL, not volume: a Hugging Face daily paper is (almost always) an arXiv paper
+that is already counted via the arxiv source, so counting the hf row too would double the paper. HF rows are
+therefore left out of `posts` (volume, label), `engagement`, `unique_authors`, `communities` and the
+cross-platform feature (`CORE_PLATFORMS`); they only appear as the per-day `hf` count and `hf_upvotes` columns
+of topic_daily.parquet, and the LSTM reads `log1p(hf)` as an input feature.
+
 Volumes are SAMPLE-WEIGHTED: the HN collector keeps every high / mid-popularity story but only a random
 share of low-popularity ones, each with sample_weight = 1 / sampling rate, so weighted counts estimate the
 true number of posts. Sources without a weight count 1 per post.
@@ -57,6 +63,13 @@ FEATURES = ["log_volume", "log_growth", "acceleration", "ma_zscore", "author_gro
 
 # platform values written by preprocessing (keep in sync with preprocessing/sources.py)
 PLATFORMS = ("hn", "arxiv", "hf")
+# platforms that count as topic volume; "hf" is an attention signal only (see module docstring)
+CORE_PLATFORMS = ("hn", "arxiv")
+
+
+def core_posts(posts: pd.DataFrame) -> pd.DataFrame:
+    """The posts that count as volume (no Hugging Face rows): input of features_at() / the label."""
+    return posts[posts["platform"].isin(CORE_PLATFORMS)]
 
 
 def daily_table(posts: pd.DataFrame) -> pd.DataFrame:
@@ -68,17 +81,28 @@ def daily_table(posts: pd.DataFrame) -> pd.DataFrame:
     posts["engagement"] = (posts["score"] + posts["num_comments"]) * posts["w"]
     posts["points_w"] = posts["score"] * posts["w"]
     posts["comments_w"] = posts["num_comments"] * posts["w"]
-    g = posts.groupby(["topic_id", "day"])
-    daily = g.agg(
+    core = posts[posts["platform"].isin(CORE_PLATFORMS)]
+    daily = core.groupby(["topic_id", "day"]).agg(
         posts=("w", "sum"),
         engagement=("engagement", "sum"),
-        points=("points_w", "sum"),  # HN points (Hugging Face: likes, once that collector exists)
+        points=("points_w", "sum"),  # HN points
         comments=("comments_w", "sum"),
         unique_authors=("author_hash", "nunique"),
         communities=("community", "nunique"),
-        # one count column per source (hn, arxiv, hf), used by the cross-platform feature, the LSTM and the app
-        **{p: ("platform", (lambda s, p=p: int((s == p).sum()))) for p in PLATFORMS},
+        # one count column per volume source, used by the cross-platform feature, the LSTM and the app
+        **{p: ("platform", (lambda s, p=p: int((s == p).sum()))) for p in CORE_PLATFORMS},
     ).reset_index()
+    # Hugging Face: separate columns, never added to posts / engagement / authors / communities. Only days inside
+    # the volume sources' range: search hits carry the arXiv date and can be years older, which would stretch
+    # the calendar grid (and so the backtest's as-of dates and train / test split) back to them.
+    hf_rows = posts[(posts["platform"] == "hf") & posts["day"].between(core["day"].min(), core["day"].max())]
+    hf = hf_rows.groupby(["topic_id", "day"]).agg(
+        hf=("platform", "size"), hf_upvotes=("score", "sum")).reset_index()
+    daily = daily.merge(hf, on=["topic_id", "day"], how="outer")
+    daily[["hf", "hf_upvotes"]] = daily[["hf", "hf_upvotes"]].fillna(0).astype(int)
+    daily = daily.fillna(0)
+    for c in ("unique_authors", "communities", *CORE_PLATFORMS):
+        daily[c] = daily[c].astype(int)
     # fill missing days with zeros so windows are calendar-aligned
     days = pd.date_range(daily["day"].min(), daily["day"].max(), freq="D", tz="UTC")
     idx = pd.MultiIndex.from_product([daily["topic_id"].unique(), days], names=["topic_id", "day"])
@@ -86,7 +110,8 @@ def daily_table(posts: pd.DataFrame) -> pd.DataFrame:
 
 
 def features_at(daily: pd.DataFrame, posts: pd.DataFrame, t: pd.Timestamp, sw: int, lw: int) -> pd.DataFrame:
-    """Features for every topic using only data with day <= t."""
+    """Features for every topic using only data with day <= t. `posts` must already be core_posts()
+    (no Hugging Face rows); `daily` has no hf volume by construction."""
     recent = daily[(daily["day"] > t - pd.Timedelta(days=sw)) & (daily["day"] <= t)]
     prev = daily[(daily["day"] > t - pd.Timedelta(days=2 * sw)) & (daily["day"] <= t - pd.Timedelta(days=sw))]
     base = daily[(daily["day"] > t - pd.Timedelta(days=sw + lw)) & (daily["day"] <= t - pd.Timedelta(days=sw))]
@@ -163,6 +188,7 @@ def sequence_model(daily: pd.DataFrame, cfg: dict):
 
 def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
     sw, lw, k = cfg["short_window"], cfg["long_window"], cfg["top_k"]
+    posts = core_posts(posts)  # features_at() reads authors / communities / platforms from the posts
     first, last = daily["day"].min(), daily["day"].max()
     dates = pd.date_range(first + pd.Timedelta(days=sw + lw), last - pd.Timedelta(days=sw), freq="D", tz="UTC")
     if len(dates) < 4:
@@ -250,7 +276,7 @@ def main() -> None:
 
     # ---- rank topics as of the latest day: LSTM probability first, rule_score only as a fallback
     t = daily["day"].max()
-    f = features_at(daily, posts, t, cfg["short_window"], cfg["long_window"])
+    f = features_at(daily, core_posts(posts), t, cfg["short_window"], cfg["long_window"])
     f["rule_score"] = rule_score(f)
     f["logreg"] = model.predict_proba(f[FEATURES])[:, 1] if model is not None else np.nan
     if seq is not None:
