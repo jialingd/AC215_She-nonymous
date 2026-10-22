@@ -127,7 +127,7 @@ flowchart LR
                 subgraph JOBS["one-shot pipeline jobs (exit 0 → next starts)"]
                     direction LR
                     I["ingestion"] --> P["preprocessing"] --> T["topic_model"] --> TRD["trends (LSTM)"]
-                    P --> R["rag"]
+                    T --> R["rag"]
                 end
                 C["chromadb<br/>:8000 → host :8001"]
                 A["api (FastAPI)<br/>:8000"]
@@ -137,7 +137,7 @@ flowchart LR
             CRON["cron (just schedule)<br/>nightly just pipeline"]
         end
     end
-    GH[("GitHub<br/>milestone2-template")]
+    GH[("GitHub<br/>milestone2")]
 
     IDE -->|git push| GH
     GH -->|git clone · just run| VM
