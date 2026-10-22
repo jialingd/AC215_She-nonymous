@@ -1,7 +1,7 @@
 """Clean the merged conference-paper export into the RAG knowledge-base format.
 
 Input : one CSV with columns conference, year, paper_id, title(_clean), abstract(_clean), authors_json,
-        keywords_json, paper_url, Arxiv_ID, Citations, ... (raw copy: gs://ac215project-511801-researchpulse-data/
+        keywords_json, paper_url, Arxiv_ID, Citations, ... (raw copy: gs://unique-voice-511517-b8-researchpulse-data/data/kb/raw/
         conference_papers_2023_2026_cleaned_v2.csv)
 Output: data/kb/raw/<venue>/<year>.parquet, one row per paper, schema expected by src/rag-indexer
         (paper_id, title, abstract, authors[list], venue, year, url) + extra metadata columns.
