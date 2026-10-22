@@ -49,10 +49,33 @@ Paper file format and the step-by-step upload instructions are in
 ## End-to-end retrieval example
 
 Every `rag` run answers the `example_queries` from the config and writes the top-k hits to
-`data/rag/<sid>/retrieval_examples.json`, for example for the query
-`What is known about diffusion models for text generation?`. Once the conference files are in
-`data/kb/raw/`, run `just pipeline && just evidence` and paste the table from
-`docs/evidence/<sid>/retrieval_examples.json` here (*to fill*).
+`data/rag/<sid>/retrieval_examples.json`. Result of the latest run
+([`docs/evidence/20261020T064206Z-05709d/retrieval_examples.json`](evidence/20261020T064206Z-05709d/retrieval_examples.json)),
+collection `researchpulse_papers_sentence-transformers_all-MiniLM-L6-v2` (31,090 NeurIPS / ICML / ICLR papers, 41,631 chunks), top 5 by cosine similarity:
+
+**Query:** `What is known about diffusion models for text generation?`
+
+| Rank | Similarity | Paper | Venue |
+|---|---|---|---|
+| 1 | 0.722 | Discrete Copula Diffusion | ICLR 2025 |
+| 2 | 0.683 | Energy-Based Diffusion Language Models for Text Generation | ICLR 2025 |
+| 3 | 0.675 | Text Generation with Diffusion Language Models: A Pre-training Approach with Continuous Paragraph Denoise | ICML 2023 |
+| 4 | 0.675 | Periodic Materials Generation using Text-Guided Joint Diffusion Model | ICLR 2025 |
+| 5 | 0.673 | AR-Diffusion: Auto-Regressive Diffusion Model for Text Generation | NeurIPS 2023 |
+
+**Query:** `Which new methods scale inference-time reasoning in language models?`
+
+| Rank | Similarity | Paper | Venue |
+|---|---|---|---|
+| 1 | 0.673 | A Theoretical Study on Bridging Internal Probability and Self-Consistency for LLM Reasoning | NeurIPS 2025 |
+| 2 | 0.664 | Let Me Think! A Long Chain of Thought Can Be Worth Exponentially Many Short Ones | NeurIPS 2025 |
+| 3 | 0.628 | Long Chain-of-Thought Reasoning Across Languages | ICLR 2026 |
+| 4 | 0.627 | ProRL: Prolonged Reinforcement Learning Expands Reasoning Boundaries in Large Language Models | NeurIPS 2025 |
+| 5 | 0.621 | Training Language Models to Reason Efficiently | NeurIPS 2025 |
+
+Each hit in the JSON also carries the retrieved chunk text and the paper id. Rank 4 of the first query (materials
+generation) shows a limit of dense retrieval on short queries: "text-guided diffusion" matches "text generation".
+To reproduce: `just pipeline && just evidence`.
 
 ```bash
 curl "http://localhost:8000/api/search?q=diffusion%20models%20for%20text&k=5"
