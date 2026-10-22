@@ -115,7 +115,7 @@ Full GCP VM walkthrough: [docs/setup_vm.md](docs/setup_vm.md).
 Commands are run with [`just`](https://just.systems) (install: `sudo apt-get install -y just`, `brew install just`, or `uv tool install rust-just`); `just` alone lists every recipe. Without `just`, use the `docker compose` commands it wraps (see the `justfile`).
 
 ```bash
-git clone <repo> researchpulse && cd researchpulse && git checkout milestone2-template
+git clone <repo> researchpulse && cd researchpulse && git checkout milestone2
 just setup      # creates .env and secrets/; set DATA_BUCKET, put the service-account key in secrets/ (docs/setup_vm.md)
 just run        # build + run pipeline + start app (first build ≈ 5–10 min; first HN backfill 30–60 min)
 just logs       # follow all container logs
@@ -199,7 +199,7 @@ See [docs/data_versioning.md](docs/data_versioning.md), which also covers the op
 
 ## 5. Models and experiments (non-LLM track)
 
-- **Topics:** 384-dimensional all-MiniLM-L6-v2 embeddings, then BERTopic (UMAP to 5 dimensions, HDBSCAN, c-TF-IDF keywords). KMeans is the simpler baseline. With `TOPIC_EXPERIMENTS=1`, a small grid runs and every variant is logged to `data/experiments/topic_model.jsonl`.
+- **Topics:** 384-dimensional all-MiniLM-L6-v2 embeddings, then BERTopic (UMAP to 5 dimensions, HDBSCAN, c-TF-IDF keywords). KMeans is the simpler baseline. With `TOPIC_EXPERIMENTS=1`, a small grid runs and every variant is logged to `data/experiments/topic_model.jsonl` (generated, git-ignored; `just evidence` copies it to `docs/evidence/<snapshot_id>/`).
 - **Trends, primary model: LSTM.** One LSTM is shared by all topics (each topic alone is too short a series). It reads the last 28 days of a topic (volume, engagement, authors, share of the day's posts, per-source counts) and outputs the probability that the topic's next-7-day volume will be ≥ 1.3× its last 7 days. `trends.json` and the dashboard are ranked by this probability. If there is not enough history to train it yet, the ranking falls back to the rule score and `trends.json` says so (`ranked_by`).
 - **Baselines** it is compared with: the three MS1 baselines (popularity, week-over-week growth, moving-average z-score), engagement, a hand-made rule score, and a logistic regression on topic × day features.
 - **Evaluation:** time-ordered backtest (first 60 % of as-of dates train, the rest test, with a 7-day embargo for the LSTM), metric precision@5.
@@ -241,7 +241,7 @@ There is also an evidence-search page that shows the RAG retrieval directly.
 | Evidence it works (logs + sample input → output) | `docs/evidence/<snapshot>/` (`just evidence`) |
 | Data / version tracking | manifests, `docs/data_versioning.md` |
 | RAG: chunking, vectorization, DB, retrieval example | `src/rag-indexer`, `docs/rag.md`, `retrieval_examples.json` |
-| Ingestion/preprocessing + model + experiment logs | `src/{data-collector,data-processor,model-training,trend-scoring}`, `docs/experiments.md`, `data/experiments/*.jsonl` |
+| Ingestion/preprocessing + model + experiment logs | `src/{data-collector,data-processor,model-training,trend-scoring}`, `docs/experiments.md`, [`docs/evidence/20261020T064206Z-05709d/`](docs/evidence/20261020T064206Z-05709d/) (`topic_model.jsonl`, `trends.jsonl`, `backtest.json`) |
 | App mock-up + minimal working skeleton | [docs/mockup.md](docs/mockup.md), `src/frontend-app/`, `src/api-service`, §7 |
 | Solution and technical architecture (Lecture 12) | [`docs/architecture.md`](docs/architecture.md) |
 | Interactive notebook (EDA) | [`notebooks/eda.ipynb`](notebooks/eda.ipynb) |
