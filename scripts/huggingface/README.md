@@ -1,11 +1,19 @@
-# huggingFace/ — Hugging Face Hub ingestion
+# scripts/huggingface/ — standalone Hugging Face collector and history backfill
 
-A standalone collector for the two Hugging Face sources picked in the data-sources
+> **Status (MS2):** the pipeline's Hugging Face collector now lives in
+> [`src/data-collector/ingestion/sources/huggingface.py`](../../src/data-collector/ingestion/sources/huggingface.py)
+> and is normalized by `normalize_huggingface()` in
+> [`src/data-processor/preprocessing/sources.py`](../../src/data-processor/preprocessing/sources.py); change those
+> files, not this folder. What is still used from here is **`backfill.py`**: it produced the 2023-09-01 → 2026-09-20
+> Daily Papers history that `just import-huggingface` imports (`ingestion/import_huggingface_history.py`).
+> The rest of this folder is the earlier exploration step, kept for reference.
+
+This was first written as a standalone collector for the two Hugging Face sources picked in the data-sources
 review for this project: the **Daily Papers** feed and **new / trending Models,
-Datasets, Spaces**. It follows the same engineering pattern as `services/ingestion`
-(versioned snapshots + manifest via the shared `rp_common` library), but lives outside
-the Docker pipeline for now, as a staging area to inspect real output before wiring a
-`normalize_huggingface()` into `services/preprocessing` for good.
+Datasets, Spaces**. It follows the same engineering pattern as the `ingestion` container
+(versioned snapshots + manifest via the shared `rp_common` library), and was used outside
+the Docker pipeline as a staging area to inspect real output before the collector moved into
+`src/data-collector`.
 
 ## Layout
 
@@ -22,7 +30,7 @@ the Docker pipeline for now, as a staging area to inspect real output before wir
 
 ## Run it
 
-    cd huggingFace
+    cd scripts/huggingface
     pip install pyyaml            # the only new dependency; everything else is stdlib (urllib)
     python3 collect.py                      # one collection run
     python3 collect.py --normalize-preview  # also preview the pipeline-schema mapping
@@ -66,7 +74,7 @@ caveat below.
       models.jsonl
       datasets.jsonl
       spaces.jsonl
-      manifest.json        <- same shape as services/ingestion's manifests (sha256, row
+      manifest.json        <- same shape as the ingestion container's manifests (sha256, row
                                counts, params, code_version) -- written with the real
                                rp_common library, not a reimplementation
     data/raw/LATEST         <- snapshot_id of the most recent run
@@ -77,7 +85,7 @@ between `ingestion` (raw-ish) and `preprocessing` (normalized). `normalize.py` m
 those raw rows onto the shared schema
 (`post_id, platform, kind, community, author_hash, created_at, text, title, score,
 num_comments, url, arxiv_ids, github_urls, synthetic, snapshot_id`) as a **preview
-only** (`--normalize-preview`), for whoever wires this into `services/preprocessing`.
+only** (`--normalize-preview`), for whoever wires this into `src/data-processor`.
 `author_hash` is intentionally left `null` here: the real salted SHA-256 hashing
 happens in the preprocessing stage, not here.
 
@@ -102,10 +110,9 @@ Field names were checked against a real run on 2026-10-16 (725 papers, 1,052 mod
   descriptions); datasets mostly have a description.
 - **Trending:** `/api/trending` caps `limit` at 20 and is a ranking, not a time series.
 
-## Not yet done
+## What moved into the pipeline
 
-- Not wired into `docker-compose.yml` / `services/ingestion` — this is the
-  exploration/staging step before that.
-- No incremental merge into `data/warehouse/posts.parquet` (that's
-  `services/preprocessing`'s job, once the field names above are confirmed).
-- No retry/backoff tuning beyond simple exponential backoff on 429 / 5xx.
+- Collection: `src/data-collector/ingestion/sources/huggingface.py` (Daily Papers enabled for MS2; models /
+  datasets implemented but switched off, `kinds: [paper]` in `configs/pipeline.yaml`).
+- Normalization and the incremental merge into `data/warehouse/posts.parquet`: `src/data-processor`.
+- History: `backfill.py` here → `just import-huggingface`.
