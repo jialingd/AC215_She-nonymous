@@ -47,7 +47,7 @@ If `docker` is not found, the startup script is still running. Wait 2–3 minute
 
 ```bash
 git clone https://github.com/<org>/<repo>.git researchpulse
-cd researchpulse && git checkout milestone2-template
+cd researchpulse && git checkout milestone2
 just setup        # creates .env and secrets/
 nano .env         # set AUTHOR_HASH_SALT, DATA_BUCKET; add HF_TOKEN, GEMINI_API_KEY when needed
 ```
