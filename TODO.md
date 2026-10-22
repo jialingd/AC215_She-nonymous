@@ -26,6 +26,24 @@ Background and reasoning for each item: [docs/experiments.md](docs/experiments.m
 - [x] ~~`configs/pipeline.yaml` has the `arxiv:` key twice~~: deleted the first, empty block (Bernice, 2026-10-19)
 - [x] Fix links to the removed `data/kb/raw/README.md` (now `data/README.md`) in `README.md` and `docs/setup_vm.md`
 
+## Cloud training and deployment (MS3, from L13 / L14)
+
+Today everything runs as `docker compose` on one VM (`researchpulse-vm`, CPU only) and results are logged only to jsonl.
+
+**Training on Vertex AI + W&B (L13)** → `src/ml-workflow/`
+- [ ] Submit `model-training` and `trend-scoring` as Vertex AI custom jobs, reusing their Artifact Registry images; inputs and outputs stay in `DATA_BUCKET` (`rp_common/remote.py` already pulls and pushes). CPU is enough for the JAX LSTM; request a GPU (check quota) only if the topic-model embeddings are the bottleneck (263k posts took 73 min on the VM).
+- [ ] Log to W&B: LSTM loss per epoch, precision@5 of the LSTM and every baseline, the `configs/pipeline.yaml` parameters, and the snapshot ID as the run name. Log each `TOPIC_EXPERIMENTS` grid variant as its own run. Keep the jsonl logs as a fallback when `WANDB_API_KEY` is not set.
+- [ ] Tune the LSTM (lookback, hidden size, learning rate, epochs) as a W&B sweep on the validation split (see Evaluation).
+- [ ] Save the LSTM weights to `trends/<sid>/` (today only predictions and the backtest are written).
+- [ ] Credentials: the job runs as a service account (bucket access + Vertex AI User); `WANDB_API_KEY` comes from Secret Manager or the job's env, never from git.
+
+**Serving on Cloud Run (L14)** → `src/deployment/`, `src/model-deploy/`
+- [ ] Deploy `api-service` and `frontend-app` as Cloud Run services (public URL instead of `localhost:8080`); the frontend proxies `/api` to the api service URL.
+- [ ] **(team)** ChromaDB needs persistent storage, which Cloud Run does not have: keep it on the VM, give it a persistent service, or rebuild the index from `rag/<sid>/` in the bucket at startup.
+- [ ] Runtime service account for the api: read the bucket and call Gemini through Vertex AI (replaces `GEMINI_API_KEY`); no JSON key, ADC / impersonation for local development; settings through env vars (`DATA_BUCKET`, `GEMINI_MODEL`, region).
+- [ ] Nightly pipeline as Cloud Run Jobs (same images, batch command, results to the bucket) triggered by Cloud Scheduler, replacing the VM cron (see Operations: only one machine may run it).
+- [ ] Prerequisite: images in the shared project's Artifact Registry (blocked, see MS2).
+
 ## Evaluation (MS3)
 
 - [ ] **Time-ordered train / validation / test split** instead of the single 60/40 split; fit the topic model on the train period only and assign later posts with `transform()`; embargo between periods = prediction horizon. Tune `min_topic_size`, LSTM `lookback` / `hidden` / `epochs` on validation only (all are untuned today; the LSTM loss was still falling after 20 epochs).
