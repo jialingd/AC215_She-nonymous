@@ -10,7 +10,7 @@ ResearchPulse answers one question for researchers: *which AI/ML topics are stil
 and why?* To answer it the app needs to:
 
 1. collect public AI/ML activity every day: **Hacker News** discussion (AI/ML stories), **arXiv** papers,
-   and **Hugging Face** (models, datasets, daily papers),
+   and **Hugging Face** (Daily Papers as an attention signal; models and datasets follow in MS3),
 2. clean it and group the documents into topics,
 3. predict which topics are about to grow, with an **LSTM** trained on every topic's daily history
    (compared against simpler baselines in a backtest),
@@ -32,7 +32,7 @@ and why?* To answer it the app needs to:
 | Block | Where | Interface |
 |---|---|---|
 | Interactive notebook (EDA) | `notebooks/eda.ipynb` | human, Jupyter |
-| ML pipeline: data collector | `src/data-collector`: one module per source (Hacker News and arXiv implemented; Hugging Face in progress) | CLI / Docker Compose (one-shot job) |
+| ML pipeline: data collector | `src/data-collector`: one module per source (Hacker News, arXiv and Hugging Face Daily Papers implemented) | CLI / Docker Compose (one-shot job) |
 | ML pipeline: data processor | `src/data-processor` | CLI / Docker Compose |
 | ML pipeline: model training | `src/model-training` (BERTopic topics), `src/trend-scoring` (LSTM trend model + baselines + backtest) | CLI / Docker Compose |
 | ML pipeline: knowledge-base builder | `src/rag-indexer`: NeurIPS / ICML / ICLR papers → chunk → embed → ChromaDB | CLI / Docker Compose |
@@ -174,7 +174,7 @@ flowchart LR
 | Screenflow & wireframes | 3 screens from the MS1 mock-up, implemented in `src/frontend-app/` | ✅ |
 | Process: users / data scientists / developers | §2 | ✅ |
 | Interactive notebooks | `notebooks/eda.ipynb` (on the real pipeline data) | ✅ |
-| ML pipeline: collector → processor → training → deploy | `ingestion → preprocessing → topic_model → trends (LSTM)`, `rag` builds the paper index, served by `api` | ✅ (HN and arXiv collectors live; Hugging Face in progress) |
+| ML pipeline: collector → processor → training → deploy | `ingestion → preprocessing → topic_model → trends (LSTM)`, `rag` builds the paper index, served by `api` | ✅ (HN, arXiv and Hugging Face Daily Papers collectors live) |
 | LLMs | Gemini explanation endpoint (optional key) | 🟡 placeholder without key; MS3 |
 | Frontend / backend / vector DB | `frontend`, `api`, `chromadb` | ✅ |
 | Source control | GitHub | ✅ |
