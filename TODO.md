@@ -61,7 +61,7 @@ Today everything runs as `docker compose` on one VM (`researchpulse-vm`, CPU onl
 
 ## What a "trend" is (team)
 
-- [ ] arXiv dominates the total volume used for the label, so the model mostly predicts paper growth and HN attention is diluted. Options: separate labels per source / HN growth as the main target; shares instead of counts (removes overall growth and the weekly / deadline cycles of arXiv); rank topics where papers **and** discussion grow together higher.
+- [ ] arXiv is 83 % of the volume, but topics are mostly single-source (361 of 419 topics are > 80 % arXiv), so HN topics are not diluted; the problem is that one global LSTM is trained mostly on paper topics (weekly / deadline cycles) and one ranking mixes two kinds of growth, paper output and discussion, at very different volumes (on 2026-10-20, 6 of the top 10 are small HN topics). The `share` feature is also scaled by total, mostly arXiv, volume. Options: separate labels per source / HN growth as the main target; shares instead of counts (removes overall growth and the weekly / deadline cycles of arXiv); rank topics where papers **and** discussion grow together higher.
 - [ ] Let arXiv define the topics (fit on papers) and assign HN / HF with `transform()` as attention signals: trend = discussion growing relative to paper output.
 - [ ] Topics are mostly single-source (2026-10-20: 361 of 419 topics are > 80 % arXiv, 47 are < 20 % arXiv): HN titles and arXiv abstracts embed far apart, so "papers and discussion grow together" is rarely visible. Options: link HN stories to the papers they cite, embed per source, or the arXiv-defined topics above.
 

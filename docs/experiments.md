@@ -177,9 +177,14 @@ which was the main reason for the 3-year backfill.
 3. LSTM hyperparameters (lookback, hidden size, epochs, learning rate) are fixed defaults, not tuned, and there is
    no validation split (only train / test). MS3: time-ordered train / validation / test, or a walk-forward
    backtest that refits the topic model every 3 months on past data only.
-4. **The label is dominated by arXiv** (83 % of posts, strong weekly and deadline cycles), so HN discussion is
-   diluted. Options (team decision): separate labels per source, shares instead of counts, or ranking topics
-   where papers and discussion grow together.
+4. **arXiv dominates the training data, and one ranking mixes two kinds of growth.** arXiv is 83 % of posts, but
+   topics are mostly single-source (2026-10-20: 361 of 419 topics are > 80 % arXiv, 47 are < 20 %), so an HN
+   topic's label is HN growth and is not diluted. The issues are that the global LSTM is trained mostly on paper
+   topics (strong weekly and deadline cycles), that paper output and HN discussion are ranked together with one
+   1.3x / 5-post threshold at very different volumes (6 of the 2026-10-20 top 10 are small HN topics), and that
+   the `share` feature is scaled by the mostly-arXiv daily total. Cross-platform topics are rare because HN titles
+   and arXiv abstracts embed far apart. Options (team decision): separate labels per source, shares instead of
+   counts, or ranking topics where papers and discussion grow together.
 5. One horizon only (7 days). Compare 7 / 14 / 30 days.
 6. **Hugging Face is not an independent source.** Daily papers are arXiv papers (17,337 of them, mostly already in
    the arXiv rows), so they are not counted as volume; their only effect is the `hf` input of the LSTM. Whether
@@ -213,7 +218,7 @@ The full list with reasoning is in [`TODO.md`](../TODO.md). Main points:
 1. Hugging Face: switch models / datasets back on (count new artifacts, not likes / downloads); decide on `hf_upvotes` as a model input.
 1. Time-ordered train / validation / test split and a walk-forward backtest; prediction horizons of 7 / 14 / 30 days;
    Semantic Scholar citation counts as a long-term (after-the-fact) validation of the topics flagged early.
-1. Redefine the label so arXiv volume does not dominate (see limits).
+1. Redefine the label so paper output and discussion are not ranked as one kind of growth (see limits).
 2. Tune the LSTM with time-series cross-validation; compare with a gradient-boosted-trees baseline; report precision@K, recall and lead time, as defined in MS1.
 3. Topic tracking over time (`topics_over_time` or a frozen model with `transform()`) to remove the leakage above; merge and split detection.
 4. LLM topic labels and evidence-grounded explanations (Gemini), deployed on Cloud Run.
