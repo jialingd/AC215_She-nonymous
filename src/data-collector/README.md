@@ -18,7 +18,7 @@ One module per source in `ingestion/sources/`, so each teammate owns one file.
 |---|---|---|---|---|
 | `hackernews.jsonl` | `hackernews.py` | ✅ implemented | nothing | AI/ML **stories** (no comment texts) from the **past 3 years up to 30 days ago**, any link type, kept by the AI/ML filter, with day-relative popularity tiers; fetched nightly and incrementally (`just schedule`). Details below. |
 | `arxiv.jsonl` | `arxiv.py` | ✅ implemented | nothing | every **cs.AI or cs.LG** paper (cross-lists count) by the UTC day of its first version; history imported once from a CSV (`just import-arxiv`), then the same 30-day lag as HN. Details below. |
-| `huggingface.jsonl` | `huggingface.py` | ✅ implemented | `HF_TOKEN` (optional) | Daily Papers feed (+ keyword search) for the last `days_back` days; new models/datasets from the last `window_days` days, per search term and Hub tag. Spaces are not collected. |
+| `huggingface.jsonl` | `huggingface.py` | ✅ implemented | `HF_TOKEN` (optional) | Daily Papers feed (+ keyword search): history imported once (`just import-huggingface`), then the same 30-day-lag, state-tracked nightly catch-up as arXiv / HN. New models/datasets from the last `window_days` days exist but are off in MS2 (`kinds: [paper]`). Spaces are not collected. Details below. |
 
 A collector that is not written yet raises `NotImplementedError`: ingestion logs
 `collector not implemented yet -> skipped` and carries on. All three sources (Hacker News, arXiv, Hugging Face) are implemented now; only Google Trends was dropped (see decisions in researchpulse-context.md).
@@ -78,17 +78,29 @@ To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it i
 
 ## Hugging Face collection logic
 
-1. **Daily Papers.** One request per day for the last `daily_papers.days_back` days (a clean daily time
-   series), paged with `p=0,1,...` until a short page; optional keyword search (`search_queries`,
-   `/api/papers/search`) picks up long-tail papers the daily feed misses. `created_at` = the day the paper hit
-   the HF feed (`submittedOnDailyAt`), not its arXiv date.
-2. **Artifacts.** New models and datasets created in the last `artifacts.window_days` days, paged newest-first
-   per search term (`search_queries`) and per Hub tag (`tags`) until an item falls outside the window; a query
-   that hits `max_pages_per_query` first is logged and its count is then a lower bound. Spaces are intentionally
-   not collected (noisy, little text, see `researchpulse-context.md`).
+1. **Daily Papers.** One request per day to `/api/daily_papers` (a clean daily time series), paged with
+   `p=0,1,...` until a short page. Same incremental, state-tracked catch-up as arXiv / HN: the history from
+   `daily_papers.start_date` (2023-09-01) to the lag boundary is imported once with `just import-huggingface`
+   (`ingestion/import_huggingface_history.py`, reading the `scripts/huggingface/backfill.py` output), which marks
+   those days done in `state/huggingface_days.json`. Each nightly run then collects the days from `start_date` up
+   to `window_end_days_ago` (30) days ago that are not done yet, normally the one day that has just turned 30 days
+   old (capped at `max_days_per_run`); a day that fails is not marked done and is retried next run. With an empty
+   state (history not imported) a warning is logged and nothing is collected. `created_at` = the day the paper hit
+   the HF feed (`submittedOnDailyAt`), not its arXiv date. Optional keyword search (`search_queries`,
+   `/api/papers/search`) picks up long-tail papers the daily feed misses; it has no date range, so the same lag is
+   applied by filtering `created_at`, and it is re-queried every run (duplicates are dropped by `id`).
+2. **Artifacts (off in MS2: `kinds: [paper]`).** New models and datasets created in the last `artifacts.window_days`
+   days, paged newest-first per search term (`search_queries`) and per Hub tag (`tags`) until an item falls outside
+   the window; a query that hits `max_pages_per_query` first is logged and its count is then a lower bound. They are
+   disabled for MS2 because they can only be paged newest-first (many pages to reach a 30-day-old lag) and the EDA
+   found them noisy. Spaces are intentionally not collected (noisy, little text, see `researchpulse-context.md`).
 3. **Client.** Stdlib `urllib` only (no new dependency): retries with backoff on 429 / 5xx, `Link` header
    pagination, optional `HF_TOKEN` for a higher rate limit. Records from both collectors share one `id`
    namespace (`"<kind>:<repo or arXiv id>"`) so they dedupe correctly within one `huggingface.jsonl`.
+
+4. **Attention signal, not topic volume.** Imported Daily Papers are arXiv papers already in the warehouse, so
+   `trend-scoring` counts HF rows only in the `hf` / `hf_upvotes` columns (not in volume, growth label, authors or
+   communities) and `model-training`'s topic model leaves them out of its fit; they still get a topic via `transform()`.
 
 ## Modes (`INGESTION_MODE` or `ingestion.mode`)
 

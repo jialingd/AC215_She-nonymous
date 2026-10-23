@@ -131,11 +131,13 @@ Data sources (one collector module each in `src/data-collector/ingestion/sources
 |---|---|---|
 | Hacker News | ✅ implemented (details below) | none |
 | arXiv | ✅ implemented: history imported once, then nightly (details below) | none |
-| Hugging Face | ✅ implemented for MS2: Daily Papers, a 14-day window ending 30 days ago (models / datasets and the history import follow in MS3) | `HF_TOKEN` (optional) |
+| Hugging Face | ✅ implemented for MS2: Daily Papers only, history imported once, then nightly (details below); models / datasets follow in MS3 | `HF_TOKEN` (optional) |
 
 All three sources are collected in MS2 (Hugging Face: Daily Papers only).
 
 **How arXiv is collected** ([src/data-collector/README.md](src/data-collector/README.md#arxiv-collection-logic)): every cs.AI or cs.LG paper (cross-lists count) by the UTC day of its first version, metadata only. The history 2023-09-01 → 2026-09-01 (213,374 papers) is imported once from a CSV with `just import-arxiv`; after that each nightly run fetches the day that has just turned 30 days old, the same lag as Hacker News, so both sources end on the same day.
+
+**How Hugging Face is collected** ([src/data-collector/README.md](src/data-collector/README.md#hugging-face-collection-logic)): Daily Papers only in MS2 (`kinds: [paper]`; the models / datasets collector is implemented but switched off). One `/api/daily_papers` request per day; `created_at` is the day the paper hit the HF feed. The history 2023-09-01 → the 30-day lag boundary is imported once from the backfill with `just import-huggingface`, which also marks those days done in `state/huggingface_days.json`; after that each nightly run fetches the days not done yet up to 30 days ago, normally the one day that has just turned 30 days old, so all three sources end on the same day. With an empty state nothing is collected, so a run never starts a multi-year backfill by accident. A few keyword searches add long-tail papers the daily feed misses. HF papers are an **attention signal, not topic volume**: they are already arXiv papers in the warehouse, so the trend features count them only in the `hf` / `hf_upvotes` columns and the topic model leaves them out of its fit.
 
 **How Hacker News is collected** (full logic in [src/data-collector/README.md](src/data-collector/README.md#hacker-news-collection-logic)):
 
