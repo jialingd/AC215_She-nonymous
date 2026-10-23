@@ -131,7 +131,7 @@ Data sources (one collector module each in `src/data-collector/ingestion/sources
 |---|---|---|
 | Hacker News | ✅ implemented (details below) | none |
 | arXiv | ✅ implemented: history imported once, then nightly (details below) | none |
-| Hugging Face | ✅ implemented for MS2: Daily Papers only, history imported once, then nightly (details below); models / datasets follow in MS3 | `HF_TOKEN` (optional) |
+| Hugging Face | ✅ implemented for MS2: Daily Papers only, history imported once, then nightly (details below); models / datasets are implemented but switched off for MS2 (`kinds: [paper]`), to be turned on in MS3 | `HF_TOKEN` (optional) |
 
 All three sources are collected in MS2 (Hugging Face: Daily Papers only).
 
