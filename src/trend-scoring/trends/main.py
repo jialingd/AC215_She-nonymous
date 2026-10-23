@@ -56,7 +56,10 @@ from rp_common import (
 )
 
 log = get_logger("trends")
+# Bumped by hand when features / label / model change; written to trends.json (shown in the app), the manifest
+# and experiments/trends.jsonl so every result can be traced to the code version that produced it.
 MODEL_VERSION = "trends-lstm-v0.5"
+# the 10 hand-made features of the logreg baseline (computed by features_at); the LSTM reads raw daily series instead
 FEATURES = ["log_volume", "log_growth", "acceleration", "ma_zscore", "author_growth",
             "n_communities", "cross_platform", "share", "log_engagement", "engagement_growth"]
 
@@ -119,6 +122,8 @@ def features_at(daily: pd.DataFrame, posts: pd.DataFrame, t: pd.Timestamp, sw: i
     last_half = daily[(daily["day"] > t - pd.Timedelta(days=half)) & (daily["day"] <= t)]
     first_half = daily[(daily["day"] > t - pd.Timedelta(days=2 * half)) & (daily["day"] <= t - pd.Timedelta(days=half))]
 
+    # t is a day at 00:00 UTC while created_at is a timestamp: "+ 1 day" includes all posts of day t itself.
+    # Every window ends at t, so no feature uses data after the as-of date.
     p = posts[(posts["created_at"] > t - pd.Timedelta(days=sw)) & (posts["created_at"] <= t + pd.Timedelta(days=1))]
     pp = posts[(posts["created_at"] > t - pd.Timedelta(days=2 * sw)) & (posts["created_at"] <= t - pd.Timedelta(days=sw) + pd.Timedelta(days=1))]
 
@@ -164,6 +169,8 @@ def future_label(daily: pd.DataFrame, t: pd.Timestamp, sw: int, ratio: float, mi
     cur = daily[(daily["day"] > t - pd.Timedelta(days=sw)) & (daily["day"] <= t)].groupby("topic_id")["posts"].sum()
     nxt = daily[(daily["day"] > t) & (daily["day"] <= t + pd.Timedelta(days=sw))].groupby("topic_id")["posts"].sum()
     cur, nxt = cur.align(nxt, fill_value=0)
+    # label = 1 if next-7-day volume >= growth_label_ratio (1.3) x current 7-day volume AND >= min_topic_posts (5).
+    # clip(lower=1) avoids "0 -> 1 post" counting as infinite growth; min_posts removes tiny noisy topics.
     return ((nxt >= ratio * cur.clip(lower=1)) & (nxt >= min_posts)).astype(int)
 
 
@@ -190,6 +197,7 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
     sw, lw, k = cfg["short_window"], cfg["long_window"], cfg["top_k"]
     posts = core_posts(posts)  # features_at() reads authors / communities / platforms from the posts
     first, last = daily["day"].min(), daily["day"].max()
+    # as-of dates need sw + lw = 21 days of history (features) and sw = 7 observed days after them (label)
     dates = pd.date_range(first + pd.Timedelta(days=sw + lw), last - pd.Timedelta(days=sw), freq="D", tz="UTC")
     if len(dates) < 4:
         log.warning("only %d backtest dates (need >= 4); collect more days of data first", len(dates))
@@ -205,6 +213,7 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
     bt = pd.concat(rows, ignore_index=True).fillna(0)
 
     # time-ordered split: first 60% of as-of dates train the learned models, rest evaluate everything
+    # Split by TIME, not at random: a random split would train on days after the test days (forecasting the past).
     split = dates[int(len(dates) * 0.6)]
     train, test = bt[bt["asof"] < split], bt[bt["asof"] >= split]
     model = None
@@ -213,10 +222,19 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
         from sklearn.pipeline import make_pipeline
         from sklearn.preprocessing import StandardScaler
 
+        # StandardScaler sits inside the pipeline, so its mean / std are fitted on the training rows only.
+        # class_weight="balanced" because only ~15-20 % of (topic, date) rows are positive.
+        # Note: unlike the LSTM below, these training dates are not embargoed: labels of the last 7 training dates
+        # look into the first test days.
         model = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", max_iter=1000))
         model.fit(train[FEATURES], train["label"])
         test = test.assign(logreg=model.predict_proba(test[FEATURES])[:, 1])
 
+    # The heuristic baselines need no training; like the learned models they are scored on the test dates only.
+    # A random ranking would reach precision = positive_rate_test (the base rate). Growth-based scorers
+    # (wow_growth, ma_zscore, rule_score) land BELOW it: a topic that just spiked tends to fall back the next
+    # week, so ranking by recent growth favours topics that do not grow 1.3x again. Popularity favours the
+    # largest topics, for which another +30 % is hard, so it stays below the base rate too.
     scorers = {"popularity": "volume", "engagement": "log_engagement", "wow_growth": "log_growth",
                "ma_zscore": "ma_zscore", "rule_score": "rule_score"}
     if model is not None:
@@ -227,12 +245,17 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
     if seq is not None:
         from trends.sequence import embargoed
 
+        # embargo: keep only training dates t with t + 7 days < split, so no training label window (t, t+7] overlaps
+        # the test period
         seq_info = seq.fit(embargoed(list(dates[dates < split]), split, sw))
         if seq.model is not None:
             test = test.merge(seq.scores(list(dates[dates >= split])), on=["topic_id", "asof"], how="left")
             test["lstm"] = test["lstm"].fillna(0.0)
             scorers["lstm"] = "lstm"
             # refit on every as-of date with a known label, for ranking the latest day
+            # The backtest precision comes from the embargoed fit only; this refit (all dates whose label is known)
+            # uses the most recent weeks too and is the model that scores the latest day in main(). Its training info
+            # is recorded separately in backtest.json.
             seq_info["refit_all_dates"] = seq.fit(list(dates))
     res = {}
     for name, col in scorers.items():
@@ -275,6 +298,7 @@ def main() -> None:
     log.info("backtest: %s", json.dumps(bt))
 
     # ---- rank topics as of the latest day: LSTM probability first, rule_score only as a fallback
+    # the latest day has no label yet (its next 7 days are in the future): this is the live forecast
     t = daily["day"].max()
     f = features_at(daily, core_posts(posts), t, cfg["short_window"], cfg["long_window"])
     f["rule_score"] = rule_score(f)
@@ -291,6 +315,7 @@ def main() -> None:
     def num(v):
         return None if pd.isna(v) else round(float(v), 3)
 
+    # 28-day sparkline (t and the 27 days before it), the same length as the configured LSTM lookback (28)
     spark_days = pd.date_range(t - pd.Timedelta(days=27), t, freq="D", tz="UTC")
     ranked = []
     for rank, (tid, r) in enumerate(f.iterrows(), start=1):

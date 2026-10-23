@@ -24,6 +24,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+# Import the collector's own code, so the rules being evaluated are exactly the ones ingestion runs.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "data-collector"))
 
 
@@ -33,11 +34,15 @@ def sample(args) -> None:
     from ingestion.sources import hackernews as hn
 
     cfg = load_config()["ingestion"]["hackernews"]
+    # The sample must contain stories the filter would reject too, otherwise recall cannot be measured.
+    # Note: semantic_threshold_research is not lowered, so low-scoring stories on general research sites are
+    # still dropped before sampling.
     cfg = {**cfg, "semantic_threshold": -1.0}  # score everything; decide the threshold later
     pattern = hn.compile_terms(cfg.get("ai_terms") or hn.DEFAULT_AI_TERMS)
     scorer = hn.SemanticScorer(cfg.get("semantic_anchors") or hn.DEFAULT_ANCHORS,
                                cfg.get("embedding_model", "sentence-transformers/all-MiniLM-L6-v2"))
     rows = []
+    # Same lag as ingestion: sample days just older than window_end_days_ago, whose points have settled.
     day0 = datetime.now(timezone.utc).date() - timedelta(days=cfg.get("window_end_days_ago", 30) + args.days)
     for i in range(args.days):
         d = day0 + timedelta(days=i)
@@ -49,6 +54,7 @@ def sample(args) -> None:
                 rule = "semantic" if (h.get("_score") or 0) >= args.threshold else "rejected"
             rows.append({"day": d.isoformat(), "title": h.get("title"), "url": h.get("url") or "",
                          "points": h.get("points"), "rule": rule, "ai_score": h.get("_score"), "label": ""})
+    # Fixed seed: the labelled sample can be regenerated identically.
     random.Random(42).shuffle(rows)
     rows = rows[: args.n]
     with open(args.out, "w", newline="") as f:
@@ -71,9 +77,11 @@ def score(args) -> None:
 
     print(f"{len(rows)} labelled stories, {sum(y)} AI/ML ({sum(y) / max(len(y), 1):.0%})\n")
     print("| filter | precision | recall | F1 |\n|---|---|---|---|")
+    # "unverified" counts as kept because ingestion keeps it (arXiv lookup failed; better than losing a paper story).
     no_sem = [r["rule"] in ("domain", "arxiv_category", "keyword", "unverified") for r in rows]
     print("| domain + arXiv + keyword | %.2f | %.2f | %.2f |" % pr(no_sem))
     best = None
+    # Grid over the semantic threshold; F1 balances keeping off-topic stories against losing AI/ML ones.
     for th in [x / 100 for x in range(30, 66, 5)]:
         pred = [k or (r["rule"] in ("semantic", "rejected") and float(r["ai_score"] or 0) >= th)
                 for k, r in zip(no_sem, rows)]

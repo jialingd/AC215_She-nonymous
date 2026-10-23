@@ -15,9 +15,16 @@ const AREAS = {
   rl: ["rl", "reward", "policy", "robot", "reinforcement", "ppo", "locomotion"],
   systems: ["mamba", "state space", "inference", "quantized", "latency", "edge", "parallelism", "gpu"],
 };
+// XSS guard: every string from the API (post text, titles, keywords, labels) is scraped public content and goes
+// through esc() before it is put into innerHTML. It escapes & < > " (not '), so it is safe in text and in
+// double-quoted attributes; URLs are escaped but their scheme is not checked.
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// growth_wow from the API is a relative change (0.25 = +25 %)
 const pct = (x) => `${x >= 0 ? "+" : ""}${Math.round(100 * x)}%`;
 
+// All backend calls go through here: relative /api/... URLs, which nginx proxies to the FastAPI container.
+// A non-2xx answer throws "<status> <body>", which the page shows (first stop when debugging; next: the
+// browser network tab and `docker compose logs api`).
 async function get(path, opts) {
   const r = await fetch(API + path, opts);
   if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 200)}`);
@@ -131,6 +138,7 @@ async function topicDetail(id) {
       </div>
     </div>`;
   try {
+    // fetched after the page is rendered: /explain may wait on retrieval and Gemini, so it must not block the page
     const e = await get(`/api/topics/${id}/explain?k=4`);
     document.getElementById("explain").outerHTML =
       `<div class="explain">${esc(e.explanation)}</div><div class="small muted" style="margin:8px 0">retrieval query: “${esc(e.query)}” · LLM: ${esc(e.llm || "not configured")}</div>${e.evidence.map(postHtml).join("")}`;
@@ -141,6 +149,7 @@ async function topicDetail(id) {
 
 // ---------------------------------------------------------------- Screen 3
 let WATCH = new Set();
+// the watchlist is stored in the API process (in-memory), not in the browser
 window.toggleWatch = async (id) => {
   const r = await get(`/api/watchlist/${id}`, { method: WATCH.has(id) ? "DELETE" : "POST" });
   WATCH = new Set(r.topic_ids);
@@ -170,6 +179,7 @@ async function search() {
   const run = async () => {
     const v = document.getElementById("q").value; sessionStorage.setItem("q", v);
     document.getElementById("res").innerHTML = "<p class='muted'>Searching…</p>";
+    // the query is URL-encoded; results are paper chunks from ChromaDB, rendered like posts by postHtml()
     try { const r = await get(`/api/search?q=${encodeURIComponent(v)}&k=8`); document.getElementById("res").innerHTML = `<div class="card">${r.results.map(postHtml).join("")}</div>`; }
     catch (e) { document.getElementById("res").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   };
@@ -179,6 +189,8 @@ async function search() {
 }
 
 // ---------------------------------------------------------------- router
+// Hash routing: the part after # never reaches the server, so nginx only ever serves index.html + app.js;
+// the screen is re-rendered on every hashchange.
 async function route() {
   const h = location.hash || "#/";
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", h === a.getAttribute("href") || (h.startsWith("#/topic") && a.dataset.nav === "dash")));
@@ -191,6 +203,7 @@ async function route() {
     $app.innerHTML = `<p class="err">Could not load data: ${esc(e.message)}</p><p class="muted">Is the pipeline finished? Try <code>just run</code> and check <code>docker compose logs api</code>.</p>`;
   }
 }
+// header: which trends snapshot the API serves right now (the API picks up new pipeline runs by itself)
 get("/health").then((h) => (document.getElementById("dataver").textContent = `data snapshot ${h.trends_snapshot || "–"}`)).catch(() => {});
 window.addEventListener("hashchange", route);
 route();

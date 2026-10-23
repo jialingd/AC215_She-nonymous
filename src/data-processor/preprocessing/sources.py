@@ -47,14 +47,18 @@ def normalize_arxiv(rows: list[dict]) -> pd.DataFrame:
     if df.empty:
         return _empty()
     return pd.DataFrame({
+        # Same id scheme main.py relies on to drop HF daily papers that duplicate an arXiv paper (hf:paper:<arxiv id>).
         "post_id": "arxiv:" + df["id"].astype(str),
         "platform": "arxiv",
         "kind": "paper",
         "community": _str(df, "primary_category").replace("", "arxiv"),
+        # First author only: one author per post, as for HN / HF, for the unique-author signal (hashed in main.py).
         "author_raw": df["authors"].map(_first) if "authors" in df else None,
+        # errors="coerce": an unparsable date becomes NaT and is rejected as bad_timestamp by validate(), not a crash.
         "created_at": pd.to_datetime(df["published"], utc=True, errors="coerce"),
         "title": _str(df, "title"),
         "text": (_str(df, "title") + "\n" + _str(df, "abstract")).str.strip(),
+        # arXiv has no engagement numbers; popularity signals come from HN / HF.
         "score": 0,
         "num_comments": 0,
         "url": _str(df, "url"),
@@ -73,6 +77,7 @@ def normalize_huggingface(rows: list[dict]) -> pd.DataFrame:
         "kind": _str(df, "kind").replace("", "model"),
         "community": "hf/" + _str(df, "kind").replace("", "model"),
         "author_raw": df["author"] if "author" in df else None,
+        # For daily papers this is the day the paper hit the HF feed, not its arXiv date (see the collector README).
         "created_at": pd.to_datetime(df["created_at"], utc=True, errors="coerce"),
         "title": _str(df, "title"),
         "text": (_str(df, "title") + "\n" + _str(df, "text") + "\n" + tags).str.strip(),

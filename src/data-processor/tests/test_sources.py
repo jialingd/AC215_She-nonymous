@@ -1,7 +1,11 @@
+# Tests the arXiv and Hugging Face normalizers in preprocessing.sources (raw records -> warehouse rows).
+# Pure functions on in-memory records: no files, no network, no bucket.
+# Run only this file: just test -k test_sources   (no Docker: just test-local -k test_sources)
 """Normalizers for arXiv and Hugging Face."""
 from preprocessing.sources import POST_COLUMNS, normalize_arxiv, normalize_huggingface
 
 
+# An arXiv record maps to POST_COLUMNS: id arxiv:<id>, community = primary category, first author, parsed date.
 def test_normalize_arxiv():
     df = normalize_arxiv([{"id": "2510.00001", "title": "Diffusion LMs", "abstract": "We study masked diffusion.",
                            "authors": ["Ada", "Bob"], "primary_category": "cs.CL", "published": "2026-10-01T12:00:00Z",
@@ -12,6 +16,7 @@ def test_normalize_arxiv():
     assert r.author_raw == "Ada" and "masked diffusion" in r.text and r.created_at.year == 2026
 
 
+# A Hub record becomes an 'hf' row whose score is the like count and whose text includes the tags.
 def test_normalize_hf():
     h = normalize_huggingface([{"id": "model:org/tiny-vlm", "kind": "model", "title": "org/tiny-vlm",
                                 "text": "A small VLM", "author": "org", "created_at": "2026-10-03",
@@ -19,6 +24,7 @@ def test_normalize_hf():
     assert h.iloc[0].platform == "hf" and h.iloc[0].score == 12 and "image-text-to-text" in h.iloc[0].text
 
 
+# A source with no rows gives an empty frame instead of an error.
 def test_empty_sources_give_empty_frames():
     for f in (normalize_arxiv, normalize_huggingface):
         assert f([]).empty

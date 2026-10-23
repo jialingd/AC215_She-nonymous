@@ -4,11 +4,15 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 D="$ROOT/data"
+# Evidence is taken for the snapshot trends/LATEST points to (the last run that got through trends); with set -e the
+# script stops here if there is none yet. It reads the local ./data copy only (the containers write there before
+# pushing to DATA_BUCKET); for a run made on another machine, `just gcs-pull` first.
 SNAP="$(cat "$D/trends/LATEST")"
 OUT="$ROOT/docs/evidence/$SNAP"
 mkdir -p "$OUT/manifests"
 echo "collecting evidence for snapshot $SNAP -> $OUT"
 
+# Only logs, manifests and small outputs are copied, never .env or secrets/. Check pipeline_run.log before committing.
 # container logs (docker) or file logs (local run)
 if command -v docker >/dev/null && docker compose ps -a >/dev/null 2>&1; then
   docker compose ps -a > "$OUT/docker_compose_ps.txt" || true
@@ -26,6 +30,7 @@ cp "$D/rag/$SNAP/retrieval_examples.json"      "$OUT/" 2>/dev/null || true
 cp "$D"/experiments/*.jsonl                    "$OUT/" 2>/dev/null || true
 
 # small input -> output sample: 3 raw records and what they became
+# Prefer the data-processor uv env (it has pandas / pyarrow); with plain python3 the processed sample is skipped.
 PY_RUN="python3"
 command -v uv >/dev/null && PY_RUN="uv run --project $ROOT/src/data-processor --locked python"
 $PY_RUN - "$D" "$SNAP" "$OUT" <<'PY'

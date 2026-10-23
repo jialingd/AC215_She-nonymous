@@ -30,6 +30,7 @@ from rp_common.embeddings import Embedder
 log = get_logger("api")
 app = FastAPI(title="ResearchPulse API", version="0.2.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+# in-memory placeholder: shared by all users and lost when the container restarts (per-user storage in MS3)
 WATCHLIST: set[int] = set()
 PLATFORMS = ("hn", "arxiv", "hf")  # per-source columns in trends/topic_daily.parquet
 
@@ -39,6 +40,8 @@ _LATEST_CHECKED: dict[str, float] = {}
 
 
 def latest(stage: str) -> str:
+    # With DATA_BUCKET set, the stage's LATEST pointer is re-read from the bucket at most once a minute; a new
+    # snapshot id then changes the lru_cache key of _load() / _retriever(), so new data is served without a restart.
     if remote.enabled() and time.time() - _LATEST_CHECKED.get(stage, 0) > 60:
         try:
             remote.pull_latest(stage)  # a new pipeline run in the bucket is picked up within a minute
@@ -51,6 +54,9 @@ def latest(stage: str) -> str:
     return p.read_text().strip()
 
 
+# Loaded once per snapshot id and kept in memory. topics/ and trends/ share the snapshot id (both stages write
+# under the processed snapshot id). The inner merge keeps only posts that this snapshot's topic model assigned;
+# warehouse/posts.parquet itself is not versioned per snapshot.
 @lru_cache(maxsize=4)
 def _load(snapshot_id: str) -> dict:
     remote.pull(*(f"trends/{snapshot_id}/{f}" for f in ("trends.json", "topic_daily.parquet")),
@@ -73,12 +79,15 @@ def data() -> dict:
 def _retriever(snapshot_id: str):
     remote.pull(f"rag/{snapshot_id}/manifest.json", f"rag/{snapshot_id}/embedder.joblib")
     manifest = json.loads((DATA_ROOT / "rag" / snapshot_id / "manifest.json").read_text())
+    # empty knowledge base: rag wrote collection_name=None -> retrieve() returns [] and /explain says so
     if not manifest["params"].get("collection_name"):
         return None  # the knowledge base was empty when rag ran: no papers to retrieve yet
     import chromadb
 
     cfg = load_config()["rag"]
     emb = Embedder(cfg["embedding_backend"], cfg["embedding_model"])
+    # same backend / model as the indexer (rag config): queries must live in the same vector space as the chunks.
+    # load() is a no-op for fastembed and restores the fitted TF-IDF+SVD model for the tfidf backend.
     emb.load(DATA_ROOT / "rag" / snapshot_id / "embedder.joblib")
     host = os.environ.get("CHROMA_HOST")
     client = (chromadb.HttpClient(host=host, port=int(os.environ.get("CHROMA_PORT", "8000"))) if host
@@ -94,6 +103,8 @@ def retrieve(q: str, k: int = 5, topic_id: int | None = None) -> list[dict]:
     where = {"topic_id": topic_id} if topic_id is not None else None
     res = col.query(query_embeddings=[emb.embed([q])[0].tolist()], n_results=k, where=where,
                     include=["documents", "metadatas", "distances"])
+    # cosine distance -> similarity; metadata uses the post fields (platform, community, day, url) so the frontend
+    # renders papers and posts with the same code
     return [{"similarity": round(1 - d, 4), "text": doc, **md}
             for doc, md, d in zip(res["documents"][0], res["metadatas"][0], res["distances"][0])]
 
@@ -169,10 +180,13 @@ def explain(topic_id: int, k: int = 5):
         raise HTTPException(404, "unknown topic")
     meta = d["topics"][topic_id]
     trend = next((t for t in d["trends"]["topics"] if t["topic_id"] == topic_id), {})
+    # retrieval query built from the topic's top-5 c-TF-IDF keywords
     query = f"Why are researchers discussing {' '.join(meta['keywords'][:5])}?"
     # evidence = papers from the knowledge base (NeurIPS / ICML / ICLR), not the social posts
     evidence = retrieve(query, k=k)
     key = os.environ.get("GEMINI_API_KEY")
+    # No GEMINI_API_KEY (default in MS2): a template answer from the trend stats, no network call, "llm": None.
+    # The key is only read from the environment and sent as a request header; it is never logged or returned.
     if not key:
         text = (f"[LLM not configured - placeholder] Topic '{meta['label']}' has {trend.get('volume_7d', '?')} posts "
                 f"in the last 7 days ({100 * trend.get('growth_wow', 0):+.0f}% week-over-week) from "
@@ -185,6 +199,7 @@ def explain(topic_id: int, k: int = 5):
                 "explanation": "No papers in the knowledge base yet (add files to data/kb/raw/), so there is no "
                                "evidence to ground an explanation."}
     prompt = (
+        # grounding: the model may only use the retrieved papers and must cite them as [n] (numbered like `evidence`)
         "You explain emerging AI/ML research trends. Using ONLY the evidence papers, write 3-4 sentences: "
         "what the topic is and why activity around it is rising. Cite papers as [1], [2].\n\n"
         f"Topic keywords: {', '.join(meta['keywords'])}\nTrend stats: {json.dumps({k: trend.get(k) for k in ('volume_7d', 'growth_wow', 'unique_authors_7d', 'cross_platform')})}\n\n"
@@ -193,6 +208,8 @@ def explain(topic_id: int, k: int = 5):
     model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
     r = httpx.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                    headers={"x-goog-api-key": key}, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=60)
+    # a Gemini error is not turned into the template answer: it surfaces as a 500 and the app shows
+    # "explanation unavailable"
     r.raise_for_status()
     text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
     return {"topic_id": topic_id, "query": query, "explanation": text, "llm": model, "evidence": evidence}

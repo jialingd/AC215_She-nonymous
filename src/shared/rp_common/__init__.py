@@ -12,6 +12,9 @@ from rp_common.versioning import (
     stage_dir,
     write_manifest,
 )
+# remote and embeddings are deliberately not re-exported: callers import them explicitly
+# (`from rp_common import remote`, `from rp_common.embeddings import Embedder`), so importing rp_common alone
+# needs only pyyaml / google-cloud-storage from its pyproject (embeddings needs numpy, not a dependency here).
 from rp_common.config import load_config
 
 __all__ = [

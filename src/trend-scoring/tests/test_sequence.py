@@ -1,3 +1,7 @@
+# Tests trends.sequence, the shared LSTM scorer: labels, input windows, the train/test embargo, a tiny training run.
+# Uses a small synthetic topic x day table built in memory (_daily); no warehouse files, no bucket, no network.
+# The training test is skipped if JAX is not installed.
+# Run only this file: just test -k test_sequence   (no Docker: just test-local -k test_sequence)
 """Global sequence model (LSTM shared by all topics): data windows, labels, and a tiny training run."""
 import numpy as np
 import pandas as pd
@@ -20,6 +24,7 @@ def _daily(n_days=60, seed=0):
     return pd.DataFrame(rows)
 
 
+# The vectorised LSTM labels must equal main.future_label (same 'will grow' definition for every scorer).
 def test_labels_match_main_future_label():
     daily = _daily()
     topics, days, X, vol = topic_tensor(daily)
@@ -30,6 +35,7 @@ def test_labels_match_main_future_label():
     assert np.isnan(y[:, -1]).all()  # last days have no observed future
 
 
+# Lookback windows have shape [days*topics, lookback, features] and are zero-padded before the first day.
 def test_windows_shape_and_padding():
     X = np.arange(2 * 5 * 1, dtype=np.float32).reshape(2, 5, 1)
     w = windows(X, [0, 4], lookback=3)
@@ -38,6 +44,7 @@ def test_windows_shape_and_padding():
     assert w[3, :, 0].tolist() == [7, 8, 9]       # topic 1, days 2..4
 
 
+# Embargo: a training date is kept only if its 7-day label window ends before the test period (no leakage).
 def test_embargo_keeps_train_labels_out_of_test_period():
     dates = pd.date_range("2026-01-01", periods=30, freq="D", tz="UTC")
     split = dates[20]
@@ -45,6 +52,7 @@ def test_embargo_keeps_train_labels_out_of_test_period():
     assert kept[-1] == dates[12]
 
 
+# Smoke test: a few epochs train, and scores for 6 topics x 5 days are probabilities in [0, 1].
 def test_lstm_trains_and_scores():
     pytest.importorskip("jax")
     daily = _daily(n_days=80)

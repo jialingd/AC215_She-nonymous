@@ -39,6 +39,8 @@ from rp_common import (
 from rp_common.embeddings import Embedder
 
 log = get_logger("topic_model")
+# Bumped by hand when the topic-model logic changes; written into manifest.json params so every topics/<sid>
+# snapshot records which code produced it (v0.3 = the "fast" model: embed_max_chars, fit_sample, embedding cache).
 MODEL_VERSION = "topics-baseline-v0.3"
 EMBED_CHUNK = 5000         # log progress every this many posts
 EMBED_CHECKPOINT = 50000   # save (and push) the embedding cache every this many new posts
@@ -48,6 +50,8 @@ EMBED_CHECKPOINT = 50000   # save (and push) the embedding cache every this many
 def _save_cache(path: Path, rel: str, ids: list[str], vecs: np.ndarray) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.stem + ".tmp.npz")
+    # float16 halves the cache size (bucket transfer); vectors are cast back to float32 when read.
+    # Write to a temp file and rename, so an interrupted run never leaves a half-written cache.
     np.savez(tmp, ids=np.asarray(ids), vecs=vecs.astype(np.float16))
     tmp.replace(path)
     remote.push(rel)
@@ -71,6 +75,8 @@ def embed_cached(embedder: Embedder, post_ids: list[str], texts: list[str], max_
 
     if embedder.backend != "fastembed":  # tfidf is refit on the corpus every run: nothing to cache
         return run(texts)
+    # The cache file name contains the model name and embed_max_chars: changing either one in configs/pipeline.yaml
+    # starts a new cache instead of mixing vectors of different models / text lengths.
     key = re.sub(r"[^A-Za-z0-9]+", "-", embedder.name).strip("-") + f"_c{max_chars or 'all'}"
     rel = f"cache/embeddings/{key}.npz"
     path = DATA_ROOT / rel
@@ -85,6 +91,7 @@ def embed_cached(embedder: Embedder, post_ids: list[str], texts: list[str], max_
     log.info("embedding cache %s: %d of %d posts cached, %d to embed", rel, len(post_ids) - len(missing),
              len(post_ids), len(missing))
 
+    # EMBED_CHECKPOINT is a multiple of EMBED_CHUNK, so run() calls this every 50k newly embedded posts.
     def checkpoint(done: int, new: np.ndarray) -> None:
         ids = old_ids + [post_ids[i] for i in missing[:done]]
         _save_cache(path, rel, ids, new if old_vecs is None else np.vstack([old_vecs, new.astype(np.float16)]))
@@ -117,6 +124,9 @@ def build_topic_model(clustering: str, cfg: dict, n_docs: int):
         from hdbscan import HDBSCAN
         from umap import UMAP
 
+        # Values from configs/pipeline.yaml -> topic_model: n_neighbors=15, n_components=5. min_dist=0 packs similar
+        # posts tightly (better for clustering than for plotting); cosine suits sentence embeddings. n_neighbors is
+        # capped for tiny inputs (unit tests).
         dim_model = UMAP(
             n_neighbors=min(cfg["umap_n_neighbors"], n_docs - 1),
             n_components=cfg["umap_n_components"],
@@ -125,6 +135,8 @@ def build_topic_model(clustering: str, cfg: dict, n_docs: int):
             random_state=cfg["random_state"],
         )
         cluster_model = HDBSCAN(
+            # min_topic_size=15 (config) = smallest cluster HDBSCAN keeps; prediction_data=True is required so that
+            # transform() can assign posts that were not in the fit sample.
             min_cluster_size=cfg["min_topic_size"], metric="euclidean",
             cluster_selection_method="eom", prediction_data=True,
         )
@@ -144,6 +156,7 @@ def build_topic_model(clustering: str, cfg: dict, n_docs: int):
         vectorizer_model=vectorizer,
         ctfidf_model=ClassTfidfTransformer(reduce_frequent_words=True),
         top_n_words=cfg["top_n_words"],
+        # no per-document probability matrix (slow with HDBSCAN on large data), so doc_topics has no topic_prob
         calculate_probabilities=False,
         verbose=False,
     )
@@ -158,6 +171,7 @@ def evaluate(topics: np.ndarray, embeddings: np.ndarray, keywords: dict[int, lis
         "outlier_fraction": round(float(1 - mask.mean()), 4),
     }
     if m["n_topics"] >= 2 and mask.sum() > m["n_topics"]:
+        # silhouette is O(n^2): computed on a fixed-seed sample of at most 5,000 non-outlier posts
         m["silhouette_cosine"] = round(float(silhouette_score(embeddings[mask], topics[mask], metric="cosine",
                                                           sample_size=min(5000, int(mask.sum())), random_state=42)), 4)
     words = [w for k, ws in keywords.items() if k != -1 for w in ws[:10]]
@@ -188,6 +202,7 @@ def fit_variant(name: str, clustering: str, cfg: dict, docs: list[str], emb: np.
     if sampled:
         # fit on a random sample of the eligible posts (fast, small memory), then assign EVERY post with the
         # fitted model
+        # seeded with random_state (42) so the same warehouse gives the same sample and topics
         idx = np.sort(np.random.default_rng(cfg["random_state"]).choice(pool, k, replace=False))
         tm.fit([docs[i] for i in idx], embeddings=emb[idx])
         topics = np.asarray(tm.transform(docs, embeddings=emb)[0])
@@ -237,6 +252,8 @@ def main() -> None:
     log.info("embedded %d docs with %s (%s) dim=%d in %.1fs", len(docs), embedder.backend, embedder.name,
              emb.shape[1], time.time() - t0)
 
+    # The variant configured in pipeline.yaml is the stage output; with TOPIC_EXPERIMENTS=1 the extra grid variants
+    # are only logged to experiments/topic_model.jsonl ("selected": false) for comparison (docs/experiments.md).
     primary = f"{cfg['clustering']}_mts{cfg['min_topic_size']}"
     variants = {primary: (cfg["clustering"], cfg)}
     if os.environ.get("TOPIC_EXPERIMENTS") == "1":
@@ -273,6 +290,8 @@ def main() -> None:
             result = (tm, topics, keywords, metrics)
 
     tm, topics, keywords, metrics = result
+    # Note: the topic model is fitted on posts from ALL dates, so the trends backtest inherits look-ahead from the
+    # topic definitions (listed as a known limit in docs/experiments.md).
     posts = posts.assign(topic_id=topics)
     doc_topics = posts[["post_id", "topic_id"]]
     doc_topics.to_parquet(out_dir / "doc_topics.parquet", index=False)
@@ -307,6 +326,7 @@ def main() -> None:
         m.add_file(out_dir / fname, rows=rows)
     m.metrics = {**metrics, "n_docs": len(docs), "embedding_dim": int(emb.shape[1])}
     write_manifest(m)
+    # LATEST is moved only after the manifest is written, so downstream stages never see a half-finished snapshot
     set_latest("topics", snapshot_id)
     remote.push(f"topics/{snapshot_id}", "experiments/topic_model.jsonl", "topics/LATEST")
     log.info("done. %d topics. top: %s", metrics["n_topics"],

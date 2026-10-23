@@ -1,12 +1,17 @@
 # ResearchPulse – common commands (https://just.systems). Run `just` to list them.
 # Install just: `sudo apt install just` (Ubuntu 24.04), `brew install just`, or `uv tool install rust-just`.
 
+# just does not read .env itself: docker compose reads it (env_file -> container env vars, and ${...} substitution
+# in the compose files) and the shell scripts source it explicitly, so .env values (API keys) are not exported
+# into every recipe's shell. GIT_COMMIT is exported to all recipes; docker-compose.yml forwards it to the pipeline
+# containers, which record it in each manifest (code_version.git_commit) to tie a data snapshot to the code.
 set dotenv-load := false
 set positional-arguments := false
 
 export GIT_COMMIT := `git rev-parse --short HEAD 2>/dev/null || echo unknown`
 compose := "docker compose"
 pipeline := "ingestion preprocessing topic_model trends rag"
+# `tested` = stages whose tests/ folder is copied into their image (topic_model's is not; api has none).
 tested := "ingestion preprocessing rag trends"
 
 # list all recipes
@@ -18,6 +23,10 @@ setup:
     @test -f .env || (cp .env.example .env && echo "created .env - add your API keys")
     @mkdir -p data/logs data/kb/raw secrets
 
+# `up --build -d` rebuilds only what changed (Docker layer cache: dependency layers are reused) and lets compose
+# start services in depends_on order. `compose wait` blocks until the pipeline containers exit; `|| true` makes
+# sure `ps -a` is printed even when a stage failed: a non-zero "Exited (n)" there points to `just logs <stage>`.
+
 # ONE COMMAND: build all images, run the pipeline end-to-end, start api + frontend
 run: setup
     {{compose}} up --build -d
@@ -26,10 +35,15 @@ run: setup
     @{{compose}} ps -a
     @printf "\nApp:      http://localhost:${FRONTEND_PORT:-8080}\nAPI docs: http://localhost:8000/docs\n"
 
+# Runs the five stages in the foreground (compose also starts chromadb, which rag depends on); restarting api
+# afterwards clears its in-memory caches so it serves the new snapshot right away. This is what the cron job runs.
+
 # re-run only the data/model pipeline (new snapshot), keep the app running
 pipeline: setup
     {{compose}} up --build {{pipeline}}
     {{compose}} restart api
+
+# --no-deps: do not (re)run the pipeline stages api depends on; useful after a VM reboot or for frontend debugging.
 
 # start only chromadb + api + frontend on the existing data
 app: setup
@@ -51,6 +65,8 @@ evidence:
 stop:
     {{compose}} down
 
+# Debugging tip: the leading `-` on the first command lets the recipe continue if those containers are not running.
+
 # delete the LOCAL generated data incl. the HN / arXiv "days done" state (keeps data/kb and data/external;
 # afterwards run `just import-arxiv` again before the next pipeline). With DATA_BUCKET set, the
 # next run pulls everything back from the bucket; to really start over also empty the bucket prefix
@@ -61,9 +77,16 @@ reset-data:
     docker run --rm -v "$PWD/data:/data" python:3.12-slim sh -c 'cd /data && rm -rf raw processed warehouse topics trends rag experiments chroma chroma_server logs state'
     @echo "data reset - run: just pipeline"
 
+# Needed after any dependency change in a pyproject.toml: the Dockerfiles run `uv sync --locked`, which fails the
+# build on a stale lock. Commit the updated uv.lock files.
+
 # refresh uv.lock for every container
 lock:
     for s in {{pipeline}} api; do (cd $(bash scripts/service_dir.sh $s) && uv lock); done
+
+# Tests run in the same image and venv as production (`--no-sync` leaves the image's venv untouched, `--with pytest`
+# adds pytest temporarily). --no-deps: no upstream stages, -T: no TTY (works under cron / CI).
+# Exit code 5 = "no tests collected" and is accepted; any other failure stops the loop.
 
 # unit tests INSIDE the containers (rebuilds them); filter with: just test -k confidence
 test *args: setup
@@ -73,6 +96,8 @@ test *args: setup
 # same unit tests without Docker (each service in its own uv venv)
 test-local *args:
     for s in {{tested}}; do echo "== $s"; (cd $(bash scripts/service_dir.sh $s) && uv run --locked --with pytest pytest -q tests {{args}}); rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ] || exit $rc; done
+
+# Both import recipes pin preprocessing to the snapshot the importer just wrote (SNAPSHOT_ID=$(cat data/raw/LATEST)).
 
 # ONE-OFF: import the arXiv history CSV (data/external/arxiv/history_v1/, else pulled from DATA_BUCKET) as a raw
 # snapshot, mark 2023-09-01..2026-09-01 done for the nightly arXiv collector, and preprocess it into the
@@ -105,6 +130,11 @@ eval-hn-sample days="3":
 # precision / recall of the HN AI/ML filter on the labelled sample (fill the `label` column first)
 eval-hn-score:
     cd src/data-collector && uv run python ../../scripts/eval_hn_filter.py score ../../docs/hn_filter_sample.csv
+
+# Cloud access: these recipes run gcloud / docker on the host with the developer's own `gcloud auth login`.
+# The only GCP resource the containers use is the Cloud Storage bucket, through the service-account key or the VM's
+# service account (see docker-compose.yml); the optional Gemini call uses GEMINI_API_KEY from .env.
+# No credentials are stored in the repo.
 
 # ---- GCP: Artifact Registry (container images) + Cloud Storage (data & model artifacts) ----
 # Settings come from .env: GCP_PROJECT, GCP_REGION, GAR_REPO, DATA_BUCKET. See scripts/README.md.

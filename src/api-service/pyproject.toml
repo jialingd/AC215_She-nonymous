@@ -1,8 +1,14 @@
+# One pyproject.toml + uv.lock per container (uv project): each image installs only what its stage needs, and the
+# Dockerfile installs it with `uv sync --locked` from the committed uv.lock (exact, reproducible versions).
+# After changing dependencies run `just lock` (uv lock for every service) and commit uv.lock, or the build fails.
+# Run this stage without Docker: cd src/api-service && uv run --locked rp-api   (or scripts/run_local.sh api)
 [project]
 name = "rp-api"
 version = "0.2.0"
 description = "ResearchPulse api container"
 requires-python = ">=3.10"
+# FastAPI + uvicorn serve the REST API; chromadb + fastembed query the RAG index; httpx calls the optional
+# Gemini API (key only from the GEMINI_API_KEY env var, never in code).
 dependencies = [
     "rp-common",
     "fastapi>=0.115",
@@ -15,12 +21,18 @@ dependencies = [
     "httpx>=0.27",
 ]
 
+# Console script = the Dockerfile's CMD (rp-api -> api.main:main).
 [project.scripts]
 rp-api = "api.main:main"
 
+# rp-common is not on PyPI: uv takes it from the local src/shared folder (editable), so every stage shares the
+# same snapshot/manifest, config, logging and GCS code. The Dockerfile copies src/shared to /app/src/shared,
+# which keeps this relative path valid inside the image.
 [tool.uv.sources]
 rp-common = { path = "../shared", editable = true }
 
+# hatchling builds the stage as a package so uv can install it and register the console script;
+# the wheel contains only the stage's own code folder (packages below).
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

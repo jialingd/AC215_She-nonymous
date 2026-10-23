@@ -43,6 +43,8 @@ def topic_tensor(daily: pd.DataFrame) -> tuple[np.ndarray, pd.DatetimeIndex, np.
 
     volume = mat("posts")
     share = volume / np.maximum(volume.sum(axis=0, keepdims=True), 1.0)
+    # F = 7 features per (topic, day): log volume, log engagement, log unique authors, share, log hn / arxiv / hf.
+    # log1p compresses heavy-tailed counts; "hf" is the attention-only signal (not part of volume / label).
     feats = [np.log1p(volume), np.log1p(np.maximum(mat("engagement"), 0)), np.log1p(mat("unique_authors")), share]
     feats += [np.log1p(mat(p)) for p in PLATFORMS]
     return topics, days, np.stack(feats, axis=-1).astype(np.float32), volume
@@ -55,6 +57,7 @@ def future_labels(volume: np.ndarray, sw: int, ratio: float, min_posts: int) -> 
     """
     T, D = volume.shape
     c = np.concatenate([np.zeros((T, 1), np.float32), np.cumsum(volume, axis=1)], axis=1)  # c[:, k] = sum[0:k]
+    # the last sw days stay NaN (future window not observed) and are dropped by SequenceScorer._xy()
     y = np.full((T, D), np.nan, dtype=np.float32)
     for i in range(D - sw):
         cur = c[:, i + 1] - c[:, max(0, i + 1 - sw)]
@@ -69,6 +72,8 @@ def windows(X: np.ndarray, day_idx: list[int], lookback: int) -> np.ndarray:
     Returns [len(day_idx) * T, lookback, F], ordered day-major (all topics of day_idx[0], then day_idx[1], ...).
     """
     T, D, F = X.shape
+    # The window for day i covers days i-lookback+1 .. i (inclusive), i.e. only data up to the as-of date.
+    # Shape per as-of date: [T topics, lookback=28, F=7]; stacked over dates -> [dates * T, 28, 7].
     pad = np.concatenate([np.zeros((T, lookback - 1, F), X.dtype), X], axis=1)
     return np.concatenate([pad[:, i:i + lookback, :] for i in day_idx], axis=0)
 
@@ -84,6 +89,7 @@ class LSTMClassifier:
 
         H = self.hidden
         k1, k2, k3 = jax.random.split(key, 3)
+        # uniform(-1/sqrt(H), 1/sqrt(H)) init (the usual LSTM default); the 4H columns are the gates i, f, g, o
         s = 1.0 / np.sqrt(H)
         b = np.zeros(4 * H, np.float32)
         b[H:2 * H] = 1.0  # forget-gate bias 1: remember by default
@@ -108,6 +114,7 @@ class LSTMClassifier:
             return (h, c), None
 
         zeros = jnp.zeros((x.shape[0], H))
+        # scan over time: x is [batch, lookback, F] -> [lookback, batch, F]; only the last hidden state is used
         (h, _), _ = jax.lax.scan(cell, (zeros, zeros), jnp.swapaxes(x, 0, 1))
         return (h @ p["wo"] + p["bo"])[:, 0]
 
@@ -116,6 +123,8 @@ class LSTMClassifier:
         import jax.numpy as jnp
         import optax
 
+        # per-feature standardisation fitted on the TRAINING windows only and reused in predict_proba(), so test
+        # statistics never leak into training (recomputed when the model is refit on all dates)
         self.mu = X.reshape(-1, X.shape[-1]).mean(0)
         self.sd = X.reshape(-1, X.shape[-1]).std(0) + 1e-6
         Xn = ((X - self.mu) / self.sd).astype(np.float32)
@@ -127,6 +136,7 @@ class LSTMClassifier:
 
         def loss_fn(p, xb, yb):
             z = self._logits(p, xb)
+            # weight 1 for negatives, pos_weight for positives -> both classes contribute equally to the loss
             return jnp.mean(optax.sigmoid_binary_cross_entropy(z, yb) * (1 + (pos_weight - 1) * yb))
 
         @jax.jit
@@ -141,6 +151,8 @@ class LSTMClassifier:
         for _ in range(self.epochs):
             order = rng.permutation(n)
             losses = []
+            # the last partial batch is dropped (a different one each epoch because of the shuffle); no validation set
+            # or early stopping: epochs=20 is a fixed default (configs/pipeline.yaml -> trends.sequence_model)
             for k in range(0, n - n % bs if n >= bs else n, bs):  # fixed batch shape -> one jit compile
                 idx = order[k:k + bs]
                 params, state, loss = step(params, state, Xn[idx], y[idx].astype(np.float32))
@@ -172,6 +184,7 @@ class SequenceScorer:
         idx = [self.day_pos[d] for d in dates if d in self.day_pos]
         Xw = windows(self.X, idx, self.lookback)
         y = np.concatenate([self.y[:, i] for i in idx]) if idx else np.zeros(0)
+        # drop (topic, date) pairs whose label is unknown (future window not fully observed)
         keep = ~np.isnan(y)
         return Xw[keep], y[keep]
 
@@ -196,6 +209,7 @@ class SequenceScorer:
         dates = [d for d in dates if d in self.day_pos]
         if self.model is None or not dates:
             return pd.DataFrame(columns=["topic_id", "asof", "lstm"])
+        # windows() is day-major, so tile(topics) / repeat(dates) below line up with the rows of p
         p = self.model.predict_proba(windows(self.X, [self.day_pos[d] for d in dates], self.lookback))
         return pd.DataFrame({"topic_id": np.tile(self.topics, len(dates)),
                              "asof": pd.DatetimeIndex(dates).repeat(len(self.topics)), "lstm": p})

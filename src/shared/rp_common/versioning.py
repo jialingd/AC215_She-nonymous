@@ -29,11 +29,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+# Read once at import time. docker-compose sets /app/data (the mounted ./data, i.e. the local bucket cache);
+# scripts/run_local.sh sets <repo>/data.
 DATA_ROOT = Path(os.environ.get("DATA_ROOT", "/app/data"))
 
 
 def new_snapshot_id() -> str:
     """e.g. 20261013T153000Z-a1b2c3"""
+    # Why this format: a UTC timestamp sorts chronologically and is readable in bucket listings; the random
+    # 6-hex suffix avoids a clash if two runs start in the same second. Ingestion creates the id and every
+    # downstream stage reuses it, so one id names one end-to-end run across all stage folders.
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     return f"{ts}-{secrets.token_hex(3)}"
 
@@ -45,6 +50,8 @@ def stage_dir(stage: str, snapshot_id: str, root: Path | None = None) -> Path:
 
 
 def set_latest(stage: str, snapshot_id: str, root: Path | None = None) -> None:
+    # Callers move LATEST only after the stage's outputs and manifest are written (and push the snapshot
+    # folder before LATEST), so a downstream stage never follows the pointer to a half-written snapshot.
     (root or DATA_ROOT).joinpath(stage, "LATEST").write_text(snapshot_id + "\n")
 
 
@@ -54,6 +61,7 @@ def resolve_snapshot(stage: str, root: Path | None = None) -> str:
     if pinned:
         return pinned
     latest = (root or DATA_ROOT) / stage / "LATEST"
+    # Fail loudly rather than guess: no upstream snapshot means the stages ran out of order.
     if not latest.exists():
         raise FileNotFoundError(
             f"No snapshot found for stage '{stage}' ({latest}). Run the upstream stage first "
@@ -63,6 +71,8 @@ def resolve_snapshot(stage: str, root: Path | None = None) -> str:
 
 
 def file_sha256(path: Path) -> str:
+    # SHA-256 content fingerprint recorded in manifests (chunked read keeps memory flat for big parquet files);
+    # unlike the MD5 used for bucket sync, this is what proves which exact bytes a stage produced or consumed.
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
@@ -81,6 +91,8 @@ class Manifest:
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     code_version: dict[str, str] = field(
         default_factory=lambda: {
+            # IMAGE_VERSION is set in each Dockerfile; GIT_COMMIT is exported by the justfile and passed through
+            # docker-compose. Together with params and parents this ties every output to its code and data.
             "image_version": os.environ.get("IMAGE_VERSION", "dev"),
             "git_commit": os.environ.get("GIT_COMMIT", "unknown"),
         }
@@ -102,6 +114,7 @@ class Manifest:
             {
                 "stage": stage,
                 "snapshot_id": snapshot_id,
+                # Lineage: copy the upstream file hashes, so a later change to an upstream snapshot would be detectable.
                 "files": {f["name"]: f["sha256"] for f in parent.get("files", [])},
             }
         )

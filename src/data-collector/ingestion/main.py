@@ -45,6 +45,8 @@ log = get_logger("ingestion")
 # --------------------------------------------------------------------------- helpers
 def write_jsonl(rows: Iterable[dict], path: Path) -> int:
     """Write records, dropping duplicate ids within the snapshot. Returns rows written."""
+    # Streams the collector's generator straight to disk, so a multi-year backfill is never held in memory.
+    # Dedup by id because overlapping queries can return a record twice (e.g. HF daily feed + keyword search).
     seen, n = set(), 0
     with open(path, "w") as f:
         for r in rows:
@@ -54,6 +56,7 @@ def write_jsonl(rows: Iterable[dict], path: Path) -> int:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
             n += 1
     if n == 0:
+        # No empty files: "file exists" means "source returned data" for the manifest and for preprocessing.
         path.unlink(missing_ok=True)
     return n
 
@@ -61,6 +64,7 @@ def write_jsonl(rows: Iterable[dict], path: Path) -> int:
 def _count_lines(path: Path) -> int:
     if not path.exists():
         return 0
+    # Used after a failure: counts the rows the generator had already streamed to disk before the exception.
     with open(path) as f:
         return sum(1 for line in f if line.strip())
 
@@ -88,6 +92,8 @@ def collect_real(cfg: dict, mode: str, out_dir: Path, m: Manifest) -> tuple[dict
             if n:
                 m.add_file(out_dir / f"{name}.jsonl", rows=n)
                 total += n
+            # The per-source status (api / partial / failed / empty / not_implemented) goes into manifest params, so a
+            # degraded run is visible in the lineage instead of silently looking complete.
             sources[name] = "partial" if n else "failed"
             continue
         if n:
@@ -105,15 +111,25 @@ def main() -> None:
     mode = os.environ.get("INGESTION_MODE", cfg.get("mode", "auto"))
     if mode not in ("auto", "api"):
         raise SystemExit(f"unknown INGESTION_MODE={mode!r} (use auto or api)")
+    # Ingestion is the only stage that creates the snapshot id; all later stages reuse it. Raw data from live
+    # APIs cannot be re-fetched identically, so reproducibility comes from keeping raw/<sid> frozen in the bucket
+    # and re-running downstream stages with SNAPSHOT_ID=<sid>.
     snapshot_id = os.environ.get("SNAPSHOT_ID") or new_snapshot_id()
     out_dir = stage_dir("raw", snapshot_id)
     log.info("snapshot_id=%s mode=%s data_root=%s", snapshot_id, mode, DATA_ROOT)
+    # The whole ingestion config (filters, thresholds, windows) is recorded with the data it produced.
     m = Manifest(snapshot_id=snapshot_id, stage="raw", params={"mode": mode, **cfg})
 
+    # state/ holds the per-source "days done" files (hackernews / arxiv / huggingface _days.json). The bucket copy is
+    # authoritative, so a fresh container or VM continues the incremental collection instead of re-backfilling.
     remote.pull("state")  # which HN days are already collected (incremental runs)
     try:
         sources, total = collect_real(cfg, mode, out_dir, m)
     finally:
+        # Collectors mark a day done only after its rows have been yielded and written (e.g. HN mark_done after
+        # `yield from records`), so pushing the state even on failure lets the next night resume where this one stopped.
+        # If collect_real raises (mode=api), the code below never runs: no manifest, no LATEST, non-zero exit, and
+        # docker-compose's service_completed_successfully keeps the downstream stages from starting.
         remote.push("state")  # keep the progress of a long backfill even if a source fails
     if total == 0:
         # e.g. a nightly HN run where every day in the window is already stored: downstream stages keep
@@ -123,6 +139,8 @@ def main() -> None:
     m.params["sources"] = sources
     m.metrics = {f["name"]: f["rows"] for f in m.files}
     write_manifest(m)
+    # Order matters: manifest first, then LATEST; the push uploads the snapshot folder before raw/LATEST, so
+    # the bucket pointer never references a snapshot that is not fully uploaded.
     set_latest("raw", snapshot_id)
     remote.push(f"raw/{snapshot_id}", "raw/LATEST")
     log.info("done. raw snapshot %s sources=%s -> %s", snapshot_id, sources, out_dir)

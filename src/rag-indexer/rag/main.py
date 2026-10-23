@@ -82,6 +82,8 @@ def chunk_text(text: str, chunk_words: int, overlap: int) -> list[str]:
     words = text.split()
     if len(words) <= chunk_words:
         return [text]
+    # chunk_words=200, chunk_overlap=40 (configs/pipeline.yaml -> rag): an abstract (~150-250 words) is usually one
+    # chunk; longer texts advance by 160 words, and the 40 shared words keep context across a chunk boundary.
     step = chunk_words - overlap
     return [" ".join(words[i:i + chunk_words]) for i in range(0, max(len(words) - overlap, 1), step)]
 
@@ -137,6 +139,7 @@ def normalize_papers(df: pd.DataFrame, default_venue: str) -> pd.DataFrame:
     out["year"] = out["year"].fillna(out["published"].dt.year).astype("Int64")
     missing_id = out["paper_id"].isin(["", "None", "nan"])
     out.loc[missing_id, "paper_id"] = [
+        # id from the title hash: stable across runs, so chunk ids (and the fingerprint) do not change
         "kb-" + hashlib.sha1(t.lower().encode()).hexdigest()[:12] for t in out.loc[missing_id, "title"]
     ]
     out = out[(out["title"].str.len() > 0) & (out["abstract"].str.len() >= 40)]
@@ -187,6 +190,7 @@ def make_chunks(papers: pd.DataFrame, cfg: dict) -> pd.DataFrame:
         day = (p.published.date().isoformat() if pd.notna(p.published)
                else (f"{int(p.year)}-01-01" if pd.notna(p.year) else ""))
         year = int(p.year) if pd.notna(p.year) else 0
+        # the title is embedded together with the abstract: it is the densest summary of the paper
         text = f"{p.title}. {p.abstract}"
         for i, c in enumerate(chunk_text(text, cfg["chunk_words"], cfg["chunk_overlap"])):
             rows.append({
@@ -211,6 +215,9 @@ def fingerprint(files: list[Path], cfg: dict, embedding: str) -> str:
     h = hashlib.sha256()
     for f in files:
         h.update(f"{f.name}:{file_sha256(f)}\n".encode())
+    # Fingerprint = KB file names + contents + chunking / collection / venue settings + embedding model. Equal to
+    # the previous run's kb_fingerprint -> the existing Chroma collection is reused instead of re-embedding.
+    # (Changes to the chunking code itself are not part of it.)
     h.update(json.dumps({k: cfg.get(k) for k in ("chunk_words", "chunk_overlap", "collection", "venues")},
                         sort_keys=True).encode())
     h.update(embedding.encode())
@@ -240,6 +247,7 @@ def chroma_client():
 
 
 def collection_name(base: str, embedder: Embedder) -> str:
+    # the embedding model is part of the name, so vectors of different models never end up in one collection
     return re.sub(r"[^a-zA-Z0-9_-]", "_", f"{base}_{embedder.name}")[:60]
 
 
@@ -296,6 +304,8 @@ def main() -> None:
 
     prev = previous_run()
     col, reused_from = None, None
+    # Reuse only if the fingerprint matches AND the collection still holds exactly as many chunks (it may have
+    # been wiped, e.g. a new Chroma volume). A rerun on the same snapshot id always rebuilds.
     if prev and prev.get("metrics", {}).get("kb_fingerprint") == fp and prev["snapshot_id"] != snapshot_id:
         try:
             col = client.get_collection(name)
@@ -326,6 +336,8 @@ def main() -> None:
         except Exception:  # noqa: BLE001
             pass
         col = client.create_collection(
+            # embedding_function=None: we pass our own vectors, so queries must be embedded with the same Embedder
+            # (the api builds it from the same rag config). hnsw:space=cosine -> distance = 1 - cosine similarity.
             name, embedding_function=None,
             metadata={"hnsw:space": "cosine", "snapshot_id": snapshot_id, "embedding": embedder.name},
         )
@@ -341,6 +353,9 @@ def main() -> None:
 
     # ---- end-to-end retrieval demo: query -> embedding -> top-k chunks (+ metadata)
     examples = []
+    # Example: "What is known about diffusion models for text generation?" (config example_queries) is embedded
+    # with MiniLM, Chroma returns the top_k=5 nearest chunks with venue / year / url metadata, and the hits are
+    # saved in retrieval_examples.json (results of a real run: docs/rag.md).
     for q in cfg["example_queries"]:
         res = col.query(query_embeddings=[embedder.embed([q])[0].tolist()], n_results=cfg["top_k"])
         hits = [

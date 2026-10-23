@@ -1,3 +1,6 @@
+# Tests the knowledge-base loading helpers of rag.main (paper files -> one row per paper -> chunks).
+# KB files are written to pytest's tmp_path instead of data/kb/raw; no ChromaDB, no embedding model, no network.
+# Run only this file: just test -k test_knowledge_base   (no Docker: just test-local -k test_knowledge_base)
 """Knowledge-base loading: any supported file layout -> one row per paper."""
 import json
 
@@ -8,6 +11,7 @@ from rag.main import dedup_papers, fingerprint, kb_files, keep_venues, load_kb_f
 ABS = "We propose a new method for test-time compute scaling and evaluate it on reasoning benchmarks."
 
 
+# JSONL and CSV files with different column names load into one schema; venue comes from a column or the file name.
 def test_load_jsonl_and_csv_with_aliases(tmp_path):
     (tmp_path / "neurips_2024.jsonl").write_text(json.dumps(
         {"id": "n1", "title": "Paper A", "summary": ABS, "authors": ["X", "Y"], "year": 2024}) + "\n")
@@ -21,11 +25,13 @@ def test_load_jsonl_and_csv_with_aliases(tmp_path):
     assert kb.loc["i1", "venue"] == "ICLR" and kb.loc["i1", "year"] == 2025 and kb.loc["i1", "authors"] == ["X", "Y"]
 
 
+# Papers whose abstract is missing or too short are dropped.
 def test_rows_without_abstract_are_dropped(tmp_path):
     (tmp_path / "icml.jsonl").write_text(json.dumps({"paper_id": "a", "title": "T", "abstract": "short"}) + "\n")
     assert load_kb_files(kb_files(tmp_path)).empty
 
 
+# The same title as an arXiv preprint and a conference paper is kept once, as the conference version.
 def test_dedup_prefers_conference_version():
     df = pd.DataFrame([
         {"paper_id": "2501.1", "title": "Same Title!", "abstract": ABS, "authors": [], "venue": "arXiv",
@@ -37,6 +43,7 @@ def test_dedup_prefers_conference_version():
     assert list(out["paper_id"]) == ["icml-7"]
 
 
+# Each chunk gets id <paper>#<n>, a 'VENUE YEAR' community, a day (Jan 1 if only the year is known) and title-first text.
 def test_chunks_carry_paper_metadata():
     papers = pd.DataFrame([{"paper_id": "p1", "title": "T", "abstract": ABS, "authors": [], "venue": "ICLR",
                             "year": 2025, "published": pd.NaT, "url": "u", "source": "conference"}])
@@ -45,6 +52,7 @@ def test_chunks_carry_paper_metadata():
     assert c.chunk_id == "p1#0" and c.community == "ICLR 2025" and c.day == "2025-01-01" and c.text.startswith("T. ")
 
 
+# The fingerprint (used to reuse an unchanged collection) changes with file content and with settings.
 def test_fingerprint_changes_with_content(tmp_path):
     f = tmp_path / "a.jsonl"
     f.write_text("1")
@@ -56,6 +64,7 @@ def test_fingerprint_changes_with_content(tmp_path):
     assert a != fingerprint([f], cfg, "m")
 
 
+# Only papers from the configured venues are kept (case-insensitive).
 def test_only_configured_venues_are_kept(tmp_path):
     rows = [{"paper_id": p, "title": f"Paper {p}", "abstract": ABS, "venue": v}
             for p, v in [("n1", "neurips"), ("i1", "ICLR"), ("a1", "arXiv"), ("c1", "CVPR")]]

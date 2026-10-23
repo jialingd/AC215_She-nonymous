@@ -45,6 +45,9 @@ def enabled() -> bool:
     return bool(bucket_url())
 
 
+# Why MD5 here: GCS already stores a base64 MD5 for every object uploaded in one piece and returns it in
+# the listing, so "is the cached copy current?" costs one list call and no download. MD5 is only change
+# detection for the cache; integrity / lineage in the manifests uses SHA-256 (versioning.file_sha256).
 def md5_b64(path: Path) -> str:
     """MD5 of a file, base64-encoded (the format GCS reports for every object)."""
     h = hashlib.md5()
@@ -60,12 +63,18 @@ def _fix_credentials_path() -> None:
     Running outside Docker (scripts/run_local.sh, notebooks) the same key lives in <repo>/secrets/; an empty value
     means "use the default credentials" (the VM's service account, or `gcloud auth application-default login`).
     """
+    # No secret is in code, config or git: only the PATH of the key file is set in .env; the key itself sits in
+    # ./secrets/ (git-ignored) and docker-compose mounts it read-only at /secrets. The google-cloud library reads
+    # GOOGLE_APPLICATION_CREDENTIALS itself (Application Default Credentials); when the variable is absent, ADC
+    # falls back to the VM's attached service account (metadata server) or a `gcloud auth application-default` login.
     key = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
     if key is None:
         return
     if not key.strip():
         os.environ.pop("GOOGLE_APPLICATION_CREDENTIALS")
         return
+    # A missing key file is not fatal here: the variable is removed so ADC can still try the VM service
+    # account. If no credentials exist at all, the error is raised when the storage client is created.
     if not Path(key).exists():
         local = Path(os.environ.get("REPO_ROOT", Path.cwd())) / "secrets" / Path(key).name
         if local.exists():
@@ -79,10 +88,12 @@ def _fix_credentials_path() -> None:
 class _GCSStore:
     def __init__(self, url: str):
         _fix_credentials_path()
+        # Imported only when a gs:// bucket is actually used, so local-only runs and file:// tests never touch GCP.
         from google.cloud import storage
 
         bucket, _, prefix = url[len("gs://"):].partition("/")
         self.prefix = prefix.strip("/")
+        # No credentials are passed explicitly: storage.Client() resolves them via ADC (see _fix_credentials_path).
         self.bucket = storage.Client().bucket(bucket)
         self.url = url
 
@@ -102,6 +113,8 @@ class _GCSStore:
         self.bucket.blob(self._name(rel)).download_to_filename(str(dest))
 
     def upload(self, src: Path, rel: str) -> None:
+        # Whole-object overwrite. A GCS object write is atomic, so a reader sees the old or the new file, never a
+        # partially uploaded one.
         self.bucket.blob(self._name(rel)).upload_from_filename(str(src))
 
 
@@ -128,6 +141,7 @@ class _FolderStore:
 def _store():
     global _STORE
     url = bucket_url()
+    # One client per process, rebuilt only if DATA_BUCKET changes (tests switch between folders).
     if _STORE is None or _STORE.url != url:
         if url.startswith("gs://"):
             _STORE = _GCSStore(url)
@@ -151,6 +165,8 @@ def pull(*rels: str, root: Path | None = None) -> int:
         rel = rel.strip("/")
         for name, md5 in store.list(rel).items():
             dest = root / name
+            # ./data is only a cache of the bucket: download a file only if it is missing locally or its MD5 differs.
+            # This keeps re-runs (and the api's periodic refresh) from re-downloading the large warehouse every time.
             if dest.is_file() and md5_b64(dest) == md5:
                 continue
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -172,6 +188,8 @@ def push(*rels: str, root: Path | None = None) -> int:
         files = [p] if p.is_file() else sorted(x for x in p.rglob("*") if x.is_file()) if p.is_dir() else []
         if not files:
             continue
+        # One listing per folder, then unchanged files are skipped: re-pushing a snapshot is idempotent.
+        # push() only adds or overwrites objects and never deletes, so older snapshots stay in the bucket.
         remote = store.list(rel)
         for f in files:
             name = f.relative_to(root).as_posix()
@@ -187,6 +205,9 @@ def push(*rels: str, root: Path | None = None) -> int:
 def pull_latest(stage: str, root: Path | None = None) -> str | None:
     """Refresh <stage>/LATEST from the bucket and return the snapshot id it points to (None if there is none)."""
     root = root or DATA_ROOT
+    # A pinned SNAPSHOT_ID wins and LATEST is not even fetched, so a re-run reproduces an exact data version
+    # even if newer runs exist in the bucket. LATEST is the only mutable object per stage; every normal run
+    # writes under a new snapshot id, so earlier snapshot folders are left intact.
     if os.environ.get("SNAPSHOT_ID", "").strip():
         return os.environ["SNAPSHOT_ID"].strip()
     pull(f"{stage}/LATEST", root=root)

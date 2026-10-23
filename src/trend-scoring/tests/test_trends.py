@@ -1,9 +1,13 @@
+# Tests trends.main: the growth label, precision@k, the topic x day table and the features.
+# Uses small posts frames built in memory (_posts); no warehouse files, no bucket, no network.
+# Run only this file: just test -k test_trends   (no Docker: just test-local -k test_trends)
 """Unit tests for the trends container (run inside it: `just test`)."""
 import pandas as pd
 
 from trends.main import FEATURES, core_posts, daily_table, features_at, future_label, precision_at_k
 
 
+# A topic whose next-week volume triples is labelled 1, a flat one 0; precision@1 of the right ranking is 1.
 def test_trend_label_and_precision():
     days = pd.date_range("2026-10-01", periods=14, freq="D", tz="UTC")
     daily = pd.DataFrame({"topic_id": [0] * 14 + [1] * 14, "day": list(days) * 2,
@@ -22,6 +26,7 @@ def _posts(rows):
     } for pid, plat, tid, day, a, sc in rows])
 
 
+# Hugging Face rows are only an attention signal (hf, hf_upvotes): adding them never changes posts or other volume columns.
 def test_hf_is_attention_signal_not_volume():
     base = [("a1", "arxiv", 0, "2026-10-01", "x", 0), ("a2", "arxiv", 0, "2026-10-02", "y", 0),
             ("h1", "hn", 0, "2026-10-02", "z", 10)]
@@ -34,6 +39,7 @@ def test_hf_is_attention_signal_not_volume():
     assert (without["hf"] == 0).all() and (without["hf_upvotes"] == 0).all()
 
 
+# HF rows before or after the arXiv/HN date range do not add days to the table.
 def test_hf_rows_outside_the_volume_range_do_not_stretch_the_calendar():
     base = [("a1", "arxiv", 0, "2026-10-01", "x", 0), ("a2", "arxiv", 0, "2026-10-03", "y", 0)]
     old_hf = [("hf1", "hf", 0, "2018-11-20", "w", 3), ("hf2", "hf", 0, "2026-12-01", "w", 3)]
@@ -43,6 +49,7 @@ def test_hf_rows_outside_the_volume_range_do_not_stretch_the_calendar():
     assert daily["hf"].sum() == 0
 
 
+# A day with only HF activity inside the range keeps its hf counts with posts = 0.
 def test_hf_only_day_inside_range_is_kept_with_zero_volume():
     base = [("a1", "arxiv", 0, "2026-10-01", "x", 0), ("a2", "arxiv", 1, "2026-10-03", "y", 0)]
     daily = daily_table(_posts(base + [("hf1", "hf", 1, "2026-10-02", "w", 4)]))
@@ -50,6 +57,7 @@ def test_hf_only_day_inside_range_is_kept_with_zero_volume():
     assert row["posts"] == 0 and row["hf"] == 1 and row["hf_upvotes"] == 4
 
 
+# Features are identical with or without HF rows, and HF + arXiv alone does not count as cross-platform.
 def test_features_ignore_hf_rows_and_core_posts_drops_them():
     base = [("a1", "arxiv", 0, "2026-10-01", "x", 0), ("a2", "arxiv", 0, "2026-10-02", "y", 0)]
     hf = [("hf1", "hf", 0, "2026-10-02", "w", 7)]

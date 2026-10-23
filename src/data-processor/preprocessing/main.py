@@ -58,6 +58,7 @@ def read_jsonl(path: Path) -> list[dict]:
         return [json.loads(line) for line in f if line.strip()]
 
 
+# Prefixing ids with the platform ("hn:", "arxiv:", "hf:") keeps post_id unique across sources in the warehouse.
 def normalize_hn(rows: list[dict]) -> pd.DataFrame:
     df = pd.DataFrame(rows)
     if df.empty:
@@ -68,6 +69,7 @@ def normalize_hn(rows: list[dict]) -> pd.DataFrame:
         "platform": "hn",
         "kind": df["kind"],
         "community": "hackernews",
+        # Raw username is kept only in memory until hash_author(); it is never written to processed/warehouse files.
         "author_raw": df["author"],
         "created_at": pd.to_datetime(df["created_utc"], unit="s", utc=True),
         "title": df["title"].where(is_post, ""),
@@ -102,6 +104,7 @@ def is_english(t: str) -> bool:
     try:
         from langdetect import DetectorFactory, detect
 
+        # langdetect is randomised by default; a fixed seed makes the language filter deterministic across re-runs.
         DetectorFactory.seed = 0
         return detect(URL_RE.sub(" ", t)) == "en"
     except Exception:
@@ -110,6 +113,7 @@ def is_english(t: str) -> bool:
 
 
 def shingles(t: str, k: int = 5) -> set[str]:
+    # Lower-cased words with URLs removed, so posts differing only in a link or tracking parameter still match.
     w = re.findall(r"\w+", URL_RE.sub(" ", t.lower()))
     return {" ".join(w[i:i + k]) for i in range(max(1, len(w) - k + 1))}
 
@@ -128,6 +132,11 @@ def near_duplicates(texts: list[str], threshold: float) -> set[int]:
         return cache[i]
 
     for i, t in enumerate(texts):
+        # Why word 5-gram Jaccard >= 0.92 (configs/pipeline.yaml): 5-word shingles are order-sensitive, so only copies
+        # with tiny edits (reposts, punctuation, an appended link/tag) score that high, while different posts about
+        # the same topic share few 5-grams and are kept - they are exactly the trend signal we want to count.
+        # Trade-off of this bucketing: only posts sharing their first 8 words are compared (avoids O(n^2) over the
+        # 200k+ arXiv history), so a near-copy with a reworded opening is not caught.
         key = " ".join(re.findall(r"\w+", t.lower())[:8])
         for j in buckets.get(key, []):
             a, b = sh(i), sh(j)
@@ -143,6 +152,9 @@ def near_duplicates(texts: list[str], threshold: float) -> set[int]:
 def hash_author(a, salt: str) -> str | None:
     if a is None or (isinstance(a, float) and pd.isna(a)) or str(a) in {"None", "[deleted]"}:
         return None
+    # Why salted: usernames / author names are public, so an unsalted hash could be reversed by hashing a list of known
+    # names. A secret salt prevents that while the same author still maps to the same hash across snapshots,
+    # which trends needs for its unique-author counts. 16 hex chars = 64 bits, collisions negligible at our size.
     return hashlib.sha256(f"{salt}:{a}".encode()).hexdigest()[:16]
 
 
@@ -151,6 +163,7 @@ def validate(df: pd.DataFrame) -> pd.Series:
     reason = pd.Series("", index=df.index)
     reason[df["post_id"].isna()] = "missing_id"
     reason[df["created_at"].isna()] = "bad_timestamp"
+    # 1-hour tolerance so small clock differences between an API and this machine are not rejected.
     future = df["created_at"] > pd.Timestamp.now(tz="UTC") + pd.Timedelta(hours=1)
     reason[future] = "future_timestamp"
     return reason
@@ -159,11 +172,16 @@ def validate(df: pd.DataFrame) -> pd.Series:
 # --------------------------------------------------------------------------- main
 def main() -> None:
     cfg = load_config()["preprocessing"]
+    # Bucket hand-off: refresh raw/LATEST from the bucket (skipped when SNAPSHOT_ID is pinned), then resolve the id.
     remote.pull_latest("raw")
     snapshot_id = resolve_snapshot("raw")
+    # The warehouse is cumulative across runs, so the current bucket copy must be pulled before appending to it.
     remote.pull(f"raw/{snapshot_id}", "warehouse/posts.parquet")
     raw_dir = DATA_ROOT / "raw" / snapshot_id
     out_dir = stage_dir("processed", snapshot_id)
+    # The config only names the env var; the salt value comes from .env (git-ignored), never from code or git.
+    # The fallback is a public development value: real runs must set AUTHOR_HASH_SALT, and it must stay the same
+    # across runs, otherwise author hashes in the warehouse stop matching.
     salt = os.environ.get(cfg["author_hash_salt_env"], "researchpulse-dev-salt")
     log.info("snapshot_id=%s reading %s", snapshot_id, raw_dir)
 
@@ -184,6 +202,8 @@ def main() -> None:
         m.metrics = {"rows_in": 0, "rows_out": 0}
         write_manifest(m)
         set_latest("processed", snapshot_id)
+        # An empty snapshot still gets a manifest and moves LATEST, so the next stages run normally (they re-score
+        # the existing warehouse) and the lineage chain raw -> processed has no gap.
         remote.push(f"processed/{snapshot_id}", "processed/LATEST")
         return
     df = pd.concat(frames, ignore_index=True)
@@ -192,6 +212,9 @@ def main() -> None:
 
     rejected = []
 
+    # Why rejected rows are kept with a reason instead of silently dropped: every filtering decision can be
+    # audited in rejected.parquet, and the per-reason counts go into the manifest metrics, so the effect of a
+    # threshold change (length, language, dedup) is visible run by run.
     def reject(mask: pd.Series, why: str) -> None:
         nonlocal df
         if mask.any():
@@ -205,9 +228,11 @@ def main() -> None:
     for why in [r for r in reasons.unique() if r]:
         reject(reasons == why, why)
 
+    # Clean first, so the length / language filters and dedup see the text without HTML or markdown noise.
     df["text"] = df["text"].map(clean_text)
     df["title"] = df["title"].map(clean_text)
     reject(df["text"].str.len() < cfg["min_chars"], "too_short")
+    # Long texts are truncated, not rejected: a long abstract or Ask HN post is still a valid signal.
     df["text"] = df["text"].str.slice(0, cfg["max_chars"])
     if cfg["english_only"]:
         reject(~df["text"].map(is_english), "non_english")
@@ -226,6 +251,7 @@ def main() -> None:
     reject(is_hf_paper & hf_paper_arxiv_id.isin(arxiv_ids_present), "duplicate_hf_arxiv_paper")
 
     reject(df.duplicated("text", keep="first"), "exact_duplicate_text")
+    # Sort oldest first so near-duplicate removal keeps the original post and drops the later copies.
     df = df.sort_values("created_at").reset_index(drop=True)
     nd = near_duplicates(df["text"].tolist(), cfg["near_duplicate_threshold"])
     reject(df.index.isin(nd), "near_duplicate_text")
@@ -238,6 +264,7 @@ def main() -> None:
 
     posts_path = out_dir / "posts.parquet"
     df.to_parquet(posts_path, index=False)
+    # Only post_id, platform, text and reason are persisted for rejected rows (no author information).
     rej = pd.concat(rejected, ignore_index=True) if rejected else pd.DataFrame(columns=SCHEMA + ["reject_reason"])
     rej = rej.drop(columns=["author_raw"], errors="ignore")  # never persist raw usernames
     rej_path = out_dir / "rejected.parquet"
@@ -248,6 +275,7 @@ def main() -> None:
     wh_dir.mkdir(parents=True, exist_ok=True)
     wh_path = wh_dir / "posts.parquet"
     if wh_path.exists() and os.environ.get("RESET_WAREHOUSE") != "1":
+        # Dedup across snapshots is by post_id only (text / near-duplicate checks run within this snapshot).
         wh = pd.concat([pd.read_parquet(wh_path), df], ignore_index=True)
         wh = wh.drop_duplicates("post_id", keep="last")  # newest engagement counts win
     else:
@@ -258,6 +286,8 @@ def main() -> None:
         wh = wh[~wh["synthetic"].fillna(False).astype(bool)]
     wh = wh[wh["platform"] != "kaggle"].reindex(columns=SCHEMA)
     wh = wh.sort_values("created_at").reset_index(drop=True)
+    # Failure handling: this only rewrites the local cache copy. The bucket warehouse and processed/LATEST change
+    # only in the final push below, so a crash before it leaves the shared store at the previous consistent state.
     wh.to_parquet(wh_path, index=False)
     log.info("warehouse now %d posts spanning %s .. %s", len(wh), wh["created_at"].min(), wh["created_at"].max())
 

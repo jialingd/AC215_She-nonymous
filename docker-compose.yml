@@ -15,9 +15,27 @@
 #
 # GCP credentials: on the GCP VM the VM's service account is used automatically. Elsewhere, put a service-account
 # key in ./secrets/ and set GOOGLE_APPLICATION_CREDENTIALS=/secrets/<key>.json in .env (secrets/ is git-ignored).
+#
+# Build / run / debug (see justfile):
+#   just build                         build all 7 images (build context = repo root, so Dockerfiles can COPY src/shared + configs/)
+#   just run | just pipeline | just app   whole stack | pipeline only | servers only on existing data
+#   docker compose ps -a               pipeline services should show "Exited (0)", chromadb/api/frontend "Up"
+#   docker compose logs -f <service>   or `just logs <service>`; file logs also land in data/logs/<stage>.log (LOG_DIR)
+#   docker compose run --rm --no-deps -e SNAPSHOT_ID=<sid> trends   re-run one stage on a pinned snapshot
+#                                      (without --no-deps, `run` would also start/re-run the upstream stages)
+#   docker compose run --rm --no-deps <service> bash        shell inside an image
+#
+# Secrets: nothing secret is written in this file or baked into an image. Values come from .env (env_file, git-ignored)
+# and ./secrets (read-only mount, git-ignored); .env.example is the committed template with empty keys.
+# Note that `docker compose config` prints the resolved .env values, so do not share its output.
 
+# Settings shared by the 5 one-shot pipeline services (YAML anchor, merged into each with `<<: *pipeline`).
 x-pipeline-common: &pipeline
+  # every variable in .env (DATA_BUCKET, GOOGLE_APPLICATION_CREDENTIALS, HF_TOKEN, ...) becomes a container env var at run time
   env_file: [.env]
+  # fixed in-container paths (match the bind mounts below); GIT_COMMIT is exported by the justfile and ends up in each
+  # manifest's code_version; FASTEMBED_CACHE_PATH keeps the downloaded MiniLM model in ./data so it is fetched once;
+  # ANONYMIZED_TELEMETRY=False turns off ChromaDB's telemetry
   environment:
     DATA_ROOT: /app/data
     REPO_ROOT: /app
@@ -25,13 +43,24 @@ x-pipeline-common: &pipeline
     FASTEMBED_CACHE_PATH: /app/data/.model_cache
     GIT_COMMIT: ${GIT_COMMIT:-unknown}
     ANONYMIZED_TELEMETRY: "False"
+  # ./data   read-write: local working copy / cache of the GCS bucket, plus logs (data/logs)
+  # ./configs read-only: pipeline.yaml is mounted over the copy baked into the image, so edits need no rebuild
+  # ./secrets read-only: the service-account key file; GOOGLE_APPLICATION_CREDENTIALS in .env holds only its path
+  #           (/secrets/<key>.json), the google-cloud-storage client reads the key from there. On the GCP VM the folder
+  #           can stay empty (leave GOOGLE_APPLICATION_CREDENTIALS empty) and the VM's own service account is used
+#           (Application Default Credentials).
   volumes:
     - ./data:/app/data
     - ./configs:/app/configs:ro
     - ./secrets:/secrets:ro
+  # one-shot jobs: never restart, a restart would run the stage again
   restart: "no"
 
 services:
+  # Pipeline chain: each stage starts only after the previous one exited with code 0 (service_completed_successfully),
+  # so a failed stage stops everything downstream instead of letting it read missing or half-written outputs.
+  # The data itself is handed over through the GCS bucket / ./data (<stage>/<snapshot_id>/ + <stage>/LATEST), not
+  # through docker. `image:` is the local name:tag that scripts/push_images.sh re-tags for Artifact Registry.
   ingestion:
     <<: *pipeline
     build: { context: ., dockerfile: src/data-collector/Dockerfile }
@@ -55,6 +84,9 @@ services:
     image: researchpulse/trends:0.2.0
     depends_on: { topic_model: { condition: service_completed_successfully } }
 
+  # Vector DB server (third-party image, nothing to build). Other containers reach it by service name on the
+  # compose network as chromadb:8000; the host port is 8001 only because 8000 on the host is taken by the api.
+  # Persistent data in ./data/chroma_server; restart: unless-stopped keeps it up across docker / VM restarts.
   chromadb:
     image: chromadb/chroma:${CHROMA_IMAGE_TAG:-1.5.9}   # keep in sync with the python client in uv.lock
     environment: { IS_PERSISTENT: "TRUE", ANONYMIZED_TELEMETRY: "False" }
@@ -62,6 +94,9 @@ services:
     ports: ["8001:8000"]           # http://localhost:8001/api/v2/heartbeat
     restart: unless-stopped
 
+  # rag needs only topic_model's output, so it runs in parallel with trends. It restates the whole environment
+  # block because the `<<` merge is shallow: a service-level environment: replaces the anchor's map instead of
+  # extending it. chromadb only has to be started (service_started), since a server never "completes".
   rag:
     <<: *pipeline
     build: { context: ., dockerfile: src/rag-indexer/Dockerfile }
@@ -79,6 +114,10 @@ services:
       topic_model: { condition: service_completed_successfully }
       chromadb: { condition: service_started }
 
+  # Long-running FastAPI server, so it does not use the pipeline anchor. It starts once both trends and rag finished
+  # successfully, then reads their LATEST snapshot from ./data / the bucket (re-checked every 60 s when DATA_BUCKET is
+  # set). Gets .env (GEMINI_API_KEY, DATA_BUCKET, credentials path) and the read-only ./secrets mount like the stages.
+  # No LOG_DIR here, so its logs go to stdout only (docker compose logs api).
   api:
     build: { context: ., dockerfile: src/api-service/Dockerfile }
     image: researchpulse/api:0.2.0
@@ -96,6 +135,9 @@ services:
       rag: { condition: service_completed_successfully }
     restart: unless-stopped
 
+  # Static nginx site: no env_file and no secrets mount (it holds no credentials). It proxies /api, /docs and /health
+  # to api:8000 (nginx.conf). Short depends_on form = wait only until api has started, not until it is healthy.
+  # FRONTEND_PORT is substituted by compose from .env (compose reads .env for ${...} automatically), default 8080.
   frontend:
     build: { context: ., dockerfile: src/frontend-app/Dockerfile }
     image: researchpulse/frontend:0.2.0

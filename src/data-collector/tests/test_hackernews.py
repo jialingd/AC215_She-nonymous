@@ -1,3 +1,7 @@
+# Tests the pure helpers of ingestion.sources.hackernews (Hacker News collector + AI/ML filter).
+# No network and no model download: only functions that take plain values are called (no Algolia/arXiv
+# requests, no fastembed SemanticScorer), so nothing has to be faked.
+# Run only this file: just test -k test_hackernews   (no Docker: just test-local -k test_hackernews)
 """Pure helpers of the Hacker News collector (no network, no model download)."""
 from datetime import date
 
@@ -10,6 +14,7 @@ from ingestion.sources.hackernews import (DEFAULT_AI_DOMAINS, DEFAULT_AI_TERMS, 
 PAT = compile_terms(DEFAULT_AI_TERMS)
 
 
+# First run backfills ~3 years up to 30 days ago; later nights fetch only the day that just turned 30 days old.
 def test_target_days_lagged_window_and_incremental():
     today = date(2026, 10, 15)
     first = target_days(today, 1095, 30, set())
@@ -19,6 +24,7 @@ def test_target_days_lagged_window_and_incremental():
     assert target_days(date(2026, 10, 16), 1095, 30, done) == [date(2026, 9, 16)]
 
 
+# Days are grouped into runs of consecutive dates (max 7) so each API request covers one time range.
 def test_day_blocks():
     days = target_days(date(2026, 10, 15), 1095, 30, set())
     blocks = day_blocks(days, 7)
@@ -27,6 +33,7 @@ def test_day_blocks():
         [date(2026, 1, 1), date(2026, 1, 2)], [date(2026, 1, 4)]]
 
 
+# Host matching uses whole domains (subdomains yes, look-alikes no); arXiv ids are found in HTML-escaped story text.
 def test_hosts_and_research_links():
     assert host_of("https://www.Anthropic.com/news/x") == "anthropic.com"
     assert host_in("blog.openai.com", DEFAULT_AI_DOMAINS) == "openai.com"
@@ -37,6 +44,7 @@ def test_hosts_and_research_links():
     assert arxiv_ids_in(story_urls(hit)) == ["2509.11877"]
 
 
+# Each story link is classified as research / github / ai_org / social / web, or text when there is no URL.
 def test_link_type():
     lt = lambda u: link_type(u, RESEARCH_DOMAINS, DEFAULT_AI_DOMAINS)  # noqa: E731
     assert lt("https://arxiv.org/abs/1") == "research"
@@ -47,6 +55,7 @@ def test_link_type():
     assert lt("") == "text"
 
 
+# AI keywords match whole words only (no 'said', 'email', 'Gemini protocol', 'grok'), in the title or the link path.
 def test_keywords_whole_word_title_and_url():
     assert has_ai_term("Show HN: an AI that reads papers", PAT)
     assert has_ai_term("Running Llama 3 on a Raspberry Pi", PAT)
@@ -58,6 +67,7 @@ def test_keywords_whole_word_title_and_url():
     assert has_ai_term("Show HN: fast local inference " + url_words("https://github.com/vllm-project/vllm"), PAT)
 
 
+# Order of the AI/ML filter rules; a story with arXiv links is kept as 'unverified' if the category lookup failed.
 def test_ai_check_rules():
     kw = dict(allowed=["cs.LG"], threshold=0.45)
     assert ai_check(domain_hit=True, arxiv_ids=[], cats={}, keyword_hit=False, score=None, **kw) == "domain"
@@ -74,12 +84,14 @@ def test_ai_check_rules():
     assert is_ai_paper(["cs.CL"], ["cs.CL"]) and not is_ai_paper(["math.AG"], ["cs.CL"])
 
 
+# Stories are ranked by points within their own UTC day.
 def test_day_rank():
     stories = [{"_day": "d1", "points": 15}, {"_day": "d1", "points": 50}, {"_day": "d2", "points": 11}]
     add_day_rank(stories)
     assert [s["_rank"] for s in stories] == [2, 1, 1]
 
 
+# .ai hosts count as AI organisations; IEEE Spectrum and the ACL Anthology count as research links.
 def test_ai_tld_and_research_sites():
     for host in ("meta.ai", "liquid.ai", "www.krea.ai".removeprefix("www."), "mistral.ai"):
         assert is_ai_host(host, DEFAULT_AI_DOMAINS, DEFAULT_AI_TLDS)
@@ -90,12 +102,14 @@ def test_ai_tld_and_research_sites():
     assert link_type("https://aclanthology.org/2025.acl-long.1", RESEARCH_DOMAINS, DEFAULT_AI_DOMAINS) == "research"
 
 
+# Regression: titles that the keyword list used to miss are now recognised as AI/ML.
 def test_new_terms_from_front_page_misses():
     assert has_ai_term("Krea 3 - An image model built for editing at scale", PAT)
     assert has_ai_term("LFM2.5-24B-A2B: Built for fast on-device agents", PAT)
     assert has_ai_term("Steam Client is now faster than Epic's new vibe coded launcher", PAT)
 
 
+# Day-relative popularity tiers keep high+mid stories and a reproducible 20% sample of low ones weighted 1/rate.
 def test_day_relative_tiers_and_deterministic_sampling():
     assert percentile_ranks([1, 5, 5, 100]) == [0.0, 0.25, 0.25, 0.75]
     assert tier_of(0.97, 0.95, 0.75) == "high" and tier_of(0.8, 0.95, 0.75) == "mid"
@@ -113,6 +127,7 @@ def test_day_relative_tiers_and_deterministic_sampling():
     assert 70 <= sum(h["_w"] for h in kept) <= 130
 
 
+# Regression: malformed links like 'http://[broken' made urlparse raise 'Invalid IPv6 URL'; they must not crash the run.
 def test_broken_urls_do_not_crash():
     assert host_of("http://[broken") == ""
     assert url_words("http://[broken/x") .strip() == "x" or isinstance(url_words("http://[broken"), str)

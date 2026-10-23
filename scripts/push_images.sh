@@ -10,6 +10,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+# set -a exports every variable sourced from .env (GCP_PROJECT, GCP_REGION, GAR_REPO) to the commands below; no values are printed.
 [ -f .env ] && set -a && . ./.env && set +a
 
 PROJECT="${GCP_PROJECT:-$(gcloud config get-value project 2>/dev/null)}"
@@ -29,10 +30,15 @@ if ! gcloud artifacts repositories describe "$REPO" --location "$REGION" --proje
     --location "$REGION" --project "$PROJECT" --description "ResearchPulse container images"
 fi
 
+# Credentials: configure-docker registers gcloud as docker's credential helper for this registry host, so docker
+# gets a short-lived token from the developer's `gcloud auth login` at push time; no registry password is stored.
 # 2) let docker push to GAR
 gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
 
 # 3) build with docker compose (same Dockerfiles as `just run`), then tag + push
+# The local tag researchpulse/<service>:$VERSION must match the `image:` names in docker-compose.yml (0.2.0 there),
+# so IMAGE_VERSION only works with the default. docker-compose.yml passes no build args, so GIT_COMMIT here is not
+# baked into the images; traceability comes from the extra :<git sha> tag pushed below.
 GIT_COMMIT="$SHA" docker compose build "${SERVICES[@]}"
 for s in "${SERVICES[@]}"; do
   local_img="researchpulse/$s:$VERSION"

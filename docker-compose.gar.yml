@@ -5,6 +5,13 @@
 #
 # GAR_REGISTRY is set by the justfile from .env: <GCP_REGION>-docker.pkg.dev/<GCP_PROJECT>/<GAR_REPO>.
 # Run `gcloud auth configure-docker <GCP_REGION>-docker.pkg.dev` once on the machine.
+#
+# How the override works: compose merges the two files service by service, and this file only replaces `image:`;
+# env_file, volumes (incl. the read-only ./secrets mount), ports and depends_on all come from docker-compose.yml.
+# chromadb is not listed: it stays the public chromadb/chroma image. With --no-build the `build:` sections are ignored.
+# ${GAR_REGISTRY:?...} makes compose stop with that message instead of pulling from a wrong registry if it is unset.
+# IMAGE_TAG (default 0.2.0) can be set to a git short sha to run an exact build (push_images.sh pushes both tags).
+# Registry credentials are not stored in the repo: `gcloud auth configure-docker` makes docker use gcloud's login.
 services:
   ingestion:     { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use just}/ingestion:${IMAGE_TAG:-0.2.0}" }
   preprocessing: { image: "${GAR_REGISTRY:?set GCP_PROJECT in .env and use just}/preprocessing:${IMAGE_TAG:-0.2.0}" }

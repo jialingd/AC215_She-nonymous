@@ -27,6 +27,7 @@ def fix_mojibake(s: str) -> str:
         return s
     try:
         t = s.encode("mac_roman").decode("utf-8")
+        # Accept the re-decoded text only if it has fewer mojibake markers, so correct text is never altered.
         return t if len(MOJI.findall(t)) < len(MOJI.findall(s)) else s
     except (UnicodeEncodeError, UnicodeDecodeError):
         return s
@@ -47,6 +48,8 @@ def as_list(s: str) -> list:
 
 def fix_arxiv(a: str) -> str:
     a = (a or "").strip()
+    # arXiv ids since 2015 have a 5-digit sequence number, so right-padding with zeros restores the zeros Excel
+    # stripped when it read the id as a number; a version suffix is dropped.
     m = re.fullmatch(r"(\d{4})\.(\d{1,5})(v\d+)?", a)
     return f"{m.group(1)}.{m.group(2).ljust(5, '0')}" if m else a
 
@@ -60,6 +63,7 @@ def main() -> None:
     ap.add_argument("csv")
     ap.add_argument("--out", default="data/kb/raw")
     args = ap.parse_args()
+    # Read everything as text: no float conversion of ids, and "NA"-like strings are not turned into NaN.
     df = pd.read_csv(args.csv, dtype=str, keep_default_na=False)
     pick = lambda a, b: df[a].where(df[a].str.len() > 0, df[b])
     out = pd.DataFrame({
@@ -79,10 +83,14 @@ def main() -> None:
         "citation_percentile_by_year": num(df["citation_percentile_by_year"]),
         "s2_paper_id": df["S2_Paper_ID"].str.strip(),
     })
+    # 40 characters matches preprocessing.min_chars: a paper without a real abstract gives nothing to retrieve.
     out = out[(out["title"].str.len() > 0) & (out["abstract"].str.len() >= 40)]
+    # Sorted by citations first, so both dedup steps (paper_id, then normalised title) keep the most cited row.
     out = out.sort_values("citations", ascending=False, na_position="last").drop_duplicates("paper_id")
     out = out[~out["title"].str.lower().str.replace(r"\W+", " ", regex=True).str.strip().duplicated()]
     out = out.sort_values(["venue", "year", "paper_id"])
+    # One small parquet per venue/year: the knowledge base is committed to git, and zstd keeps files small.
+    # Note: groupby skips rows whose year is missing, although they are counted in "kept" below.
     for (venue, year), g in out.groupby(["venue", "year"]):
         p = Path(args.out) / venue.lower() / f"{year}.parquet"
         p.parent.mkdir(parents=True, exist_ok=True)

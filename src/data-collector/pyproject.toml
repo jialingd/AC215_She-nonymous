@@ -1,8 +1,14 @@
+# One pyproject.toml + uv.lock per container (uv project): each image installs only what its stage needs, and the
+# Dockerfile installs it with `uv sync --locked` from the committed uv.lock (exact, reproducible versions).
+# After changing dependencies run `just lock` (uv lock for every service) and commit uv.lock, or the build fails.
+# Run this stage without Docker: cd src/data-collector && uv run --locked rp-ingestion   (or scripts/run_local.sh ingestion)
 [project]
 name = "rp-ingestion"
 version = "0.3.0"
 description = "ResearchPulse ingestion container"
 requires-python = ">=3.10"
+# Dependencies: fastembed + numpy for the semantic HN filter; the collectors otherwise use the standard library
+# HTTP client (no arxiv / huggingface_hub packages needed so far).
 dependencies = [
     "rp-common",
     # semantic AI/ML check of Hacker News titles (same MiniLM model as topic_model, ONNX, CPU-only)
@@ -11,12 +17,18 @@ dependencies = [
     # collectors add their libraries here (e.g. arxiv, huggingface_hub), then run `just lock`
 ]
 
+# Console script = the Dockerfile's CMD (rp-ingestion -> ingestion.main:main).
 [project.scripts]
 rp-ingestion = "ingestion.main:main"
 
+# rp-common is not on PyPI: uv takes it from the local src/shared folder (editable), so every stage shares the
+# same snapshot/manifest, config, logging and GCS code. The Dockerfile copies src/shared to /app/src/shared,
+# which keeps this relative path valid inside the image.
 [tool.uv.sources]
 rp-common = { path = "../shared", editable = true }
 
+# hatchling builds the stage as a package so uv can install it and register the console script;
+# the wheel contains only the stage's own code folder (packages below).
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

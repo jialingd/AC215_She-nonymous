@@ -1,3 +1,6 @@
+# rp-common: shared library, not a container. Each stage's pyproject.toml pulls it in through
+# [tool.uv.sources] (path ../shared, editable) and it is locked inside each stage's uv.lock.
+# Keep its dependencies minimal, because every image installs them.
 [project]
 name = "rp-common"
 version = "0.3.0"
@@ -7,6 +10,8 @@ dependencies = [
     "pyyaml>=6.0",
     # shared data store: every container reads / writes the GCS bucket in DATA_BUCKET (rp_common/remote.py)
     "google-cloud-storage>=2.18",
+    # authenticates with Application Default Credentials: the VM's service account, or the key file that
+    # GOOGLE_APPLICATION_CREDENTIALS points to (mounted read-only from ./secrets); no credentials in code
 ]
 
 [build-system]

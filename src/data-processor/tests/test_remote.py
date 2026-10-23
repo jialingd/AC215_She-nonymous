@@ -1,7 +1,12 @@
+# Tests the shared data store rp_common.remote (pull/push between the local data/ cache and the GCS bucket).
+# No cloud: DATA_BUCKET is set to file://<tmp_path>/bucket, a local folder that plays the bucket, and each
+# 'container' working copy is another tmp_path folder.
+# Run only this file: just test -k test_remote   (no Docker: just test-local -k test_remote)
 """The shared data store (rp_common.remote) with a local folder standing in for the GCS bucket."""
 from rp_common import remote
 
 
+# Without DATA_BUCKET pull/push are no-ops, so stages and tests work on the local folder only.
 def test_disabled_without_bucket(tmp_path, monkeypatch):
     monkeypatch.delenv("DATA_BUCKET", raising=False)
     (tmp_path / "x.txt").write_text("1")
@@ -9,6 +14,7 @@ def test_disabled_without_bucket(tmp_path, monkeypatch):
     assert remote.push("x.txt", root=tmp_path) == 0 and remote.pull("x.txt", root=tmp_path) == 0
 
 
+# One container's push is visible to another via LATEST; unchanged files (same MD5) are not transferred again.
 def test_push_then_pull_into_an_empty_cache(tmp_path, monkeypatch):
     bucket, a, b = tmp_path / "bucket", tmp_path / "container_a", tmp_path / "container_b"
     monkeypatch.setenv("DATA_BUCKET", f"file://{bucket}")
@@ -24,6 +30,7 @@ def test_push_then_pull_into_an_empty_cache(tmp_path, monkeypatch):
     assert remote.pull("raw/S1", root=b) == 0                         # already up to date
 
 
+# Pulling raw/S1 must not also download raw/S10.
 def test_prefix_does_not_match_sibling_snapshots(tmp_path, monkeypatch):
     bucket, a, b = tmp_path / "bucket", tmp_path / "a", tmp_path / "b"
     monkeypatch.setenv("DATA_BUCKET", f"file://{bucket}")
@@ -35,6 +42,7 @@ def test_prefix_does_not_match_sibling_snapshots(tmp_path, monkeypatch):
     assert (b / "raw" / "S1" / "f.txt").exists() and not (b / "raw" / "S10").exists()
 
 
+# SNAPSHOT_ID overrides the LATEST pointer, so a stage can be re-run on an exact data version.
 def test_snapshot_id_env_pins_the_version(tmp_path, monkeypatch):
     monkeypatch.setenv("DATA_BUCKET", f"file://{tmp_path / 'bucket'}")
     monkeypatch.setenv("SNAPSHOT_ID", "S7")
