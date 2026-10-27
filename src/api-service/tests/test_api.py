@@ -102,17 +102,19 @@ def test_explain_with_key_calls_gemini_with_grounded_prompt(client, monkeypatch)
     assert "test-key-not-real" not in str(body)  # the key is never echoed back
 
 
+# Regression for the MS2 review finding "a Gemini error returns 500": on Cloud Run an LLM outage, quota error or
+# bad credentials must not break the topic page. Expected: HTTP 200, the template text, llm=None, llm_error set,
+# and the retrieved papers still returned so the page can show the evidence.
 def test_explain_falls_back_to_template_when_gemini_fails(client, monkeypatch):
-    # Cloud Run: an LLM outage, quota error or bad credentials must not turn the page into a 500.
     evidence = [{"similarity": 0.9, "text": "A small VLM for phones", "platform": "kb", "community": "NeurIPS",
                  "day": "2025-12-01", "url": "https://example.org/p"}]
     monkeypatch.setattr(api_main, "retrieve", lambda q, k=5, topic_id=None: evidence)
     monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
 
-    def failing_post(*a, **kw):
+    def failing_post(*a, **kw):  # stands in for httpx.post: the Gemini Developer API answering 429
         raise httpx.HTTPStatusError("429 quota", request=None, response=None)
 
-    monkeypatch.setattr(api_main.httpx, "post", failing_post)
+    monkeypatch.setattr(api_main.httpx, "post", failing_post)  # no real network call in tests
     r = client.get("/api/topics/1/explain")
     assert r.status_code == 200
     body = r.json()
@@ -121,8 +123,10 @@ def test_explain_falls_back_to_template_when_gemini_fails(client, monkeypatch):
     assert body["evidence"] == evidence  # the retrieved papers are still returned
 
 
+# Backend selection: GOOGLE_CLOUD_PROJECT set -> Gemini on Vertex AI through ADC (the Cloud Run service account),
+# no API key needed, and the key path must not be touched. generate() itself is replaced, so this test checks the
+# routing and the grounded prompt, not the HTTP call (that is the next test).
 def test_explain_prefers_vertex_when_project_is_set(client, monkeypatch):
-    # GOOGLE_CLOUD_PROJECT -> Gemini on Vertex AI through ADC (the Cloud Run service account), no API key needed.
     evidence = [{"similarity": 0.9, "text": "A small VLM for phones", "platform": "kb", "community": "NeurIPS",
                  "day": "2025-12-01", "url": "https://example.org/p"}]
     monkeypatch.setattr(api_main, "retrieve", lambda q, k=5, topic_id=None: evidence)
@@ -132,7 +136,7 @@ def test_explain_prefers_vertex_when_project_is_set(client, monkeypatch):
     monkeypatch.setattr(api_main.httpx, "post", lambda *a, **kw: pytest.fail("the API-key path must not be used"))
     seen = {}
 
-    def fake_generate(prompt, model, backend):
+    def fake_generate(prompt, model, backend):  # records what explain() asked for and returns a canned answer
         seen.update(backend=backend, model=model, prompt=prompt)
         return "Edge VLMs are rising [1]."
 
@@ -143,13 +147,16 @@ def test_explain_prefers_vertex_when_project_is_set(client, monkeypatch):
     assert body["explanation"] == "Edge VLMs are rising [1]." and body["llm"] == "gemini-2.5-flash"
 
 
+# Unit test of generate() on the Vertex path: credentials come from google.auth.default() (ADC), the request goes
+# to the regional endpoint <location>-aiplatform.googleapis.com, and the body is the Gemini generateContent format.
+# google.auth and AuthorizedSession are replaced by fakes, so no credentials and no network are needed.
 def test_vertex_generate_uses_adc_and_regional_endpoint(monkeypatch):
-    # unit: the request goes to <location>-aiplatform.googleapis.com with ADC credentials, never with a key header
     import google.auth
     from google.auth.transport.requests import AuthorizedSession
 
     monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "test-project")
     monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "europe-west1")
+    # ADC stand-in: returns (credentials, project) like the real call; a plain object is enough for the fake session
     monkeypatch.setattr(google.auth, "default", lambda scopes, quota_project_id: (object(), "test-project"))
     seen = {}
 
@@ -160,7 +167,7 @@ def test_vertex_generate_uses_adc_and_regional_endpoint(monkeypatch):
         def json(self):
             return {"candidates": [{"content": {"parts": [{"text": "ok"}]}}]}
 
-    class FakeSession:
+    class FakeSession:  # AuthorizedSession stand-in: context manager with a post() that records the request
         def __init__(self, creds):
             pass
 
@@ -186,6 +193,69 @@ def test_explain_with_key_but_no_evidence_does_not_call_gemini(client, monkeypat
     monkeypatch.setattr(api_main.httpx, "post", lambda *a, **kw: pytest.fail("Gemini must not be called"))
     body = client.get("/api/topics/1/explain").json()
     assert body["llm"] is None and "no evidence" in body["explanation"]
+
+
+# Cloud Run path of _retriever(): CHROMA_HOST unset -> the api opens the file-based index rag/<sid>/chroma/ that the
+# rag stage exports (rag.main.export_embedded). The test writes such an index itself with chromadb.PersistentClient
+# (2-d vectors, no embedding model) and fakes the query embedder, so no server, no model download, no bucket.
+@pytest.mark.integration
+def test_search_reads_embedded_index_without_chroma_server(client, snapshot, monkeypatch):
+    import json
+
+    import chromadb
+    import numpy as np
+
+    from conftest import RAG_SID
+
+    rag_dir = snapshot / "rag" / RAG_SID
+    col = chromadb.PersistentClient(path=str(rag_dir / "chroma")).create_collection(
+        "papers_test", embedding_function=None, metadata={"hnsw:space": "cosine"})
+    col.add(ids=["a", "b"], embeddings=[[1.0, 0.0], [0.0, 1.0]], documents=["VLMs on phones", "protein folding"],
+            metadatas=[{"platform": "kb", "community": "NeurIPS", "day": "2025-12-01", "url": "u1", "title": "t1",
+                        "post_id": "p1", "venue": "NeurIPS", "year": 2025},
+                       {"platform": "kb", "community": "ICML", "day": "2025-06-01", "url": "u2", "title": "t2",
+                        "post_id": "p2", "venue": "ICML", "year": 2025}])
+    # the manifest the real rag stage writes: collection name + which folder holds the embedded copy
+    (rag_dir / "manifest.json").write_text(json.dumps(
+        {"params": {"collection_name": "papers_test", "embedding_backend": "fastembed",
+                    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2"},
+         "metrics": {"embedded_dir": "chroma"}}))
+    (rag_dir / "embedder.joblib").write_bytes(b"")  # exists so remote.pull / emb.load have a file; unused by the fake
+
+    class FakeEmbedder:  # the query embedding is a 2-d unit vector pointing at document "a"
+        def __init__(self, *a, **kw):
+            pass
+
+        def load(self, path):
+            pass
+
+        def embed(self, texts):
+            return np.array([[1.0, 0.0]] * len(texts), dtype="float32")
+
+    monkeypatch.setattr(api_main, "Embedder", FakeEmbedder)
+    monkeypatch.delenv("CHROMA_HOST", raising=False)  # = Cloud Run: no Chroma server
+    api_main._retriever.cache_clear()  # the fixture's empty-KB retriever (None) must not be reused
+    body = client.get("/api/search", params={"q": "vlm on phones", "k": 1}).json()
+    assert [r["text"] for r in body["results"]] == ["VLMs on phones"]
+    assert body["results"][0]["similarity"] > 0.99 and body["results"][0]["community"] == "NeurIPS"
+
+
+# A rag snapshot made before the export existed has a collection name but no chroma/ folder. Without a Chroma
+# server the api cannot serve it: it must answer a 503 with a message that says what to do, not crash in chromadb.
+def test_search_is_503_when_rag_snapshot_has_no_embedded_index(client, snapshot, monkeypatch):
+    import json
+
+    from conftest import RAG_SID
+
+    (snapshot / "rag" / RAG_SID / "manifest.json").write_text(json.dumps(
+        {"params": {"collection_name": "papers_old", "embedding_backend": "fastembed",
+                    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2"}, "metrics": {}}))
+    (snapshot / "rag" / RAG_SID / "embedder.joblib").write_bytes(b"")
+    monkeypatch.setattr(api_main, "Embedder", lambda *a, **kw: type("E", (), {"load": lambda s, p: None})())
+    monkeypatch.delenv("CHROMA_HOST", raising=False)
+    api_main._retriever.cache_clear()
+    r = client.get("/api/search", params={"q": "anything"})
+    assert r.status_code == 503 and "no embedded index" in r.json()["detail"]
 
 
 @pytest.mark.parametrize("params, status", [

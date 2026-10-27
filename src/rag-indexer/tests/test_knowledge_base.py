@@ -6,6 +6,7 @@ import json
 
 import pandas as pd
 
+import pytest
 from rag.main import dedup_papers, fingerprint, kb_files, keep_venues, load_kb_files, make_chunks
 
 ABS = "We propose a new method for test-time compute scaling and evaluate it on reasoning benchmarks."
@@ -71,3 +72,41 @@ def test_only_configured_venues_are_kept(tmp_path):
     (tmp_path / "mixed.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
     kb = keep_venues(load_kb_files(kb_files(tmp_path)), ["NeurIPS", "ICML", "ICLR"])
     assert sorted(kb["paper_id"]) == ["i1", "n1"]
+
+
+# The Cloud Run api has no Chroma server: rag exports the collection to rag/<sid>/chroma/ and the api opens that
+# with PersistentClient. Round trip through two embedded stores (tmp_path), no server, no embedding model.
+@pytest.mark.integration
+def test_export_embedded_round_trip(tmp_path):
+    import chromadb
+    import numpy as np
+
+    from rag.main import export_embedded
+
+    # "server" plays the role of the docker-compose Chroma server the rag stage writes to (also embedded here:
+    # the export code only uses the collection API, which is the same for both client types)
+    src = chromadb.PersistentClient(path=str(tmp_path / "server")).create_collection(
+        "papers_test", embedding_function=None, metadata={"hnsw:space": "cosine"})
+    ids = [f"c{i}" for i in range(7)]
+    vecs = np.eye(7, dtype="float32") * 0.9 + 0.05  # 7 distinct vectors, each closest to itself in cosine space
+    src.add(ids=ids, embeddings=vecs.tolist(), documents=[f"text {i}" for i in range(7)],
+            metadatas=[{"venue": "ICML", "year": 2025 + (i % 2)} for i in range(7)])
+
+    n = export_embedded(src, tmp_path / "chroma", "papers_test", batch=3)  # batch < count: paging is exercised
+    assert n == 7  # nothing lost across the three pages (3 + 3 + 1)
+
+    # open the copy the way the api does on Cloud Run (PersistentClient on the exported folder)
+    dst = chromadb.PersistentClient(path=str(tmp_path / "chroma")).get_collection("papers_test")
+    assert dst.count() == 7
+    # documents, metadata and vectors survive the copy unchanged
+    got = dst.get(ids=["c3"], include=["documents", "metadatas", "embeddings"])
+    assert got["documents"] == ["text 3"] and got["metadatas"][0]["year"] == 2026
+    assert np.allclose(got["embeddings"][0], vecs[3], atol=1e-6)
+    # a query against the copy finds the same nearest chunk as the server would, in cosine space
+    res = dst.query(query_embeddings=[vecs[5].tolist()], n_results=1, include=["distances"])
+    assert res["ids"][0] == ["c5"] and res["distances"][0][0] < 1e-5
+
+    # re-export into the same folder replaces the collection instead of adding duplicates (delete + create through
+    # the client, see export_embedded: chromadb keeps one client per path in a process)
+    assert export_embedded(src, tmp_path / "chroma", "papers_test") == 7
+

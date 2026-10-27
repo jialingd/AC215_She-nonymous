@@ -57,7 +57,9 @@ def latest(stage: str) -> str:
 # Loaded once per snapshot id and kept in memory. topics/ and trends/ share the snapshot id (both stages write
 # under the processed snapshot id). The inner merge keeps only posts that this snapshot's topic model assigned;
 # warehouse/posts.parquet itself is not versioned per snapshot.
-@lru_cache(maxsize=4)
+# maxsize=1: one snapshot in memory. Each entry holds the whole warehouse; on Cloud Run an instance can live
+# through many nightly updates and the old entries would add up to an OOM (on the VM the api was restarted nightly).
+@lru_cache(maxsize=1)
 def _load(snapshot_id: str) -> dict:
     remote.pull(*(f"trends/{snapshot_id}/{f}" for f in ("trends.json", "topic_daily.parquet")),
                 *(f"topics/{snapshot_id}/{f}" for f in ("topics.json", "doc_topics.parquet")),
@@ -75,7 +77,7 @@ def data() -> dict:
     return _load(latest("trends"))
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=1)
 def _retriever(snapshot_id: str):
     remote.pull(f"rag/{snapshot_id}/manifest.json", f"rag/{snapshot_id}/embedder.joblib")
     manifest = json.loads((DATA_ROOT / "rag" / snapshot_id / "manifest.json").read_text())
@@ -89,10 +91,36 @@ def _retriever(snapshot_id: str):
     # same backend / model as the indexer (rag config): queries must live in the same vector space as the chunks.
     # load() is a no-op for fastembed and restores the fitted TF-IDF+SVD model for the tfidf backend.
     emb.load(DATA_ROOT / "rag" / snapshot_id / "embedder.joblib")
+    # Where the vectors are depends on how the api runs; the environment decides, the code below is the same:
+    #   CHROMA_HOST set   docker-compose / VM: the Chroma *server* container the rag stage wrote to
+    #   CHROMA_HOST unset Cloud Run: no server exists, so use the file-based copy rag exported to rag/<sid>/chroma/
+    #                     (pulled from the bucket like every other snapshot file; see rag.main.export_embedded)
     host = os.environ.get("CHROMA_HOST")
-    client = (chromadb.HttpClient(host=host, port=int(os.environ.get("CHROMA_PORT", "8000"))) if host
-              else chromadb.PersistentClient(path=str(DATA_ROOT / "chroma")))
+    if host:
+        client = chromadb.HttpClient(host=host, port=int(os.environ.get("CHROMA_PORT", "8000")))
+    else:
+        # folder name comes from the rag manifest (metrics.embedded_dir), with "chroma" as the default
+        embedded = DATA_ROOT / "rag" / snapshot_id / manifest["metrics"].get("embedded_dir", "chroma")
+        remote.pull(f"rag/{snapshot_id}/{embedded.name}")  # no-op without DATA_BUCKET or when already cached
+        if not embedded.exists():
+            # a rag snapshot from before the export existed: say what to do instead of failing inside chromadb
+            raise HTTPException(503, f"rag snapshot {snapshot_id} has no embedded index ({embedded.name}/): "
+                                     "rerun the rag stage with the current code, or set CHROMA_HOST")
+        client = chromadb.PersistentClient(path=str(embedded))
+        _drop_old_embedded(snapshot_id)  # keep only this snapshot's index on disk (disk = memory on Cloud Run)
+    # same collection name as the indexer (model name is part of it); cosine space -> similarity = 1 - distance
     return emb, client.get_collection(manifest["params"]["collection_name"])
+
+
+def _drop_old_embedded(keep: str) -> None:
+    """Delete the embedded indexes of other rag snapshots from the local cache: on Cloud Run the filesystem
+    counts against the instance's memory, and an instance can live through many nightly updates."""
+    import shutil
+
+    # rag/<other sid>/chroma/ folders are only ever a cache of the bucket, so deleting them loses nothing
+    for d in (DATA_ROOT / "rag").glob("*/chroma"):
+        if d.parent.name != keep:
+            shutil.rmtree(d, ignore_errors=True)
 
 
 def retrieve(q: str, k: int = 5, topic_id: int | None = None) -> list[dict]:
@@ -190,25 +218,36 @@ def llm_backend() -> str | None:
 
 def generate(prompt: str, model: str, backend: str) -> str:
     """One generateContent call; raises on any failure (the caller falls back to the template)."""
+    # Same request body for both backends: the Gemini generateContent format (one user turn with one text part).
     body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}]}
     if backend == "vertex":
+        # Imported here, not at module level: only needed on this path, and the api tests never touch it.
         import google.auth
         from google.auth.transport.requests import AuthorizedSession
 
         project = os.environ["GOOGLE_CLOUD_PROJECT"]
-        location = os.environ.get("GOOGLE_CLOUD_LOCATION", "us-central1")
+        location = os.environ.get("GOOGLE_CLOUD_LOCATION", "us-central1")  # where the model is served, not where
+        # Cloud Run runs: the service can be in another region. Regional endpoints are <location>-aiplatform...;
+        # the "global" location is the one exception with no prefix.
         host = "aiplatform.googleapis.com" if location == "global" else f"{location}-aiplatform.googleapis.com"
         url = (f"https://{host}/v1/projects/{project}/locations/{location}/publishers/google/models/"
                f"{model}:generateContent")
+        # Application Default Credentials: on Cloud Run this is the service account attached to the service
+        # (roles/aiplatform.user), locally whatever `gcloud auth application-default login` set up. There is no
+        # key in the code, the config or the image. quota_project_id = the project billed for the call.
         creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"],
                                        quota_project_id=project)
+        # AuthorizedSession adds (and refreshes) the OAuth bearer token on every request
         with AuthorizedSession(creds) as session:
-            r = session.post(url, json=body, timeout=(10, 75))
+            r = session.post(url, json=body, timeout=(10, 75))  # (connect, read) seconds; nginx allows 120 s
     else:
-        # the key is only read from the environment and sent as a request header; it is never logged or returned
+        # Gemini Developer API (local development only). The key is only read from the environment and sent as a
+        # request header; it is never logged or returned.
         r = httpx.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                        headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, json=body, timeout=60)
-    r.raise_for_status()
+    r.raise_for_status()  # 4xx / 5xx (quota, bad credentials, outage) -> exception -> template answer in explain()
+    # response shape: candidates[0].content.parts[0].text; a KeyError here (e.g. a safety block with no
+    # candidates) is also caught by the caller
     return r.json()["candidates"][0]["content"]["parts"][0]["text"]
 
 
@@ -228,6 +267,11 @@ def explain(topic_id: int, k: int = 5):
                 f"{trend.get('unique_authors_7d', '?')} authors. "
                 + ("See the retrieved evidence below." if evidence else
                    "No papers in the knowledge base yet (add files to data/kb/raw/)."))
+    # Three outcomes for the explanation text, in this order:
+    #   1. no LLM configured            -> template from the trend stats  (llm = None)
+    #   2. LLM configured, no evidence  -> a note; the LLM is not called without papers to ground it on
+    #   3. LLM configured + evidence    -> Gemini, or the template with `llm_error` if the call fails
+    # The template is built first so that cases 1 and 3b share it.
     backend = llm_backend()
     # No LLM configured (default in MS2): a template answer from the trend stats, no network call, "llm": None.
     if backend is None:
@@ -248,6 +292,8 @@ def explain(topic_id: int, k: int = 5):
     try:
         text = generate(prompt, model, backend)
     except Exception as e:  # noqa: BLE001 - an LLM failure must not break the page: fall back to the template
+        # Before MS3 this surfaced as a 500 and the app showed "explanation unavailable". Now the page still
+        # renders: template text, the retrieved papers, and llm_error so the frontend / logs can tell why.
         # The exception text may contain the request URL; only the type is returned, the details go to the log.
         log.warning("LLM explanation failed (%s: %s) -> template answer", type(e).__name__, e)
         return {"topic_id": topic_id, "query": query, "explanation": "[LLM unavailable - placeholder] " + template,

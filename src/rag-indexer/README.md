@@ -99,6 +99,9 @@ is reused instead of re-embedding every paper.
 - `data/rag/<sid>/papers.parquet`: the normalized knowledge base, one row per paper
 - `data/rag/<sid>/chunks.parquet`, `retrieval_examples.json`, `embedder.joblib` (TF-IDF only)
 - `manifest.json`: settings, every KB file with its SHA-256, paper counts per venue, fingerprint, `reused_from`
+- `chroma/`: a file-based (embedded) copy of the collection, pushed with the snapshot. The api on Cloud Run has no
+  Chroma server: it pulls `rag/<sid>/chroma/` from the bucket and opens it with `chromadb.PersistentClient`
+  (`CHROMA_HOST` unset). docker-compose keeps using the Chroma server.
 
 ## Code map (`rag/main.py`)
 

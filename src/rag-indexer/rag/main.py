@@ -28,6 +28,7 @@ Output: ChromaDB collection (server at $CHROMA_HOST:$CHROMA_PORT, or embedded at
         data/rag/<snapshot_id>/retrieval_examples.json   query -> top-k retrieved chunks
         data/rag/<snapshot_id>/embedder.joblib           (tfidf backend only)
         data/rag/<snapshot_id>/manifest.json             params, KB file hashes, fingerprint
+        data/rag/<snapshot_id>/chroma/                   file-based copy of the collection (api on Cloud Run)
 If the knowledge base and settings are unchanged since the last run (same fingerprint), the
 existing collection is reused instead of re-embedding everything.
 """
@@ -251,6 +252,44 @@ def collection_name(base: str, embedder: Embedder) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]", "_", f"{base}_{embedder.name}")[:60]
 
 
+EMBEDDED_DIR = "chroma"  # rag/<sid>/chroma/: file-based copy of the collection for readers without a Chroma server
+
+
+def export_embedded(col, path: Path, name: str, batch: int = 2000) -> int:
+    """Copy a collection into an embedded (file-based) Chroma at `path` and return its count.
+
+    The pipeline writes to the Chroma *server* of docker-compose, which Cloud Run cannot reach. The api there
+    instead pulls rag/<sid>/chroma/ from the bucket and opens it with chromadb.PersistentClient (same chromadb
+    version in both lock files). Reads back through col.get() so it also works when the collection was reused
+    from a previous run (no vectors in memory then). Same name + cosine space, so the api's query code is unchanged.
+    """
+    import chromadb
+
+    # Replace through the client, not by deleting the folder: chromadb keeps one client per path in a process,
+    # and a wiped folder under a live client raises "already exists" on the next create.
+    # PersistentClient = embedded Chroma: everything lives in files under `path` (SQLite + HNSW index), no server.
+    # This is what the api on Cloud Run opens after pulling the folder from the bucket.
+    client = chromadb.PersistentClient(path=str(path))
+    try:
+        client.delete_collection(name)
+    except Exception:  # noqa: BLE001 - nothing to replace
+        pass
+    # embedding_function=None: we pass the vectors ourselves (same as the server collection), and hnsw:space=cosine
+    # so distances mean the same thing as in the server; the api turns them into similarity = 1 - distance.
+    dst = client.create_collection(name, embedding_function=None, metadata={"hnsw:space": "cosine"})
+    n = col.count()
+    # Copy in pages: col.get() with limit/offset returns `batch` rows at a time, so ~41k chunks never sit in
+    # memory twice (source + copy). Every page is added to the destination before the next one is fetched.
+    for offset in range(0, n, batch):
+        r = col.get(include=["embeddings", "documents", "metadatas"], limit=batch, offset=offset)
+        if not r["ids"]:  # defensive: the server collection shrank while we were copying
+            break
+        # embeddings come back as numpy arrays; chromadb's add() wants plain lists of floats
+        dst.add(ids=r["ids"], embeddings=[list(map(float, e)) for e in r["embeddings"]],
+                documents=r["documents"], metadatas=r["metadatas"])
+    return dst.count()  # the caller logs this and writes it into the manifest (embedded_count)
+
+
 def previous_run() -> dict | None:
     sid = remote.pull_latest("rag") if remote.enabled() else None
     p = DATA_ROOT / "rag" / "LATEST"
@@ -369,12 +408,21 @@ def main() -> None:
             log.info("  %d. sim=%.3f [%s %s] %s", h["rank"], h["similarity"], h["venue"], h["year"], h["title"][:100])
     (out_dir / "retrieval_examples.json").write_text(json.dumps(examples, indent=2, ensure_ascii=False))
 
+    # File-based copy of the index for serverless readers (api on Cloud Run, which has no Chroma server).
+    # Written under out_dir = data/rag/<sid>/, so the remote.push(f"rag/{snapshot_id}") below (which walks the
+    # directory) uploads it with the rest of the snapshot: no extra push, nothing to configure. Happens on every
+    # run, also when the server collection was reused, because each snapshot must be complete on its own.
+    t0 = time.time()
+    n_emb = export_embedded(col, out_dir / EMBEDDED_DIR, name)
+    log.info("exported %d chunks to %s in %.1fs", n_emb, out_dir / EMBEDDED_DIR, time.time() - t0)
+
     m = Manifest(snapshot_id=snapshot_id, stage="rag",
                  params={**cfg, "embedding": embedder.name, "collection_name": name,
                          "kb_files": [{"name": f.name, "sha256": file_sha256(f)} for f in files]})
     for f in ("papers.parquet", "chunks.parquet", "retrieval_examples.json"):
         m.add_file(out_dir / f, rows=len(papers) if f == "papers.parquet" else len(chunks) if f == "chunks.parquet" else len(examples))
     m.metrics = {"papers": len(papers), "chunks": len(chunks), "collection_count": col.count(),
+                 "embedded_dir": EMBEDDED_DIR, "embedded_count": n_emb,
                  "papers_by_venue": papers.groupby("venue").size().to_dict(),
                  "kb_fingerprint": fp, "reused_from": reused_from}
     write_manifest(m)

@@ -26,7 +26,7 @@ If the pipeline has not finished yet, data endpoints return `503 No '<stage>' da
 | `DATA_BUCKET` | from `.env` | shared GCS bucket: the api checks each stage's `LATEST` there every minute and downloads the snapshot's files into `DATA_ROOT` |
 | `GOOGLE_APPLICATION_CREDENTIALS` | `/secrets/data-service-account.json` | service-account key for the bucket |
 | `DATA_ROOT` | `/app/data` | local cache of the snapshots |
-| `CHROMA_HOST`, `CHROMA_PORT` | `chromadb`, `8000` | vector DB service |
+| `CHROMA_HOST`, `CHROMA_PORT` | `chromadb`, `8000` | vector DB server (docker-compose). **Unset on Cloud Run**: the api then pulls the file-based index `rag/<sid>/chroma/` that the rag stage exports and opens it with `PersistentClient`; only one snapshot is kept in memory and on disk |
 | `EMBEDDING_BACKEND` | `fastembed` | must match the backend used by `rag` |
 | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | unset, `us-central1` | Gemini on Vertex AI through Application Default Credentials (Cloud Run: the attached service account with `roles/aiplatform.user`; no key file). Takes precedence over the key |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | unset, `gemini-2.5-flash` | Gemini Developer API with a key (local development). With neither project nor key the explanation is a template |
