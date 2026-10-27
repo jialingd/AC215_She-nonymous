@@ -53,6 +53,8 @@ x-pipeline-common: &pipeline
     - ./data:/app/data
     - ./configs:/app/configs:ro
     - ./secrets:/secrets:ro
+    # your `gcloud auth application-default login` (ADC) for runs without a key file; read-only, never in an image
+    - ${HOME}/.config/gcloud:/root/.config/gcloud:ro
   # one-shot jobs: never restart, a restart would run the stage again
   restart: "no"
 
@@ -128,7 +130,7 @@ services:
       CHROMA_HOST: chromadb
       CHROMA_PORT: "8000"
       ANONYMIZED_TELEMETRY: "False"
-    volumes: [./data:/app/data, ./configs:/app/configs:ro, ./secrets:/secrets:ro]
+    volumes: [./data:/app/data, ./configs:/app/configs:ro, ./secrets:/secrets:ro, "${HOME}/.config/gcloud:/root/.config/gcloud:ro"]
     ports: ["8000:8000"]           # http://localhost:8000/docs (Swagger UI)
     depends_on:
       trends: { condition: service_completed_successfully }

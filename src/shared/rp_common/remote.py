@@ -13,11 +13,14 @@ containers and the single source of truth; the local folder only avoids re-downl
 If DATA_BUCKET is not set, pull() / push() do nothing and the stages work on the local folder only
 (unit tests, quick local debugging).
 
-Authentication (Application Default Credentials):
-  * on the GCP VM: the VM's attached service account (metadata server), no key file needed;
-  * elsewhere: a service-account key, e.g. secrets/data-service-account.json mounted at /secrets and
-    GOOGLE_APPLICATION_CREDENTIALS=/secrets/data-service-account.json.
-The service account needs the role Storage Object Admin on the bucket.
+Authentication: Application Default Credentials (ADC), no key file needed (MS3):
+  * Vertex AI Pipelines / Cloud Run: the service account the job or service runs as (trainer-sa / api-sa);
+  * GCP VM: the VM's attached service account (metadata server);
+  * your laptop: `gcloud auth application-default login` once; docker-compose mounts ~/.config/gcloud read-only,
+    so the containers use the same login;
+  * legacy (MS2): a service-account key file named by GOOGLE_APPLICATION_CREDENTIALS (/secrets/<key>.json).
+Writers (pipeline stages, trainer-sa) need Storage Object Admin on the bucket, readers (api-sa) Storage Object
+Viewer. `just check-gcs` prints which identity is used and checks its read / write access.
 
 `file:///some/folder` is also accepted as DATA_BUCKET (a folder that plays the bucket; used in tests).
 """
@@ -85,6 +88,35 @@ def _fix_credentials_path() -> None:
 
 
 # --------------------------------------------------------------------------- backends
+NO_CREDENTIALS_HINT = (
+    "no Google Cloud credentials found. On your laptop run `gcloud auth application-default login` once "
+    "(docker-compose mounts ~/.config/gcloud into the containers); on Vertex AI / Cloud Run / a GCP VM the attached "
+    "service account is used automatically; or set GOOGLE_APPLICATION_CREDENTIALS to a key file (legacy)."
+)
+
+
+def describe_credentials() -> str:
+    """Which identity the GCS client will use, for logs and `just check-gcs`. Never prints a secret."""
+    _fix_credentials_path()
+    key = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+    try:
+        import google.auth
+
+        creds, _ = google.auth.default()
+    except Exception as e:  # noqa: BLE001 - only used for a log line
+        return f"none ({type(e).__name__}): {NO_CREDENTIALS_HINT}"
+    # service-account identities expose their e-mail; a user login (authorized_user) does not
+    who = getattr(creds, "service_account_email", None) or getattr(creds, "signer_email", None)
+    who = f", {who}" if who and who != "default" else ""
+    kind = {"google.oauth2.credentials": "user login",
+            "google.oauth2.service_account": "service-account key",
+            "google.auth.compute_engine.credentials": "attached service account",
+            "google.auth.impersonated_credentials": "impersonated service account"}.get(
+        type(creds).__module__, type(creds).__module__)
+    source = f"credentials file {Path(key).name}" if key else "Application Default Credentials"
+    return f"{source} ({kind}{who})"
+
+
 class _GCSStore:
     def __init__(self, url: str):
         _fix_credentials_path()
@@ -94,7 +126,16 @@ class _GCSStore:
         bucket, _, prefix = url[len("gs://"):].partition("/")
         self.prefix = prefix.strip("/")
         # No credentials are passed explicitly: storage.Client() resolves them via ADC (see _fix_credentials_path).
-        self.bucket = storage.Client().bucket(bucket)
+        from google.auth.exceptions import DefaultCredentialsError
+
+        log.info("bucket %s via %s", url, describe_credentials())
+        try:
+            # explicit project: a user ADC login carries no project and containers have no gcloud config;
+            # on Vertex AI / Cloud Run the project comes from the metadata server if neither is set
+            client = storage.Client(project=os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("GCP_PROJECT") or None)
+        except DefaultCredentialsError as e:
+            raise RuntimeError(NO_CREDENTIALS_HINT) from e
+        self.bucket = client.bucket(bucket)
         self.url = url
 
     def _name(self, rel: str) -> str:

@@ -147,6 +147,10 @@ eval-hn-score:
 push-images:
     bash scripts/push_images.sh
 
+# which identity reaches the bucket and what it may do, WITHOUT a key file (ADC); add --read-only for api-sa
+check-gcs *args: setup
+    {{compose}} run --rm --no-deps -T -e GOOGLE_APPLICATION_CREDENTIALS= -v "$PWD/scripts:/app/scripts:ro" preprocessing python /app/scripts/check_gcs_access.py {{args}}
+
 # pull all images from Google Artifact Registry
 pull-images:
     bash scripts/compose_gar.sh pull
