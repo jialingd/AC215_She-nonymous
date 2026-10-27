@@ -1,8 +1,8 @@
 # TODO
 
-Open work after the MS2 submission run (2026-10-20), updated after the MS2 code review (2026-10-23). Items marked **(team)** change what
-a "trend" means or how the shared data store is operated: discuss them before implementing.
-Background and reasoning for each item: [docs/experiments.md](docs/experiments.md).
+Plan for MS3 (due 2026-11-12, 10 PM ET, branch `milestone3`), agreed split into four blocks A-D of about 5.5 days each,
+plus what is left for later. Updated 2026-10-27. Items marked **(team)** change what a "trend" means or how the shared
+data store is operated: decide them together first. Background and reasoning: [docs/experiments.md](docs/experiments.md).
 
 ## Where we are (2026-10-20, MS2 run `20261020T064206Z-05709d`)
 
@@ -23,109 +23,160 @@ Background and reasoning for each item: [docs/experiments.md](docs/experiments.m
 - [x] Screenshots (re-taken 2026-10-20, committed): `docker compose ps -a` on the VM, the app (dashboard, topic detail, *why is it rising*), Swagger, Artifact Registry and the bucket in the Cloud Console → `docs/evidence/screenshots/`
 - [x] Evidence committed: `docs/evidence/20261018T195109Z-3cdfed/` and `docs/evidence/20261020T064206Z-05709d/` (MS2 run)
 - [x] Result tables in `docs/experiments.md` (datasets, topic model, backtest, limits)
-- [x] `just push-images` (Artifact Registry): pushed to Bernice's project `researchpulse-511821` on 2026-10-20 (no push permission in the shared project `unique-voice-511517-b8`); [ ] push again to the shared project once an owner grants Artifact Registry Writer
+- [x] `just push-images` (Artifact Registry): pushed to Bernice's project `researchpulse-511821` on 2026-10-20 (no push permission in the shared project `unique-voice-511517-b8`); pushing to the shared project is obsolete: MS3 images go to Docker Hub
 - [x] Review and merge `topic-model-fast` into `milestone2-template` (already an ancestor of `milestone2-template`)
 - [x] Hugging Face collector in `src/data-collector/ingestion/sources/huggingface.py` (Yi Yuan / Bernice, merged into `topic-model-fast`); open issues below under **Hugging Face (team)**
 - [x] ~~`configs/pipeline.yaml` has the `arxiv:` key twice~~: deleted the first, empty block (Bernice, 2026-10-19)
 - [x] Fix links to the removed `data/kb/raw/README.md` (now `data/README.md`) in `README.md` and `docs/setup_vm.md`
 - [x] Result figures `docs/evidence/figures/` and comments for the TF review (Dockerfiles, compose, credentials, versioning, models, tests; comments only, no code change), 2026-10-23
 
-## Cloud training and deployment (MS3, from L13 / L14)
+## MS3 plan (due 2026-11-12)
 
-Today everything runs as `docker compose` on one VM (`researchpulse-vm`, CPU only) and results are logged only to jsonl.
+Course requirements -> block: (1) W&B + Vertex AI training -> **A**; (2) serverless deployment (Cloud Run) -> **C**
+(+ frontend in **D**); (3) Vertex AI Pipelines -> **B**; (4) monitoring / Cloud Logging -> **D**; (5) working API with
+docs and tests -> **C** (docs) + **D** (integration test). Deliverables: README with how to reproduce training, deploy,
+run the pipeline and call the API, a "Changes from MS2" section, screenshots in `docs/` (W&B run, `curl` against
+the deployed service), commit hash on Canvas. Images go to the team's Docker Hub organization (public: no keys in images).
 
-**Training on Vertex AI + W&B (L13)** → `src/ml-workflow/`
-- [ ] Submit `model-training` and `trend-scoring` as Vertex AI custom jobs, reusing their Artifact Registry images; inputs and outputs stay in `DATA_BUCKET` (`rp_common/remote.py` already pulls and pushes). CPU is enough for the JAX LSTM; request a GPU (check quota) only if the topic-model embeddings are the bottleneck (263k posts took 73 min on the VM).
-- [ ] Log to W&B: LSTM loss per epoch, precision@5 of the LSTM and every baseline, the `configs/pipeline.yaml` parameters, and the snapshot ID as the run name. Log each `TOPIC_EXPERIMENTS` grid variant as its own run. Keep the jsonl logs as a fallback when `WANDB_API_KEY` is not set.
-- [ ] Tune the LSTM (lookback, hidden size, learning rate, epochs) as a W&B sweep on the validation split (see Evaluation).
-- [ ] Save the LSTM weights to `trends/<sid>/` (today only predictions and the backtest are written).
-- [ ] Credentials: the job runs as a service account (bucket access + Vertex AI User); `WANDB_API_KEY` comes from Secret Manager or the job's env, never from git.
+### Decisions first (team, 2026-10-28 meeting)
 
-**Serving on Cloud Run (L14)** → `src/deployment/`, `src/model-deploy/`
-- [ ] Deploy `api-service` and `frontend-app` as Cloud Run services (public URL instead of `localhost:8080`); the frontend proxies `/api` to the api service URL.
-- [ ] **(team)** ChromaDB needs persistent storage, which Cloud Run does not have: keep it on the VM, give it a persistent service, or rebuild the index from `rag/<sid>/` in the bucket at startup.
-- [ ] Runtime service account for the api: read the bucket and call Gemini through Vertex AI (replaces `GEMINI_API_KEY`); no JSON key, ADC / impersonation for local development; settings through env vars (`DATA_BUCKET`, `GEMINI_MODEL`, region).
-- [ ] Nightly pipeline as Cloud Run Jobs (same images, batch command, results to the bucket) triggered by Cloud Scheduler, replacing the VM cron (see Operations: only one machine may run it).
-- [ ] Prerequisite: images in the shared project's Artifact Registry (blocked, see MS2).
+- [ ] GCP project and region for bucket, Vertex AI and Cloud Run (same region as the bucket).
+- [ ] **Who runs the nightly pipeline**: exactly one of VM cron, the GitHub Actions "daily HN ingestion" on `main`,
+      KFP, Cloud Run Jobs + Scheduler; disable the others (otherwise two runs write the shared bucket and the api can
+      mix outputs of different runs).
+- [ ] Public access: `--allow-unauthenticated` or TF-only.
+- [ ] Split the label and the ranking by source (HN growth vs paper growth, two lists in the app)? Adds ~1 day to A and D.
+- [ ] Call Gemini for real in MS3, or keep the template answer (saves ~0.5 day in C)?
 
-## Evaluation (MS3)
+### A. Training, evaluation and experiment tracking (~5.5 days)
 
-- [ ] **Time-ordered train / validation / test split** instead of the single 60/40 split; fit the topic model on the train period only and assign later posts with `transform()`; embargo between periods = prediction horizon. Tune `min_topic_size`, LSTM `lookback` / `hidden` / `epochs` on validation only (all are untuned today; the LSTM loss was still falling after 20 epochs).
-- [ ] **Walk-forward backtest** (time-series k-fold): refit every 3 months, test on the next 3 months (~11 folds, 2024-01 to 2026-09), report mean ± spread of precision@5. Sliding 6-month fit window. Removes the look-ahead leakage of the current topic fit.
-- [ ] **Prediction horizon as a parameter**: compare 7 / 14 / 30 days; split `short_window` (features) from a new `horizon_days` (label).
-- [ ] **Citation counts as long-term validation** (never as features): do topics flagged early get more-cited papers later? Compare within the same publication month. Counts are archived in `data/external/arxiv/history_v1/…_with_citations.csv` (retrieved 2026-10).
-- [ ] Check what the LSTM ranks: are its top-5 just large topics? (the label needs ≥ 5 posts next week, which favours large topics; growth-based baselines score below the 19 % base rate, i.e. recent growth tends to revert). On 2026-10-20, 6 of the top 10 are HN topics (arXiv share ≤ 6 %); the top 9 have 5-31 posts in the last 7 days and mostly negative week-over-week growth.
-- [ ] **Embargo the logreg baseline too**: only the LSTM's training dates stop 7 days before the test period; logreg trains on every date before the split, so its last 7 training labels look into the test period (docs/experiments.md says "same training dates").
-- [ ] Report run-to-run spread (several seeds / reruns) next to every precision@5; four reruns already differ by 0.03.
-- [ ] Ablation: LSTM with and without the `hf` input, to show whether Hugging Face helps at all.
+- [ ] W&B in `trends` and `topic_model`: loss per epoch, precision@5 of every scorer, `pipeline.yaml` params, snapshot ID
+      and git sha; jsonl stays the fallback without `WANDB_API_KEY` (key from Secret Manager / job env, never in git or
+      an image). (1.5)
+- [ ] `src/ml-workflow/submit_training.py`: Vertex AI custom job from the Docker Hub image, runs as `trainer-sa`,
+      explicit `SNAPSHOT_ID` so the run is reproducible; CPU only (multi-GPU not applicable: explain in the slides). (1.5)
+- [ ] Save the LSTM weights to `trends/<sid>/` and as a W&B artifact. (0.5)
+- [ ] **Replace the 60/40 split** by time-ordered train / validation / test with a 7-day embargo between periods for
+      **both** logreg and the LSTM (logreg has none today); tune the LSTM on validation with a W&B sweep, run test once;
+      report val and test in `backtest.json` / W&B. New numbers are not comparable to MS2's 0.676: say so in the slides. (1)
+- [ ] **arXiv / HN ratio**: report precision@5 separately for HN-dominated and paper-dominated topics; compute the
+      `share` feature per source (today scaled by the mostly-arXiv daily total). (0.5)
+- [ ] topic_model: stratified fit sample by source (e.g. >= 10k HN, today ~17 %); strip URLs from HN text before the
+      c-TF-IDF keywords (labels like "httpswww..."). (0.5)
+- [ ] Stretch (else "next steps"): walk-forward backtest of the LSTM; fit the topic model on the train period only
+      (removes the look-ahead leakage).
+- Screenshots: W&B run (loss + precision@5), Vertex AI custom job "Succeeded".
 
-## What a "trend" is (team)
+### B. Infrastructure, data and pipeline (~5.5 days)
 
-- [ ] arXiv is 83 % of the volume, but topics are mostly single-source (361 of 419 topics are > 80 % arXiv), so HN topics are not diluted; the problem is that one global LSTM is trained mostly on paper topics (weekly / deadline cycles) and one ranking mixes two kinds of growth, paper output and discussion, at very different volumes (on 2026-10-20, 6 of the top 10 are small HN topics). The `share` feature is also scaled by total, mostly arXiv, volume. Options: separate labels per source / HN growth as the main target; shares instead of counts (removes overall growth and the weekly / deadline cycles of arXiv); rank topics where papers **and** discussion grow together higher.
-- [ ] Let arXiv define the topics (fit on papers) and assign HN / HF with `transform()` as attention signals: trend = discussion growing relative to paper output.
-- [ ] Topics are mostly single-source (2026-10-20: 361 of 419 topics are > 80 % arXiv, 47 are < 20 % arXiv): HN titles and arXiv abstracts embed far apart, so "papers and discussion grow together" is rarely visible. Options: link HN stories to the papers they cite, embed per source, or the arXiv-defined topics above.
+- [ ] **First, by 10/30 (A, C, D depend on it)**: GCP project, service accounts `trainer-sa` (bucket read/write + Vertex
+      AI User) and `api-sa` (bucket read; + Vertex AI User for Gemini), Docker Hub org; rewrite `scripts/push_images.sh`
+      for Docker Hub; add `.dockerignore` (no `.env`, `secrets/`, `data/` in the build context); pass the real
+      `GIT_COMMIT` / version as build args (images say `unknown` today; versions 0.2.0 vs 0.3.0 disagree); check that
+      `rp_common/remote.py` works with ADC and no key file. (2)
+- [ ] `src/ml-workflow/pipeline.py` (KFP): preprocessing -> topic_model -> trends (rag optional) as container
+      components, memory per step, explicit `SNAPSHOT_ID`, compiled and submitted as a Vertex AI PipelineJob as
+      `trainer-sa`; `just pipeline-vertex`; run instructions in the README. (2)
+- [ ] **HN start date**: give the HN collector a fixed `start_date: 2023-09-01` like arXiv (today a rolling 1095-day
+      window starting 2023-10-17, so the 47-day gap never closes and HN topics jump from 0 in Oct 2023, creating fake
+      growth labels in training); one run backfills ~1,700 stories; add a test. (0.5)
+- [ ] ingestion: push `state/` only after `raw/<sid>` is pushed (in `api` mode a failing source today marks days done
+      whose rows never reach the bucket; matters once the pipeline runs unattended). (0.5)
+- [ ] preprocessing: fail when `AUTHOR_HASH_SALT` is unset outside dev (no silent fallback to the public dev salt);
+      unit test for the GCS name filter in `remote.py` (`test_prefix_does_not_match_sibling_snapshots` only exercises
+      the local store). (0.25)
+- [ ] Apply the nightly-run decision: disable the other schedulers; `just schedule` or Cloud Scheduler on the chosen one. (0.25)
+- Screenshot: Vertex AI Pipelines run graph, all steps succeeded.
 
-## Topic model and compute
+### C. API on Cloud Run (~5.5 days)
 
-- [ ] **Freeze the topic model**: refit monthly / quarterly, assign new posts nightly with `transform()` → stable topic ids, no look-ahead, nightly run in minutes.
-- [ ] Heavy stages weekly (topic_model, trends, rag), collection nightly (ingestion, preprocessing).
-- [ ] Sample by month (equal posts per month) instead of uniformly, so recent high-volume months do not dominate topic discovery.
-- [ ] If small emerging topics are missed (a topic needs ~80+ posts to appear in a 50k sample): larger `fit_sample` or smaller `min_topic_size`.
-- [ ] Inspect the topics: e.g. the largest one, "cognitive overload / ai age / highlevel machine", looks like generic AI-opinion posts.
-- [ ] Strip URLs from HN text before the c-TF-IDF keywords (labels like "llm inference / accelerators httpswwwdatabrickscom…").
-- [x] ~~`rag` synced `data/kb/raw/README.md` with the bucket~~: resolved, that README was merged into `data/README.md` (Esther).
+- [ ] **Chroma index in the bucket**: rag exports its collection (via `col.get()`, so a reused collection works too) to an
+      embedded Chroma at `rag/<sid>/chroma/`, pushed with the snapshot; the api pulls it and uses `PersistentClient` when
+      `CHROMA_HOST` is unset (chromadb 1.5.9 in both locks); test for the export. Today only `papers.parquet`,
+      `chunks.parquet` and the manifest reach the bucket; the vectors live in the VM's Chroma server. (1.5)
+- [ ] Deploy: bake MiniLM into the api image (`FASTEMBED_CACHE_PATH`, no download on cold start); measure peak memory
+      locally with `docker stats` (the api loads all of `warehouse/posts.parquet`; Cloud Run's filesystem counts as
+      memory; expect ~4Gi); runs as `api-sa`, no key file; `just deploy-api`. No `--port`: uvicorn already reads `$PORT`. (1.5)
+- [ ] Long-running instance: `lru_cache(maxsize=1)` for `_load()` and `_retriever()` (4 and 2 snapshots today, each with all
+      posts: OOM after a few nightly updates) and delete the previous snapshot's local chroma dir; watch two nightly
+      updates being picked up via the 60 s LATEST check (no "restart api" on Cloud Run). (0.5)
+- [ ] Gemini through Vertex AI as `api-sa` (no `GEMINI_API_KEY` in production); on any LLM error return the template
+      answer with `llm_error` and a WARNING instead of a 500; test with a failing client. (1)
+- [ ] rag fingerprint includes the rag code version; `/api/meta` shows the warehouse and snapshot times (the api reads the
+      current `warehouse/posts.parquet`, not the snapshot's). (0.25)
+- [ ] README endpoint table (purpose, parameters, response) with a `curl` example per endpoint. (0.75)
+- Screenshot: `curl` against the public URL and its output.
 
-## Data
+### D. Monitoring, frontend and project docs (~5.5 days)
 
-- [ ] HN starts 2023-10-17, arXiv 2023-09-01: give the HN collector a fixed `start_date: 2023-09-01` (or set `window_start_days_ago: 1143` once) to backfill the 47 days.
-- [ ] HF Daily Papers upvotes: history collected 0–3 years after posting, nightly after 30 days → check whether upvotes depend on paper age before using them; otherwise use only "featured on day X". HF models / datasets: count new artifacts (`createdAt`), not likes / downloads.
+- [ ] FastAPI middleware: one JSON log line per request (path, status, latency_ms, severity) -> structured fields in
+      Cloud Logging; README: Logs Explorer query and what is monitored; Cloud Run metrics (requests, latency, 5xx). (1)
+- [ ] Data freshness (rules-based monitoring): age of the newest snapshot and rows per stage from the manifests, in
+      `/api/meta` and as WARNING logs when stale. (0.5)
+- [ ] Frontend on Cloud Run: nginx upstream from an env var (today hard-coded `api:8000`), listen on 8080,
+      `proxy_ssl_server_name on` for the https upstream. (1)
+- [ ] Integration test against the deployed URL (extend `scripts/smoke_test.sh`); disable or restrict the public
+      `POST /api/watchlist` (in-memory, per instance, topic ids change on every refit). (0.75)
+- [ ] Frontend fixes: `esc()` (single quotes, URL schemes, unescaped arXiv ids / platform names / chart dates: now a
+      public site); growth chart: partial last week, legend that HF is drawn with HN; research-area filter by whole
+      words ("rl" matches "world"). (1)
+- [ ] Docs cleanup: `docs/pipeline.md` (`--no-deps`), `docs/experiments.md` (v0.2 heading), ingestion docstring
+      ("in progress"), topic_model docstring (`topic_prob` is not written). (0.25)
+- [ ] README "Changes from MS2", `docs/architecture.md` (Docker Hub, Vertex AI, Cloud Run, nightly flow), `milestone3`
+      branch, merge everyone's README sections. (1)
+- Screenshots: Cloud Logging, Cloud Run metrics, frontend URL.
 
-## Hugging Face (team)
+### Timeline
 
-Found when merging the HF collector (2026-10-18). Not changed yet; agree with Bernice first.
+| When | What |
+|---|---|
+| 10/28 | Meeting: decisions above |
+| 10/28-10/30 | B step 1 (project, service accounts, images). Meanwhile local work: A W&B + split, C Chroma export + api caches, D logging middleware + frontend fixes |
+| 10/31-11/6 | All blocks in parallel; C shares the api URL, D deploys the frontend and runs the integration test |
+| 11/7-11/8 | Screenshots, README sections; D merges |
+| 11/9-11/11 | Everyone: slides, explain every block to each other ("I didn't do that part" is not accepted) |
+| 11/12 10 PM ET | `milestone3` branch, commit hash on Canvas |
 
-- [x] ~~**No 30-day lag.**~~ Daily Papers now use `window_end_days_ago` (30, same as HN/arXiv): the 14-day window ends 30 days ago, not today; `search_queries` results are filtered the same way (the search endpoint has no date param). (Bernice, 2026-10-19)
-- [x] ~~**Models / datasets** can only be paged newest-first~~: `kinds: [paper]` for MS2 (Bernice, 2026-10-19). Re-enable for MS3 once they count new artifacts instead of cumulative likes/downloads.
-- [x] ~~**No history in the pipeline.**~~ Imported (17,337 papers, 2023-09-01 → 2026-09-20, `state/huggingface_days.json`). Original note: **No history in the pipeline.** Only the last 14 days are collected each run, so the HF series (and the LSTM's `hf` feature) is ~0 before today. Import Bernice's Daily Papers backfill (2023-09-01 → 2026-10-15, 18,346 papers) like `just import-arxiv`, with a `state/huggingface_days.json`.
-- [x] ~~**Double counting with arXiv.**~~ For MS2: drop the `hf:paper:` row when its arXiv id is already present as an `arxiv:` row in the same snapshot (`preprocessing/main.py`, reason `duplicate_hf_arxiv_paper`); keeps the canonical arXiv text, no tag noise. (Bernice, 2026-10-19). Only dedups within one snapshot's batch, not against the warehouse, so after the history import the HF rows overlap arXiv: handled downstream (2026-10-20) -- `trends` counts `hf` rows only as the `hf` / `hf_upvotes` attention columns (never `posts` / engagement / authors / communities / label) and `topic_model` leaves them out of the fit (`fit_exclude_hf_papers`). Whether `hf_upvotes` should become an LSTM input is still open for MS3.
-- [ ] Topic sampling: `fit_sample` (50k) is drawn uniformly from HN + arXiv (263,869 eligible; HF is excluded since 2026-10-20), so HN gets only ~17 % of the sample; consider a per-source minimum (e.g. 10k HN).
+## Later (MS4+), not in the MS3 blocks
 
-## Operations (team)
+**Evaluation and modeling**
+- [ ] Prediction horizon as a parameter (7 / 14 / 30 days; split `short_window` from a new `horizon_days`).
+- [ ] Citation counts as long-term validation, never as features (archived in
+      `data/external/arxiv/history_v1/…_with_citations.csv`); compare within the same publication month.
+- [ ] Check what the LSTM ranks (2026-09-20 ranking: 6 of the top 10 are small HN topics with mostly negative
+      week-over-week growth); run-to-run spread next to every precision@5 (four reruns differ by 0.03); ablation with
+      and without the `hf` input.
+- [ ] **(team)** Let arXiv define the topics and assign HN / HF with `transform()` as attention signals (trend =
+      discussion growing relative to paper output); topics are mostly single-source today (361 of 419 > 80 % arXiv),
+      so "papers and discussion grow together" is rarely visible; or link HN stories to the papers they cite.
 
-- [ ] Only **one** machine may run the nightly cron against the shared bucket. Decide which; disable or retarget the GitHub Actions workflow "daily HN ingestion" on `main`.
-- [ ] `just schedule` on that machine after the team decision.
-- [ ] `just gcs-push` fails with the data service account (no bucket-metadata permission): use `gcloud storage cp`, or fix `scripts/sync_gcs.sh`.
+**Topic model and compute**
+- [ ] Freeze the topic model (refit monthly / quarterly, nightly `transform()`): stable topic ids, no look-ahead, fast
+      nightly runs; needed before a persistent watchlist makes sense.
+- [ ] Heavy stages weekly (topic_model, trends, rag), collection nightly; sample by month; larger `fit_sample` or smaller
+      `min_topic_size` if small topics are missed; inspect generic topics ("cognitive overload / ai age …").
 
-## Found in the MS2 code review (2026-10-23)
+**Data**
+- [ ] HF Daily Papers upvotes depend on when they were collected (history 0–3 years after posting, nightly after 30
+      days): check before using `hf_upvotes`; HF models / datasets back on as counts of new artifacts.
 
-Noted while commenting the code for the TF review; nothing changed yet.
-
-**Tests**
-- [ ] `src/model-training/tests/` never runs: not in the justfile's `tested` list, and the model-training Dockerfile does not copy `tests/`. Also no tests for `api` and `topic_model`.
-- [ ] Weak tests: `test_broken_urls_do_not_crash` has an `or` whose second half is always true; `test_prefix_does_not_match_sibling_snapshots` uses the local store, so the GCS name filter in `remote.py` (the real fix) is untested; the arXiv / HF `..._stops_on_failure` tests fail on the last day, so "later days are skipped" is not checked; the HF cap test does not check that the oldest days come first.
-
-**Containers and versions**
-- [ ] No `.dockerignore`: the build context (repo root) sends `data/`, `secrets/`, `.env` to the Docker daemon (not copied into images, but slow and risky).
-- [ ] Containers run as root (no `USER`), which is why `just reset-data` deletes from inside a container.
-- [ ] `GIT_COMMIT` in the images is always `unknown` (compose passes no build args); manifests get the commit from the run-time env instead, which with `just run-gar` is the VM checkout, not necessarily the pulled image.
-- [ ] Versions disagree: images / `IMAGE_VERSION` 0.2.0 vs pyproject 0.3.0 (ingestion, trends, rp-common); a different `IMAGE_VERSION` breaks `push_images.sh` (compose always tags `:0.2.0`).
-- [ ] `just run` prints `${FRONTEND_PORT:-8080}` without loading `.env`, so a custom port is not shown.
-
-**Pipeline code**
-- [ ] ingestion: collectors mark days done while running and `finally` always pushes `state/`; if a source raises in `api` mode, `raw/<sid>` is never pushed, so those days are marked collected but their rows are lost.
-- [ ] preprocessing: the `missing_id` check can never fire (`"hn:" + id.astype(str)` gives `"hn:nan"`); dev salt fallback `researchpulse-dev-salt` when `AUTHOR_HASH_SALT` is unset; near-duplicates only compared within one snapshot and among posts with the same first 8 words.
-- [ ] topic_model: docstring says `doc_topics.parquet` has `topic_prob`, the code writes only `post_id, topic_id`.
-- [ ] api: a Gemini error returns 500 instead of the template answer; `retrieve(topic_id=...)` is unused (all chunks have `topic_id=-1`); the api reads the current `warehouse/posts.parquet`, not the snapshot's, so posts can be newer than the topics.
-- [ ] rag: the fingerprint ignores changes to the chunking code.
-- [ ] `scripts/eval_hn_filter.py`: `min_points` fallback 10 (collector: 2), only `semantic_threshold` is lowered (not `semantic_threshold_research`, so recall is overstated), CSV file not closed.
-- [ ] `scripts/clean_conference_papers.py`: rows with a missing year are counted as kept but never written.
-
-**Frontend**
-- [ ] Growth chart: the last weekly bin can hold fewer than 7 days (1,116 days = 159 weeks + 3 days) and looks like a drop; HF is stacked with HN in the dark bars although HF is not volume; HN bars are raw counts, the model uses sample-weighted counts.
-- [ ] `esc()` does not escape `'` or URL schemes; arXiv ids, platform names and chart dates are inserted unescaped (pipeline data, low risk).
-- [ ] Research-area filter matches substrings ("rl" matches "world"); watchlist is in api memory (lost on restart); `depends_on: [api]` waits for start, not health.
-
-**Docs and repo hygiene**
-- [ ] `docs/pipeline.md`: `docker compose run --rm -e SNAPSHOT_ID=<sid> trends` needs `--no-deps`, otherwise upstream stages run again.
-- [ ] `docs/experiments.md` Experiment 1 heading still says `topics-baseline-v0.2` (code: v0.3); ingestion docstring still calls the arXiv / HF collectors "in progress".
+**Code, containers and tests**
+- [ ] Non-root containers (`USER`); persistent watchlist storage.
+- [ ] preprocessing: `missing_id` never fires (`"hn:nan"`); near-duplicates only within one snapshot and among posts with
+      the same first 8 words.
+- [ ] Tests: arXiv / HF `..._stops_on_failure` fail on the last day (later days skipped is not checked); HF cap test does
+      not check oldest-first.
+- [ ] One-off scripts: `scripts/eval_hn_filter.py` (`min_points` fallback 10 vs 2, `semantic_threshold_research` not
+      lowered, file not closed); `scripts/clean_conference_papers.py` (rows with a missing year counted but not written).
+- [ ] `just run` prints `${FRONTEND_PORT:-8080}` without loading `.env`; `just gcs-push` fails with the data service
+      account (use `gcloud storage cp` or fix `scripts/sync_gcs.sh`).
 - [ ] iCloud duplicates `scripts/huggingface/* 2.*` in local checkouts: delete, never commit.
+
+## Done since MS2
+
+- [x] `just test` runs the `topic_model` and `api` tests (`tested` list, model-training Dockerfile copies `tests/`);
+      API unit / smoke tests (`src/api-service/tests/test_api.py`, `scripts/smoke_test.sh`); `test_broken_urls_do_not_crash`
+      without the always-true `or` (2026-10-27, `0a28135`).
+- [x] Hugging Face: 30-day lag, Daily Papers only for MS2, history imported (17,337 papers), counted as an attention signal
+      only, left out of the topic fit (2026-10-19 / 10-20).
+- [x] Artifact Registry push to the shared project: obsolete, MS3 images go to Docker Hub.
