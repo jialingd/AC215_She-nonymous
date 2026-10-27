@@ -51,6 +51,13 @@ COPY src/api-service/tests ./tests
 # Second sync installs only the stage package itself (dependencies are already there), which also creates the
 # console script rp-api from [project.scripts].
 RUN uv sync --locked --no-dev
+# Bake the query-embedding model (MiniLM via fastembed, ~90 MB of ONNX files) into the image, so the first
+# /api/search or /explain of a fresh container does not download it. On Cloud Run every cold start is a fresh
+# container with no ./data mount, so without this the first request would wait on the download every time.
+# docker-compose.yml still sets FASTEMBED_CACHE_PATH=/app/data/.model_cache for the pipeline services (shared cache
+# on the VM); the api honours the same variable, and this ENV only applies when compose does not override it.
+ENV FASTEMBED_CACHE_PATH=/opt/models
+RUN python -c "from fastembed import TextEmbedding; TextEmbedding('sentence-transformers/all-MiniLM-L6-v2', cache_dir='/opt/models')"
 # configs/ is baked in after the code so the image also runs standalone (e.g. pulled from Artifact Registry);
 # docker-compose.yml mounts ./configs read-only over it, so pipeline.yaml edits apply without a rebuild.
 COPY configs /app/configs

@@ -280,6 +280,36 @@ def test_meta_lists_snapshots_and_missing_stages(client):
     assert body["raw"] is None and body["processed"] is None  # not in the tiny snapshot -> None, not an error
 
 
+# /api/meta freshness (rules-based data monitoring): the fixture snapshot is dated 2026-10-20, so it is stale by
+# now; a processed manifest makes data_until / warehouse_vs_snapshot appear. Nothing here may raise: a broken
+# manifest must leave the endpoint working.
+def test_meta_freshness_flags_stale_data_and_newer_warehouse(client, snapshot):
+    import json
+
+    from conftest import SID
+
+    (snapshot / "processed" / SID).mkdir(parents=True)
+    (snapshot / "processed" / "LATEST").write_text(SID + "\n")
+    (snapshot / "processed" / SID / "manifest.json").write_text(json.dumps(
+        {"created_at": "2026-10-21T00:00:00+00:00",  # one day after the trends snapshot -> warehouse newer
+         "metrics": {"warehouse_rows": 281206, "date_range": ["2023-09-01 00:00:00+00:00", "2026-09-20 23:54:38+00:00"]}}))
+    body = client.get("/api/meta").json()
+    fr = body["freshness"]
+    assert fr["stale"] is True and fr["snapshot_age_hours"] > 24
+    assert fr["data_until"] == "2026-09-20 23:54:38+00:00" and fr["rows"]["warehouse"] == 281206
+    assert fr["warehouse_vs_snapshot"]["warehouse_newer"] is True
+
+
+def test_meta_freshness_survives_a_broken_manifest(client, snapshot):
+    import json
+
+    from conftest import SID
+
+    (snapshot / "trends" / SID / "manifest.json").write_text(json.dumps({"created_at": "not a date"}))
+    body = client.get("/api/meta").json()
+    assert body["freshness"]["stale"] is None and body["freshness"]["snapshot_age_hours"] is None
+
+
 def test_watchlist_add_is_idempotent_and_remove(client):
     assert client.post("/api/watchlist/2").json() == {"topic_ids": [2]}
     assert client.post("/api/watchlist/0").json() == {"topic_ids": [0, 2]}

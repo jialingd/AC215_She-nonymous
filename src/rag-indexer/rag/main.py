@@ -212,16 +212,23 @@ def make_chunks(papers: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["chunk_id", "text", *META_COLS])
 
 
+# Bump when chunking / normalisation / metadata code changes in a way that should rebuild the index. Part of the
+# fingerprint below, so a code change invalidates the "reuse the existing collection" shortcut (MS2 review finding:
+# the fingerprint ignored code changes). v1 = MS2 index; v2 = MS3 (embedded export added, chunk code unchanged).
+RAG_CODE_VERSION = "rag-v2"
+
+
 def fingerprint(files: list[Path], cfg: dict, embedding: str) -> str:
     h = hashlib.sha256()
     for f in files:
         h.update(f"{f.name}:{file_sha256(f)}\n".encode())
     # Fingerprint = KB file names + contents + chunking / collection / venue settings + embedding model. Equal to
     # the previous run's kb_fingerprint -> the existing Chroma collection is reused instead of re-embedding.
-    # (Changes to the chunking code itself are not part of it.)
+    # RAG_CODE_VERSION stands in for the chunking code: bump it when that code changes.
     h.update(json.dumps({k: cfg.get(k) for k in ("chunk_words", "chunk_overlap", "collection", "venues")},
                         sort_keys=True).encode())
     h.update(embedding.encode())
+    h.update(RAG_CODE_VERSION.encode())  # code changes rebuild the index too (see RAG_CODE_VERSION)
     return h.hexdigest()[:16]
 
 
@@ -417,7 +424,7 @@ def main() -> None:
     log.info("exported %d chunks to %s in %.1fs", n_emb, out_dir / EMBEDDED_DIR, time.time() - t0)
 
     m = Manifest(snapshot_id=snapshot_id, stage="rag",
-                 params={**cfg, "embedding": embedder.name, "collection_name": name,
+                 params={**cfg, "embedding": embedder.name, "collection_name": name, "rag_code_version": RAG_CODE_VERSION,
                          "kb_files": [{"name": f.name, "sha256": file_sha256(f)} for f in files]})
     for f in ("papers.parquet", "chunks.parquet", "retrieval_examples.json"):
         m.add_file(out_dir / f, rows=len(papers) if f == "papers.parquet" else len(chunks) if f == "chunks.parquet" else len(examples))

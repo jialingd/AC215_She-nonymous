@@ -155,6 +155,12 @@ pull-images:
 run-gar: setup
     bash scripts/compose_gar.sh up -d --no-build
 
+# ---- Cloud Run (MS3): the api as a serverless service, image from Docker Hub ----
+
+# deploy / redeploy the api to Cloud Run (settings and the reasoning in scripts/deploy_api.sh); tag defaults to HEAD's sha
+deploy-api *tag:
+    bash scripts/deploy_api.sh {{tag}}
+
 # create the GCS bucket if needed and upload the local data/ to DATA_BUCKET (seeds the shared store once)
 gcs-push:
     bash scripts/sync_gcs.sh push

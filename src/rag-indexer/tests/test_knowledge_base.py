@@ -61,6 +61,14 @@ def test_fingerprint_changes_with_content(tmp_path):
     a = fingerprint([f], cfg, "m")
     assert a == fingerprint([f], cfg, "m")
     assert a != fingerprint([f], {**cfg, "venues": ["ICLR"]}, "m")
+    # a code-version bump rebuilds the index even with identical files and settings
+    import rag.main as rag_main
+    monkeypatch_version = rag_main.RAG_CODE_VERSION
+    rag_main.RAG_CODE_VERSION = monkeypatch_version + "-next"
+    try:
+        assert a != fingerprint([f], cfg, "m")
+    finally:
+        rag_main.RAG_CODE_VERSION = monkeypatch_version
     f.write_text("2")
     assert a != fingerprint([f], cfg, "m")
 

@@ -19,6 +19,42 @@ picked up automatically. This is the "model deploy" step of our pipeline.
 Interactive docs: http://localhost:8000/docs (also proxied by the frontend at `:8080/docs`).
 If the pipeline has not finished yet, data endpoints return `503 No '<stage>' data yet`.
 
+### Request / response formats and examples
+
+`API=http://localhost:8000` locally, or the Cloud Run URL printed by `just deploy-api`. All responses are JSON.
+Predictions are **batch**: the nightly pipeline writes `trends.json` (LSTM P(grow) per topic) and the api serves
+the latest snapshot, so a request never runs the model.
+
+| Endpoint | Parameters | Response (main fields) |
+|---|---|---|
+| `GET /health` | – | `{"status": "ok", "trends_snapshot": "<sid>"}` (`null` before the first pipeline run) |
+| `GET /api/meta` | – | per stage `{snapshot_id, created_at, metrics, code_version}` + `freshness` `{stale, snapshot_age_hours, data_until, warehouse_vs_snapshot, rows}` |
+| `GET /api/trends` | `limit` 1–100 (default 10) | `{"asof", "ranked_by": "lstm", "topics": [{"rank", "topic_id", "label", "keywords", "confidence", "volume_7d", "growth_wow", "sparkline_28d", ...}]}` |
+| `GET /api/topics/{id}` | path `id` (int) | `{"topic", "trend", "daily": [{"day", "posts", "hn", "arxiv", "hf", ...}], "representative_posts", "recent_posts", "related_topics"}`; `404` for an unknown id |
+| `GET /api/topics/{id}/explain` | `k` papers (default 5) | `{"query", "explanation", "llm": "<model>" or null, "llm_error"?: "<type>", "evidence": [{"similarity", "text", "title", "venue", "year", "url", ...}]}` |
+| `GET /api/search` | `q` (≥ 3 chars), `k` 1–20 | `{"query", "results": [same shape as evidence]}`; `422` on bad parameters |
+| `GET /api/watchlist` | – | `{"topic_ids": [...]}` |
+| `POST /api/watchlist/{id}` / `DELETE …/{id}` | path `id` | the updated watchlist (in memory: lost on restart, per instance on Cloud Run) |
+
+```bash
+API=http://localhost:8000
+curl -s $API/health
+curl -s "$API/api/trends?limit=3" | python3 -m json.tool | head -40
+curl -s "$API/api/meta" | python3 -c "import json,sys; print(json.load(sys.stdin)['freshness'])"
+curl -s $API/api/topics/41
+curl -s "$API/api/topics/41/explain?k=3"
+curl -s "$API/api/search?q=diffusion+language+models&k=3"
+curl -s -X POST $API/api/watchlist/41 && curl -s -X DELETE $API/api/watchlist/41
+```
+
+Example (`/api/search`, shortened):
+
+```json
+{"query": "diffusion language models",
+ "results": [{"similarity": 0.71, "title": "Diffusion-LM Improves Controllable Text Generation",
+              "venue": "NeurIPS", "year": 2022, "url": "https://...", "text": "..."}]}
+```
+
 ## Configuration
 
 | Env var | Default | Purpose |
@@ -46,3 +82,29 @@ docker compose up -d api                  # with chromadb, after the pipeline ha
 just app                                  # api + frontend on existing data
 curl localhost:8000/api/trends?limit=3
 ```
+
+## Cloud Run (MS3)
+
+The same image runs as a serverless service; nothing in the code is Cloud-Run-specific, only the environment
+differs (see the table above and `scripts/deploy_api.sh`):
+
+| | docker-compose / VM | Cloud Run |
+|---|---|---|
+| vectors | Chroma server (`CHROMA_HOST=chromadb`) | file-based index `rag/<sid>/chroma/` from the bucket (`CHROMA_HOST` unset) |
+| credentials | key file in `./secrets`, path in `.env` | attached service account `api-sa` (ADC), no key |
+| LLM | `GEMINI_API_KEY` (optional) | Gemini on Vertex AI via `GOOGLE_CLOUD_PROJECT` |
+| port | 8000 (`PORT` default) | 8080 (`PORT` set by Cloud Run) |
+| new data | `docker compose restart api` or the 60 s LATEST check | the 60 s LATEST check only; one snapshot kept in memory |
+
+```bash
+just push-images            # images to Docker Hub (DOCKERHUB_ORG in .env)
+just deploy-api             # gcloud run deploy ... (prints the URL); just deploy-api <tag> for a specific image
+curl -s https://<service-url>/health
+```
+
+Prerequisites (once, by whoever owns the GCP project): `api-sa` with `roles/storage.objectViewer` on the bucket
+and `roles/aiplatform.user` + `roles/serviceusage.serviceUsageConsumer` on the project; your own account needs
+`roles/iam.serviceAccountUser` on `api-sa` to attach it. Memory: the api holds the whole warehouse, the Chroma
+index and the MiniLM model, and on Cloud Run the filesystem counts as memory, so `API_MEMORY=4Gi` is the default;
+check `docker stats` locally after `/api/trends`, `/api/topics/<id>` and `/explain` before lowering it.
+Logs: Cloud Run → Logs, or `gcloud run services logs read researchpulse-api --region <region>`.

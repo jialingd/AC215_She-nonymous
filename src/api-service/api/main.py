@@ -155,6 +155,13 @@ def health():
 
 @app.get("/api/meta")
 def meta():
+    """Data versions per stage plus a freshness summary (rules-based data monitoring, also logged as WARNING).
+
+    `freshness`: age of the newest trends snapshot in hours and whether it is stale (older than STALE_AFTER_HOURS,
+    i.e. the nightly run did not happen), `data_until` = last day in the warehouse (the 30-day lag means this is
+    ~30 days before today by design). `warehouse_vs_snapshot`: the api joins the *current* warehouse/posts.parquet
+    with the topics of the trends snapshot (the warehouse is not versioned per snapshot), so when the nightly run
+    fails after preprocessing the warehouse is newer than the topics; both times are shown so this is visible."""
     out = {}
     for stage in ("raw", "processed", "topics", "trends", "rag"):
         try:
@@ -165,7 +172,51 @@ def meta():
                           "code_version": m.get("code_version")}
         except HTTPException:
             out[stage] = None
+    out["freshness"] = freshness(out)
     return out
+
+
+STALE_AFTER_HOURS = float(os.environ.get("STALE_AFTER_HOURS", "36"))  # nightly run + slack
+
+
+def freshness(stages: dict) -> dict:
+    """Rules-based checks on the manifests already collected by meta(); never raises (monitoring must not break
+    the endpoint). Logged at WARNING level when stale so Cloud Logging can alert on it."""
+    from datetime import datetime, timezone
+
+    f: dict = {"stale_after_hours": STALE_AFTER_HOURS, "stale": None, "snapshot_age_hours": None,
+               "data_until": None, "warehouse_vs_snapshot": None, "rows": {}}
+    now = datetime.now(timezone.utc)
+
+    def parse(ts: str | None):
+        try:
+            return datetime.fromisoformat(ts.replace("Z", "+00:00")) if ts else None
+        except ValueError:
+            return None
+
+    tr = stages.get("trends")
+    if tr and parse(tr["created_at"]):
+        f["snapshot_age_hours"] = round((now - parse(tr["created_at"])).total_seconds() / 3600, 1)
+        f["stale"] = f["snapshot_age_hours"] > STALE_AFTER_HOURS
+    pr = stages.get("processed")
+    if pr and pr.get("metrics"):
+        f["data_until"] = (pr["metrics"].get("date_range") or [None, None])[1]
+        f["rows"]["warehouse"] = pr["metrics"].get("warehouse_rows")
+        if tr and parse(pr["created_at"]) and parse(tr["created_at"]):
+            # minutes between the newest warehouse write and the trends snapshot the api serves
+            f["warehouse_vs_snapshot"] = {"warehouse_at": pr["created_at"], "snapshot_at": tr["created_at"],
+                                          "warehouse_newer": parse(pr["created_at"]) > parse(tr["created_at"])}
+    for stage, key in (("topics", "n_topics"), ("rag", "chunks")):
+        st = stages.get(stage)
+        if st and st.get("metrics") and st["metrics"].get(key) is not None:
+            f["rows"][stage] = st["metrics"][key]
+    if f["stale"]:
+        log.warning("data is stale: trends snapshot %s is %.1f h old (limit %.0f h)", tr["snapshot_id"],
+                    f["snapshot_age_hours"], STALE_AFTER_HOURS)
+    if f["warehouse_vs_snapshot"] and f["warehouse_vs_snapshot"]["warehouse_newer"]:
+        log.warning("warehouse (%s) is newer than the served trends snapshot (%s): did a nightly run fail after "
+                    "preprocessing?", pr["created_at"], tr["created_at"])
+    return f
 
 
 @app.get("/api/trends")
