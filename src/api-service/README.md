@@ -12,7 +12,7 @@ picked up automatically. This is the "model deploy" step of our pipeline.
 | GET | `/api/meta` | debugging, data versions | snapshot IDs and manifest summaries per stage |
 | GET | `/api/trends?limit=10` | screen 1, dashboard | topic cards ranked by the LSTM (`ranked_by`, `confidence` = LSTM P(grow), `rule_score`, volume, growth, sparkline) |
 | GET | `/api/topics/{topic_id}` | screen 2, topic detail | daily growth by source (`hn`, `arxiv`, `hf`), representative posts, papers, communities, related topics |
-| GET | `/api/topics/{topic_id}/explain?k=5` | screen 2, *why is it rising* | papers retrieved from the knowledge base (NeurIPS / ICML / ICLR) for the topic's keywords + explanation (Gemini if `GEMINI_API_KEY`, otherwise a template); empty evidence and a note while `data/kb/raw/` has no papers |
+| GET | `/api/topics/{topic_id}/explain?k=5` | screen 2, *why is it rising* | papers retrieved from the knowledge base (NeurIPS / ICML / ICLR) for the topic's keywords + explanation (Gemini if `GOOGLE_CLOUD_PROJECT` (Vertex AI, ADC) or `GEMINI_API_KEY`, otherwise a template; on an LLM error the template with `llm_error`); empty evidence and a note while `data/kb/raw/` has no papers |
 | GET | `/api/search?q=…&k=5` | search page | paper retrieval from ChromaDB (empty list while the knowledge base is empty) |
 | GET / POST / DELETE | `/api/watchlist[/{topic_id}]` | screen 3, researcher view | watchlist (in memory for MS2) |
 
@@ -28,7 +28,11 @@ If the pipeline has not finished yet, data endpoints return `503 No '<stage>' da
 | `DATA_ROOT` | `/app/data` | local cache of the snapshots |
 | `CHROMA_HOST`, `CHROMA_PORT` | `chromadb`, `8000` | vector DB service |
 | `EMBEDDING_BACKEND` | `fastembed` | must match the backend used by `rag` |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | unset, `gemini-2.5-flash` | enables LLM explanations |
+| `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | unset, `us-central1` | Gemini on Vertex AI through Application Default Credentials (Cloud Run: the attached service account with `roles/aiplatform.user`; no key file). Takes precedence over the key |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | unset, `gemini-2.5-flash` | Gemini Developer API with a key (local development). With neither project nor key the explanation is a template |
+
+Any LLM failure (quota, credentials, outage) is logged as a WARNING and the endpoint returns the template answer with
+`"llm": null` and `"llm_error": "<exception type>"` instead of a 500, so the page keeps working.
 
 ## Code map (`api/main.py`)
 

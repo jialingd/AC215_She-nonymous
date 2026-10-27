@@ -173,6 +173,45 @@ def topic_detail(topic_id: int):
     }
 
 
+# --------------------------------------------------------------------------- LLM (optional)
+def llm_backend() -> str | None:
+    """Which way to call Gemini, from the environment only:
+      "vertex"  GOOGLE_CLOUD_PROJECT is set: Gemini on Vertex AI, authenticated with Application Default
+                Credentials (on Cloud Run the attached service account, locally `gcloud auth application-default
+                login`, optionally impersonating that account). No key anywhere.
+      "apikey"  GEMINI_API_KEY is set: the Gemini Developer API (local development).
+      None      neither: template answers, no network call."""
+    if os.environ.get("GOOGLE_CLOUD_PROJECT"):
+        return "vertex"
+    if os.environ.get("GEMINI_API_KEY"):
+        return "apikey"
+    return None
+
+
+def generate(prompt: str, model: str, backend: str) -> str:
+    """One generateContent call; raises on any failure (the caller falls back to the template)."""
+    body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}]}
+    if backend == "vertex":
+        import google.auth
+        from google.auth.transport.requests import AuthorizedSession
+
+        project = os.environ["GOOGLE_CLOUD_PROJECT"]
+        location = os.environ.get("GOOGLE_CLOUD_LOCATION", "us-central1")
+        host = "aiplatform.googleapis.com" if location == "global" else f"{location}-aiplatform.googleapis.com"
+        url = (f"https://{host}/v1/projects/{project}/locations/{location}/publishers/google/models/"
+               f"{model}:generateContent")
+        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"],
+                                       quota_project_id=project)
+        with AuthorizedSession(creds) as session:
+            r = session.post(url, json=body, timeout=(10, 75))
+    else:
+        # the key is only read from the environment and sent as a request header; it is never logged or returned
+        r = httpx.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                       headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, json=body, timeout=60)
+    r.raise_for_status()
+    return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+
+
 @app.get("/api/topics/{topic_id}/explain")
 def explain(topic_id: int, k: int = 5):
     d = data()
@@ -184,16 +223,16 @@ def explain(topic_id: int, k: int = 5):
     query = f"Why are researchers discussing {' '.join(meta['keywords'][:5])}?"
     # evidence = papers from the knowledge base (NeurIPS / ICML / ICLR), not the social posts
     evidence = retrieve(query, k=k)
-    key = os.environ.get("GEMINI_API_KEY")
-    # No GEMINI_API_KEY (default in MS2): a template answer from the trend stats, no network call, "llm": None.
-    # The key is only read from the environment and sent as a request header; it is never logged or returned.
-    if not key:
-        text = (f"[LLM not configured - placeholder] Topic '{meta['label']}' has {trend.get('volume_7d', '?')} posts "
+    template = (f"Topic '{meta['label']}' has {trend.get('volume_7d', '?')} posts "
                 f"in the last 7 days ({100 * trend.get('growth_wow', 0):+.0f}% week-over-week) from "
                 f"{trend.get('unique_authors_7d', '?')} authors. "
                 + ("See the retrieved evidence below." if evidence else
                    "No papers in the knowledge base yet (add files to data/kb/raw/)."))
-        return {"topic_id": topic_id, "query": query, "explanation": text, "llm": None, "evidence": evidence}
+    backend = llm_backend()
+    # No LLM configured (default in MS2): a template answer from the trend stats, no network call, "llm": None.
+    if backend is None:
+        return {"topic_id": topic_id, "query": query, "explanation": "[LLM not configured - placeholder] " + template,
+                "llm": None, "evidence": evidence}
     if not evidence:
         return {"topic_id": topic_id, "query": query, "llm": None, "evidence": [],
                 "explanation": "No papers in the knowledge base yet (add files to data/kb/raw/), so there is no "
@@ -206,12 +245,13 @@ def explain(topic_id: int, k: int = 5):
         + "\n".join(f"[{i + 1}] ({e['platform']} {e['community']} {e['day']}) {e['text']}" for i, e in enumerate(evidence))
     )
     model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
-    r = httpx.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                   headers={"x-goog-api-key": key}, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=60)
-    # a Gemini error is not turned into the template answer: it surfaces as a 500 and the app shows
-    # "explanation unavailable"
-    r.raise_for_status()
-    text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+    try:
+        text = generate(prompt, model, backend)
+    except Exception as e:  # noqa: BLE001 - an LLM failure must not break the page: fall back to the template
+        # The exception text may contain the request URL; only the type is returned, the details go to the log.
+        log.warning("LLM explanation failed (%s: %s) -> template answer", type(e).__name__, e)
+        return {"topic_id": topic_id, "query": query, "explanation": "[LLM unavailable - placeholder] " + template,
+                "llm": None, "llm_error": type(e).__name__, "evidence": evidence}
     return {"topic_id": topic_id, "query": query, "explanation": text, "llm": model, "evidence": evidence}
 
 

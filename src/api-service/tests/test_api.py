@@ -3,6 +3,7 @@
 # into tmp_path and points the app at it, so nothing is downloaded: no bucket, no ChromaDB, no Gemini call.
 # Run only this file: just test -k test_api   (no Docker: just test-local -k test_api)
 """REST API of the app: smoke checks, endpoint behaviour, and one full user flow (system test)."""
+import httpx
 import pytest
 
 import api.main as api_main
@@ -99,6 +100,85 @@ def test_explain_with_key_calls_gemini_with_grounded_prompt(client, monkeypatch)
     assert body["explanation"] == "Edge VLMs are rising [1]." and body["llm"] == "gemini-2.5-flash"
     assert "[1] (kb NeurIPS 2025-12-01) A small VLM for phones" in sent["prompt"]  # evidence is numbered
     assert "test-key-not-real" not in str(body)  # the key is never echoed back
+
+
+def test_explain_falls_back_to_template_when_gemini_fails(client, monkeypatch):
+    # Cloud Run: an LLM outage, quota error or bad credentials must not turn the page into a 500.
+    evidence = [{"similarity": 0.9, "text": "A small VLM for phones", "platform": "kb", "community": "NeurIPS",
+                 "day": "2025-12-01", "url": "https://example.org/p"}]
+    monkeypatch.setattr(api_main, "retrieve", lambda q, k=5, topic_id=None: evidence)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
+
+    def failing_post(*a, **kw):
+        raise httpx.HTTPStatusError("429 quota", request=None, response=None)
+
+    monkeypatch.setattr(api_main.httpx, "post", failing_post)
+    r = client.get("/api/topics/1/explain")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["llm"] is None and body["llm_error"] == "HTTPStatusError"
+    assert "placeholder" in body["explanation"] and "+50% week-over-week" in body["explanation"]
+    assert body["evidence"] == evidence  # the retrieved papers are still returned
+
+
+def test_explain_prefers_vertex_when_project_is_set(client, monkeypatch):
+    # GOOGLE_CLOUD_PROJECT -> Gemini on Vertex AI through ADC (the Cloud Run service account), no API key needed.
+    evidence = [{"similarity": 0.9, "text": "A small VLM for phones", "platform": "kb", "community": "NeurIPS",
+                 "day": "2025-12-01", "url": "https://example.org/p"}]
+    monkeypatch.setattr(api_main, "retrieve", lambda q, k=5, topic_id=None: evidence)
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "test-project")
+    monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "us-central1")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(api_main.httpx, "post", lambda *a, **kw: pytest.fail("the API-key path must not be used"))
+    seen = {}
+
+    def fake_generate(prompt, model, backend):
+        seen.update(backend=backend, model=model, prompt=prompt)
+        return "Edge VLMs are rising [1]."
+
+    monkeypatch.setattr(api_main, "generate", fake_generate)
+    body = client.get("/api/topics/1/explain").json()
+    assert seen["backend"] == "vertex" and seen["model"] == "gemini-2.5-flash"
+    assert "[1] (kb NeurIPS 2025-12-01) A small VLM for phones" in seen["prompt"]
+    assert body["explanation"] == "Edge VLMs are rising [1]." and body["llm"] == "gemini-2.5-flash"
+
+
+def test_vertex_generate_uses_adc_and_regional_endpoint(monkeypatch):
+    # unit: the request goes to <location>-aiplatform.googleapis.com with ADC credentials, never with a key header
+    import google.auth
+    from google.auth.transport.requests import AuthorizedSession
+
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "test-project")
+    monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "europe-west1")
+    monkeypatch.setattr(google.auth, "default", lambda scopes, quota_project_id: (object(), "test-project"))
+    seen = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": "ok"}]}}]}
+
+    class FakeSession:
+        def __init__(self, creds):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def post(self, url, json, timeout):
+            seen.update(url=url, body=json)
+            return FakeResponse()
+
+    monkeypatch.setattr("google.auth.transport.requests.AuthorizedSession", FakeSession)
+    assert api_main.generate("hello", "gemini-2.5-flash", "vertex") == "ok"
+    assert seen["url"] == ("https://europe-west1-aiplatform.googleapis.com/v1/projects/test-project/locations/"
+                           "europe-west1/publishers/google/models/gemini-2.5-flash:generateContent")
+    assert seen["body"]["contents"][0]["parts"][0]["text"] == "hello"
 
 
 def test_explain_with_key_but_no_evidence_does_not_call_gemini(client, monkeypatch):
