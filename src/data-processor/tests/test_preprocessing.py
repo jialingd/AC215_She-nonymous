@@ -2,12 +2,22 @@
 # Pure functions on in-memory data: no files, no network, no bucket.
 # Run only this file: just test -k test_preprocessing   (no Docker: just test-local -k test_preprocessing)
 """Unit tests for the preprocessing container (run inside it: `just test`)."""
+import pytest
+
 from preprocessing.main import clean_text, hash_author, near_duplicates, normalize_hn
 
 
-# Markdown emphasis is removed, links become 'text url', whitespace is collapsed.
-def test_clean_text_strips_markdown_and_whitespace():
-    assert clean_text("**Hello**  [paper](https://arxiv.org/abs/2501.00001)\n\n") == "Hello paper https://arxiv.org/abs/2501.00001"
+# Markdown emphasis is removed, links become 'text url', HTML entities are decoded, whitespace is collapsed.
+@pytest.mark.parametrize("raw, expected", [
+    ("**Hello** [paper](https://arxiv.org/abs/2501.00001)\n\n", "Hello paper https://arxiv.org/abs/2501.00001"),
+    ("  many   spaces\tand\nnewlines  ", "many spaces and newlines"),
+    ("AT&amp;T &gt; 3", "AT&T 3"),    # entities decoded first; the '>' is then removed like a quote marker
+    ("# Title\n> quoted `code`", "Title quoted code"),
+    ("", ""),
+    (None, ""),                        # missing text does not crash
+], ids=["markdown_link", "whitespace", "html_entities", "heading_quote_code", "empty", "none"])
+def test_clean_text(raw, expected):
+    assert clean_text(raw) == expected
 
 
 # Author names are replaced by a stable salted 16-char hash; '[deleted]' becomes None.
@@ -15,6 +25,12 @@ def test_author_hash_is_stable_and_anonymous():
     a, b = hash_author("alice", "salt"), hash_author("alice", "salt")
     assert a == b and "alice" not in a and len(a) == 16
     assert hash_author("[deleted]", "salt") is None
+
+
+# The salt matters: the same name with another salt (or another name with the same salt) gives another hash.
+@pytest.mark.parametrize("name, salt", [("alice", "other-salt"), ("bob", "salt")])
+def test_author_hash_differs(name, salt):
+    assert hash_author(name, salt) != hash_author("alice", "salt")
 
 
 # A near-copy of an earlier post (Jaccard >= 0.9) is flagged for dropping; the original and unrelated posts are kept.

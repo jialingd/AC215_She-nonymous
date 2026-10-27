@@ -11,8 +11,8 @@ set positional-arguments := false
 export GIT_COMMIT := `git rev-parse --short HEAD 2>/dev/null || echo unknown`
 compose := "docker compose"
 pipeline := "ingestion preprocessing topic_model trends rag"
-# `tested` = stages whose tests/ folder is copied into their image (topic_model's is not; api has none).
-tested := "ingestion preprocessing rag trends"
+# `tested` = services whose tests/ folder is copied into their image (all Python services).
+tested := "ingestion preprocessing topic_model rag trends api"
 
 # list all recipes
 default:
@@ -96,6 +96,10 @@ test *args: setup
 # same unit tests without Docker (each service in its own uv venv)
 test-local *args:
     for s in {{tested}}; do echo "== $s"; (cd $(bash scripts/service_dir.sh $s) && uv run --locked --with pytest pytest -q tests {{args}}); rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ] || exit $rc; done
+
+# system smoke test against the RUNNING stack (after `just run` / `just app`)
+smoke:
+    bash scripts/smoke_test.sh
 
 # Both import recipes pin preprocessing to the snapshot the importer just wrote (SNAPSHOT_ID=$(cat data/raw/LATEST)).
 

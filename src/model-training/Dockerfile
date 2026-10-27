@@ -50,10 +50,10 @@ WORKDIR /app/src/model-training
 #   from cache until pyproject.toml or uv.lock (or src/shared) change.
 RUN uv sync --locked --no-dev --no-install-project
 COPY src/model-training/topic_model ./topic_model
+# unit tests live with the container and run inside it: just test
+COPY src/model-training/tests ./tests
 # Second sync installs only the stage package itself (dependencies are already there), which also creates the
 # console script rp-topic_model from [project.scripts].
-# Note: src/model-training/tests is NOT copied into this image and topic_model is not in the justfile's `tested`
-# list, so `just test` / `just test-local` do not run it; run it with uv from src/model-training if needed.
 RUN uv sync --locked --no-dev
 # configs/ is baked in after the code so the image also runs standalone (e.g. pulled from Artifact Registry);
 # docker-compose.yml mounts ./configs read-only over it, so pipeline.yaml edits apply without a rebuild.

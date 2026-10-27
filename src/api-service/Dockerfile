@@ -46,6 +46,8 @@ WORKDIR /app/src/api-service
 #   from cache until pyproject.toml or uv.lock (or src/shared) change.
 RUN uv sync --locked --no-dev --no-install-project
 COPY src/api-service/api ./api
+# unit / smoke / system tests live with the container and run inside it: just test
+COPY src/api-service/tests ./tests
 # Second sync installs only the stage package itself (dependencies are already there), which also creates the
 # console script rp-api from [project.scripts].
 RUN uv sync --locked --no-dev

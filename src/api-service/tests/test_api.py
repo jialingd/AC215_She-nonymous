@@ -1,0 +1,150 @@
+# Tests the FastAPI backend (api.main) through HTTP with FastAPI's TestClient: no uvicorn, no Docker network.
+# The `client` fixture (conftest.py) writes a tiny but complete snapshot (topics, trends, warehouse, empty rag)
+# into tmp_path and points the app at it, so nothing is downloaded: no bucket, no ChromaDB, no Gemini call.
+# Run only this file: just test -k test_api   (no Docker: just test-local -k test_api)
+"""REST API of the app: smoke checks, endpoint behaviour, and one full user flow (system test)."""
+import pytest
+
+import api.main as api_main
+
+
+# ------------------------------------------------------------------ smoke: starts and answers
+@pytest.mark.smoke
+def test_health_without_data_still_answers(empty_client):
+    r = empty_client.get("/health")
+    assert r.status_code == 200 and r.json() == {"status": "ok", "trends_snapshot": None}
+
+
+@pytest.mark.smoke
+@pytest.mark.parametrize("path", ["/api/trends", "/api/topics/0", "/api/topics/0/explain"])
+def test_data_endpoints_return_503_before_the_pipeline_ran(empty_client, path):
+    # a clear "run the pipeline first" error, not a 500 stack trace
+    r = empty_client.get(path)
+    assert r.status_code == 503 and "run the pipeline" in r.json()["detail"]
+
+
+@pytest.mark.smoke
+def test_health_reports_the_loaded_snapshot(client):
+    from conftest import SID
+
+    assert client.get("/health").json() == {"status": "ok", "trends_snapshot": SID}
+
+
+# ------------------------------------------------------------------ endpoint behaviour
+@pytest.mark.parametrize("limit, expected_ids", [(1, [1]), (2, [1, 0]), (10, [1, 0, 2])])
+def test_trends_keep_the_lstm_ranking_and_respect_limit(client, limit, expected_ids):
+    body = client.get("/api/trends", params={"limit": limit}).json()
+    assert body["ranked_by"] == "lstm"
+    assert [t["topic_id"] for t in body["topics"]] == expected_ids
+
+
+@pytest.mark.parametrize("limit", [0, 101, "abc"])
+def test_trends_reject_invalid_limit(client, limit):
+    assert client.get("/api/trends", params={"limit": limit}).status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/api/topics/999", "/api/topics/999/explain"])
+def test_unknown_topic_is_404(client, path):
+    assert client.get(path).status_code == 404
+
+
+def test_topic_detail_series_posts_and_related(client):
+    body = client.get("/api/topics/1").json()
+    assert body["topic"]["label"] == "small vision language models"
+    assert body["trend"]["p_grow"] == 0.81
+    # growth curve: one row per day, sorted, with per-source counts
+    assert [d["day"] for d in body["daily"]] == ["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04"]
+    assert set(body["daily"][0]) == {"day", "posts", "unique_authors", "hn", "arxiv", "hf"}
+    # posts: only this topic's posts, newest first; hn:99 (not assigned by the topic model) never appears
+    assert [p["post_id"] for p in body["recent_posts"]] == ["hn:2", "hn:1"]
+    assert [p["post_id"] for p in body["representative_posts"]] == ["hn:1"]
+    # related topics share keywords ('language') and never include the topic itself or the outlier topic -1
+    assert [t["topic_id"] for t in body["related_topics"]] == [0]
+
+
+def test_missing_representative_post_is_skipped(client):
+    # topic 0 lists hn:404, which is not in the warehouse: it is dropped instead of crashing the page
+    body = client.get("/api/topics/0").json()
+    assert [p["post_id"] for p in body["representative_posts"]] == ["arxiv:1"]
+
+
+def test_explain_without_llm_key_and_empty_knowledge_base(client):
+    body = client.get("/api/topics/1/explain").json()
+    assert body["llm"] is None and body["evidence"] == []
+    assert body["query"] == "Why are researchers discussing vlm vision language edge?"
+    assert "placeholder" in body["explanation"] and "+50% week-over-week" in body["explanation"]
+    assert "No papers in the knowledge base yet" in body["explanation"]
+
+
+def test_explain_with_key_calls_gemini_with_grounded_prompt(client, monkeypatch):
+    evidence = [{"similarity": 0.9, "text": "A small VLM for phones", "platform": "kb", "community": "NeurIPS",
+                 "day": "2025-12-01", "url": "https://example.org/p"}]
+    monkeypatch.setattr(api_main, "retrieve", lambda q, k=5, topic_id=None: evidence)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
+    sent = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": "Edge VLMs are rising [1]."}]}}]}
+
+    def fake_post(url, headers, json, timeout):
+        sent.update(url=url, headers=headers, prompt=json["contents"][0]["parts"][0]["text"])
+        return FakeResponse()
+
+    monkeypatch.setattr(api_main.httpx, "post", fake_post)
+    body = client.get("/api/topics/1/explain").json()
+    assert body["explanation"] == "Edge VLMs are rising [1]." and body["llm"] == "gemini-2.5-flash"
+    assert "[1] (kb NeurIPS 2025-12-01) A small VLM for phones" in sent["prompt"]  # evidence is numbered
+    assert "test-key-not-real" not in str(body)  # the key is never echoed back
+
+
+def test_explain_with_key_but_no_evidence_does_not_call_gemini(client, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
+    monkeypatch.setattr(api_main.httpx, "post", lambda *a, **kw: pytest.fail("Gemini must not be called"))
+    body = client.get("/api/topics/1/explain").json()
+    assert body["llm"] is None and "no evidence" in body["explanation"]
+
+
+@pytest.mark.parametrize("params, status", [
+    ({"q": "vlm on phones"}, 200),
+    ({"q": "ab"}, 422),            # min_length=3
+    ({}, 422),                     # q is required
+    ({"q": "vlm", "k": 0}, 422),   # k in 1..20
+    ({"q": "vlm", "k": 21}, 422),
+])
+def test_search_validation(client, params, status):
+    r = client.get("/api/search", params=params)
+    assert r.status_code == status
+    if status == 200:
+        assert r.json() == {"query": params["q"], "results": []}  # empty knowledge base
+
+
+def test_meta_lists_snapshots_and_missing_stages(client):
+    from conftest import SID
+
+    body = client.get("/api/meta").json()
+    assert body["trends"]["snapshot_id"] == SID and body["topics"]["code_version"] == {"git_commit": "test"}
+    assert body["raw"] is None and body["processed"] is None  # not in the tiny snapshot -> None, not an error
+
+
+def test_watchlist_add_is_idempotent_and_remove(client):
+    assert client.post("/api/watchlist/2").json() == {"topic_ids": [2]}
+    assert client.post("/api/watchlist/0").json() == {"topic_ids": [0, 2]}
+    assert client.post("/api/watchlist/2").json() == {"topic_ids": [0, 2]}  # a set: no duplicates
+    assert client.delete("/api/watchlist/2").json() == {"topic_ids": [0]}
+    assert client.delete("/api/watchlist/7").json() == {"topic_ids": [0]}  # removing an absent id is fine
+
+
+# ------------------------------------------------------------------ system: one full user flow
+@pytest.mark.system
+def test_user_flow_dashboard_to_detail_to_explain_to_watchlist(client):
+    """Screen 1 -> Screen 2 -> 'why is it rising' -> Screen 3, the way the frontend calls the API."""
+    top = client.get("/api/trends", params={"limit": 3}).json()["topics"][0]
+    detail = client.get(f"/api/topics/{top['topic_id']}").json()
+    assert detail["trend"]["topic_id"] == top["topic_id"] and detail["daily"] and detail["recent_posts"]
+    why = client.get(f"/api/topics/{top['topic_id']}/explain").json()
+    assert why["topic_id"] == top["topic_id"] and why["explanation"]
+    assert client.post(f"/api/watchlist/{top['topic_id']}").json()["topic_ids"] == [top["topic_id"]]
