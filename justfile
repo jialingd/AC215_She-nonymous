@@ -43,6 +43,11 @@ pipeline: setup
     {{compose}} up --build {{pipeline}}
     {{compose}} restart api
 
+# run preprocessing -> topic_model -> trends on Vertex AI Pipelines as trainer-sa (images: just push-images first)
+# e.g. just pipeline-vertex --wait | --snapshot-id <sid> | --experiments | --compile-only | --help
+pipeline-vertex *args:
+    cd src/ml-workflow && uv run python pipeline.py {{args}}
+
 # --no-deps: do not (re)run the pipeline stages api depends on; useful after a VM reboot or for frontend debugging.
 
 # start only chromadb + api + frontend on the existing data

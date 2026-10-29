@@ -1,0 +1,69 @@
+# Tests src/ml-workflow/pipeline.py by compiling the pipeline spec only: no GCP call, no Docker.
+# Run: cd src/ml-workflow && uv run pytest -q
+"""The compiled Vertex AI pipeline: step order, one snapshot id for all steps, resources, no secrets, no caching."""
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import pipeline  # noqa: E402
+
+REGISTRY = "us-east1-docker.pkg.dev/proj/researchpulse"
+ENV = {"DATA_BUCKET": "gs://b/data", "GCP_PROJECT": "proj", "GIT_COMMIT": "abc1234",
+       "AUTHOR_HASH_SALT_SECRET": "projects/proj/secrets/author-hash-salt/versions/latest"}
+
+
+@pytest.fixture(scope="module")
+def spec(tmp_path_factory):
+    out = tmp_path_factory.mktemp("spec") / "p.yaml"
+    from kfp import compiler
+
+    compiler.Compiler().compile(pipeline.build_pipeline(REGISTRY, "abc1234", ENV), str(out))
+    return yaml.safe_load(out.read_text())
+
+
+@pytest.mark.smoke
+def test_compiles_with_four_steps(spec):
+    assert set(spec["root"]["dag"]["tasks"]) == {"resolve-snapshot", "preprocessing", "topic-model", "trends"}
+
+
+@pytest.mark.parametrize("task, upstream", [
+    ("preprocessing", {"resolve-snapshot"}),
+    ("topic-model", {"resolve-snapshot", "preprocessing"}),
+    ("trends", {"resolve-snapshot", "topic-model"}),
+])
+def test_step_order(spec, task, upstream):
+    assert set(spec["root"]["dag"]["tasks"][task].get("dependentTasks", [])) == upstream
+
+
+@pytest.mark.parametrize("task", ["preprocessing", "topic-model", "trends"])
+def test_every_stage_gets_the_resolved_snapshot_id(spec, task):
+    src = spec["root"]["dag"]["tasks"][task]["inputs"]["parameters"]["snapshot_id"]["taskOutputParameter"]
+    assert src == {"outputParameterKey": "resolved", "producerTask": "resolve-snapshot"}
+
+
+@pytest.mark.parametrize("executor, image, cpu, memory", [
+    ("exec-preprocessing", "preprocessing", "4", "16G"),
+    ("exec-topic-model", "topic_model", "8", "32G"),
+    ("exec-trends", "trends", "4", "16G"),
+])
+def test_images_and_resources(spec, executor, image, cpu, memory):
+    c = spec["deploymentSpec"]["executors"][executor]["container"]
+    assert c["image"] == f"{REGISTRY}/{image}:abc1234"
+    assert c["resources"]["resourceCpuLimit"] == cpu and c["resources"]["resourceMemoryLimit"] == memory
+
+
+def test_only_preprocessing_requires_secrets_and_no_secret_value_is_in_the_spec(spec):
+    envs = {k: {e["name"]: e["value"] for e in v["container"].get("env", [])}
+            for k, v in spec["deploymentSpec"]["executors"].items()}
+    assert envs["exec-preprocessing"]["REQUIRE_SECRETS"] == "1"
+    assert all("REQUIRE_SECRETS" not in e for k, e in envs.items() if k != "exec-preprocessing")
+    assert "AUTHOR_HASH_SALT" not in {n for e in envs.values() for n in e}  # only the *_SECRET reference
+
+
+def test_read_env_file_skips_comments_and_quotes(tmp_path):
+    f = tmp_path / ".env"
+    f.write_text('# comment\nGCP_PROJECT="proj"\n\nDATA_BUCKET=gs://b/data\nBROKEN LINE\n')
+    assert pipeline.read_env_file(f) == {"GCP_PROJECT": "proj", "DATA_BUCKET": "gs://b/data"}

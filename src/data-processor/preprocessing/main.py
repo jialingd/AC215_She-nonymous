@@ -182,6 +182,11 @@ def main() -> None:
     # The config only names the env var; the salt value comes from .env (git-ignored), never from code or git.
     # The fallback is a public development value: real runs must set AUTHOR_HASH_SALT, and it must stay the same
     # across runs, otherwise author hashes in the warehouse stop matching.
+    # MS3: without .env (Vertex AI) the salt is read from Secret Manager via AUTHOR_HASH_SALT_SECRET; with
+    # REQUIRE_SECRETS=1 (set by the pipeline) a missing salt stops the run instead of using the dev value.
+    from rp_common.secret_env import load_secret_env
+
+    load_secret_env(cfg["author_hash_salt_env"])
     salt = os.environ.get(cfg["author_hash_salt_env"], "researchpulse-dev-salt")
     log.info("snapshot_id=%s reading %s", snapshot_id, raw_dir)
 
