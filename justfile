@@ -96,7 +96,7 @@ lock:
 # unit tests INSIDE the containers (rebuilds them); filter with: just test -k confidence
 test *args: setup
     {{compose}} build {{tested}}
-    for s in {{tested}}; do echo "== $s"; {{compose}} run --rm --no-deps -T $s uv run --no-sync --with pytest pytest -q tests {{args}}; rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ] || exit $rc; done
+    for s in {{tested}}; do echo "== $s"; {{compose}} run --rm --no-deps -T --entrypoint uv $s run --no-sync --with pytest pytest -q tests {{args}}; rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ] || exit $rc; done
 
 # same unit tests without Docker (each service in its own uv venv)
 test-local *args:
@@ -154,7 +154,7 @@ push-images:
 
 # which identity reaches the bucket and what it may do, WITHOUT a key file (ADC); add --read-only for api-sa
 check-gcs *args: setup
-    {{compose}} run --rm --no-deps -T -e GOOGLE_APPLICATION_CREDENTIALS= -v "$PWD/scripts:/app/scripts:ro" preprocessing python /app/scripts/check_gcs_access.py {{args}}
+    {{compose}} run --rm --no-deps -T -e GOOGLE_APPLICATION_CREDENTIALS= -v "$PWD/scripts:/app/scripts:ro" preprocessing /app/scripts/check_gcs_access.py {{args}}
 
 # pull all images from Google Artifact Registry
 pull-images:

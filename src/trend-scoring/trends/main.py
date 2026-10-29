@@ -278,6 +278,9 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
 
 
 def main() -> None:
+    from rp_common.cli import apply_cli_args
+
+    apply_cli_args()  # --snapshot-id <sid> (Vertex pipeline) = SNAPSHOT_ID=<sid> (docker compose)
     cfg = load_config()["trends"]
     remote.pull_latest("topics")
     snapshot_id = resolve_snapshot("topics")

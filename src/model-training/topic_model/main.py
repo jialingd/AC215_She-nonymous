@@ -231,6 +231,9 @@ def fit_variant(name: str, clustering: str, cfg: dict, docs: list[str], emb: np.
 
 
 def main() -> None:
+    from rp_common.cli import apply_cli_args
+
+    apply_cli_args()  # --snapshot-id <sid> (Vertex pipeline) = SNAPSHOT_ID=<sid> (docker compose)
     cfg = load_config()["topic_model"]
     remote.pull_latest("processed")
     snapshot_id = resolve_snapshot("processed")

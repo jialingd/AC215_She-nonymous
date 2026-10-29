@@ -65,4 +65,8 @@ ARG GIT_COMMIT=unknown
 ENV IMAGE_VERSION=$IMAGE_VERSION GIT_COMMIT=$GIT_COMMIT
 # One-shot job: cleans the raw snapshot into processed/<snapshot_id>/ (+ the cumulative warehouse) and exits;
 # exit code 0 lets docker compose start topic_model.
-CMD ["rp-preprocessing"]
+# Lecture pattern: one image, two uses. No arguments -> shell (docker run --rm -it <image>);
+# arguments -> `uv run python "$@"`, e.g. -m preprocessing.main --snapshot-id <sid> (docker-compose.yml,
+# Vertex AI pipeline). The console script rp-preprocessing still exists in the venv.
+COPY src/data-processor/docker-entrypoint.sh ./docker-entrypoint.sh
+ENTRYPOINT ["/bin/bash", "./docker-entrypoint.sh"]

@@ -67,3 +67,21 @@ def test_read_env_file_skips_comments_and_quotes(tmp_path):
     f = tmp_path / ".env"
     f.write_text('# comment\nGCP_PROJECT="proj"\n\nDATA_BUCKET=gs://b/data\nBROKEN LINE\n')
     assert pipeline.read_env_file(f) == {"GCP_PROJECT": "proj", "DATA_BUCKET": "gs://b/data"}
+
+
+# Lecture pattern: the pipeline sets no `command`, so the image ENTRYPOINT (docker-entrypoint.sh -> uv run python "$@")
+# runs; the pipeline only passes `-m <stage>.main --snapshot-id <sid>`.
+@pytest.mark.parametrize("executor, module", [
+    ("exec-preprocessing", "preprocessing.main"),
+    ("exec-topic-model", "topic_model.main"),
+    ("exec-trends", "trends.main"),
+])
+def test_stages_use_the_image_entrypoint_with_module_and_snapshot_args(spec, executor, module):
+    c = spec["deploymentSpec"]["executors"][executor]["container"]
+    assert "command" not in c
+    assert c["args"] == ["-m", module, "--snapshot-id", "{{$.inputs.parameters['snapshot_id']}}"]
+
+
+def test_resolve_snapshot_runs_python_inline_through_the_entrypoint(spec):
+    c = spec["deploymentSpec"]["executors"]["exec-resolve-snapshot"]["container"]
+    assert "command" not in c and c["args"][0] == "-c" and "resolve_snapshot" in c["args"][1]

@@ -2,7 +2,8 @@
 
     resolve-snapshot -> preprocessing -> topic-model -> trends
 
-Each step runs the SAME container image as `just run` (pushed by `just push-images`) with its normal entrypoint;
+Each step runs the SAME container image as `just run` (pushed by `just push-images`) through its ENTRYPOINT
+(src/<service>/docker-entrypoint.sh -> `uv run python "$@"`), called as `-m <stage>.main --snapshot-id <sid>`;
 the steps hand data to each other through the shared GCS bucket exactly like docker compose does
 (rp_common.remote: pull inputs, push outputs + <stage>/LATEST). The pipeline only adds orchestration:
 one snapshot id for all steps, ordering, per-step CPU / memory, the trainer-sa identity, and Cloud Logging.
@@ -71,24 +72,26 @@ def read_env_file(path: Path) -> dict[str, str]:
 def build_pipeline(registry: str, tag: str, env: dict[str, str]):
     """Return the @dsl.pipeline function with images and static env vars fixed at compile time."""
 
+    # No `command` anywhere: every image's ENTRYPOINT is docker-entrypoint.sh (lecture pattern), which runs
+    # `uv run python "$@"` with the arguments below. The pipeline only chooses the arguments.
+
     @dsl.container_component
     def resolve_snapshot(snapshot_id: str, resolved: dsl.OutputPath(str)):
+        # python -c <script> <pinned id or ""> <output file>
         return dsl.ContainerSpec(image=f"{registry}/preprocessing:{tag}",
-                                 command=["python", "-c", RESOLVE_PY], args=[snapshot_id, resolved])
+                                 args=["-c", RESOLVE_PY, snapshot_id, resolved])
 
-    def stage(service: str, entrypoint: str):
-        # SNAPSHOT_ID is a runtime value (output of resolve-snapshot), so it is passed as an argument and exported
-        # by a tiny shell wrapper; `exec` keeps the stage as PID 1 so its exit code and logs go straight to Vertex.
+    def stage(service: str, module: str):
+        # python -m <stage>.main --snapshot-id <sid>: the id comes from resolve-snapshot at run time
         def component(snapshot_id: str):
-            return dsl.ContainerSpec(image=f"{registry}/{service}:{tag}", command=[
-                "sh", "-c", f'export SNAPSHOT_ID="$0"; echo "{service}: SNAPSHOT_ID=$SNAPSHOT_ID"; exec {entrypoint}'],
-                args=[snapshot_id])
+            return dsl.ContainerSpec(image=f"{registry}/{service}:{tag}",
+                                     args=["-m", module, "--snapshot-id", snapshot_id])
         component.__name__ = service.replace("_", "-")
         return dsl.container_component(component)
 
-    preprocessing = stage("preprocessing", "rp-preprocessing")
-    topic_model = stage("topic_model", "rp-topic_model")
-    trends = stage("trends", "rp-trends")
+    preprocessing = stage("preprocessing", "preprocessing.main")
+    topic_model = stage("topic_model", "topic_model.main")
+    trends = stage("trends", "trends.main")
 
     def configure(task, name: str, extra_env: dict[str, str] | None = None):
         task.set_display_name(name)

@@ -69,4 +69,8 @@ ENV IMAGE_VERSION=$IMAGE_VERSION GIT_COMMIT=$GIT_COMMIT
 # One-shot job: fits BERTopic on the processed snapshot, writes topics/<snapshot_id>/ and exits; exit code 0
 # lets docker compose start trends and rag. Embeddings come from fastembed (ONNX, no PyTorch, see pyproject.toml);
 # the model is downloaded at run time into FASTEMBED_CACHE_PATH (./data/.model_cache), not baked into the image.
-CMD ["rp-topic_model"]
+# Lecture pattern: one image, two uses. No arguments -> shell (docker run --rm -it <image>);
+# arguments -> `uv run python "$@"`, e.g. -m topic_model.main --snapshot-id <sid> (docker-compose.yml,
+# Vertex AI pipeline). The console script rp-topic_model still exists in the venv.
+COPY src/model-training/docker-entrypoint.sh ./docker-entrypoint.sh
+ENTRYPOINT ["/bin/bash", "./docker-entrypoint.sh"]
