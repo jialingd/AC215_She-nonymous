@@ -66,4 +66,8 @@ ENV IMAGE_VERSION=$IMAGE_VERSION GIT_COMMIT=$GIT_COMMIT
 # One-shot job: builds topic time series, trains/backtests the JAX LSTM against the baselines, writes
 # trends/<snapshot_id>/ and exits; exit code 0 is one of the two conditions the api service waits for.
 # CPU-only JAX wheels from PyPI (see pyproject.toml), so no GPU / CUDA base image is needed.
-CMD ["rp-trends"]
+# Lecture pattern: one image, two uses. No arguments -> shell (docker run --rm -it <image>);
+# arguments -> `uv run python "$@"`, e.g. -m trends.main --snapshot-id <sid> (docker-compose.yml,
+# Vertex AI pipeline). The console script rp-trends still exists in the venv.
+COPY src/trend-scoring/docker-entrypoint.sh ./docker-entrypoint.sh
+ENTRYPOINT ["/bin/bash", "./docker-entrypoint.sh"]

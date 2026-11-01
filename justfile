@@ -43,6 +43,11 @@ pipeline: setup
     {{compose}} up --build {{pipeline}}
     {{compose}} restart api
 
+# run preprocessing -> topic_model -> trends on Vertex AI Pipelines as trainer-sa (images: just push-images first)
+# e.g. just pipeline-vertex --wait | --snapshot-id <sid> | --experiments | --compile-only | --help
+pipeline-vertex *args:
+    cd src/ml-workflow && uv run python pipeline.py {{args}}
+
 # --no-deps: do not (re)run the pipeline stages api depends on; useful after a VM reboot or for frontend debugging.
 
 # start only chromadb + api + frontend on the existing data
@@ -91,7 +96,7 @@ lock:
 # unit tests INSIDE the containers (rebuilds them); filter with: just test -k confidence
 test *args: setup
     {{compose}} build {{tested}}
-    for s in {{tested}}; do echo "== $s"; {{compose}} run --rm --no-deps -T $s uv run --no-sync --with pytest pytest -q tests {{args}}; rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ] || exit $rc; done
+    for s in {{tested}}; do echo "== $s"; {{compose}} run --rm --no-deps -T --entrypoint uv $s run --no-sync --with pytest pytest -q tests {{args}}; rc=$?; [ $rc -eq 0 ] || [ $rc -eq 5 ] || exit $rc; done
 
 # same unit tests without Docker (each service in its own uv venv)
 test-local *args:
@@ -146,6 +151,10 @@ eval-hn-score:
 # build all 7 images and push them to Google Artifact Registry
 push-images:
     bash scripts/push_images.sh
+
+# which identity reaches the bucket and what it may do, WITHOUT a key file (ADC); add --read-only for api-sa
+check-gcs *args: setup
+    {{compose}} run --rm --no-deps -T -e GOOGLE_APPLICATION_CREDENTIALS= -v "$PWD/scripts:/app/scripts:ro" preprocessing /app/scripts/check_gcs_access.py {{args}}
 
 # pull all images from Google Artifact Registry
 pull-images:

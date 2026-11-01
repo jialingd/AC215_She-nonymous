@@ -1,0 +1,32 @@
+# Build context of every image is the repo root (Dockerfiles COPY src/shared, src/<service>/..., configs/).
+# Everything below is never needed inside an image; leaving it out keeps secrets out of images and makes the
+# context upload small (data/ and the local .venv folders can be GBs).
+
+# secrets and local settings: never in an image (keys arrive at run time via the service account / ADC)
+.env
+.env.*
+secrets/
+**/*.pem
+**/*.key
+**/*-key.json
+**/*service-account*.json
+**/gcp-*.json
+**/application_default_credentials.json
+
+# generated data, caches and local environments
+data/
+**/.venv/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+**/.ipynb_checkpoints/
+.DS_Store
+**/.DS_Store
+
+# repo material that no Dockerfile copies
+.git/
+.github/
+docs/
+notebooks/
+*.md
+!src/**/README.md
