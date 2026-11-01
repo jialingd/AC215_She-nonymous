@@ -21,6 +21,7 @@ by the preprocessing container itself from Secret Manager (see rp_common/secret_
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -190,7 +191,7 @@ def main() -> int:
         pipeline_root=pipeline_root,
         parameter_values={"snapshot_id": a.snapshot_id},
         enable_caching=False,
-        labels={"git_commit": a.image_tag.lower(), "app": "researchpulse"},
+        labels={"image_tag": re.sub(r"[^a-z0-9_-]", "-", a.image_tag.lower())[:63], "app": "researchpulse"},
     )
     job.submit(service_account=sa)
     print(f"submitted {job_id} as {sa}")
