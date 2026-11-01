@@ -36,9 +36,9 @@ REPO = Path(__file__).resolve().parents[2]
 # (Cloud Logging then shows "OOMKilled" / exit code 137).
 RESOURCES = {
     "resolve-snapshot": {"cpu": "1", "memory": "4G"},
-    "preprocessing": {"cpu": "4", "memory": "16G"},
-    "topic-model": {"cpu": "8", "memory": "32G"},
-    "trends": {"cpu": "4", "memory": "16G"},
+    "preprocessing": {"cpu": "2", "memory": "8G"},
+    "topic-model": {"cpu": "4", "memory": "16G"},
+    "trends": {"cpu": "2", "memory": "8G"},
 }
 
 # Prints the snapshot id every step will use: the pinned one, or the raw stage's LATEST pointer in the bucket.

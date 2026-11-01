@@ -45,9 +45,9 @@ def test_every_stage_gets_the_resolved_snapshot_id(spec, task):
 
 
 @pytest.mark.parametrize("executor, image, cpu, memory", [
-    ("exec-preprocessing", "preprocessing", "4", "16G"),
-    ("exec-topic-model", "topic_model", "8", "32G"),
-    ("exec-trends", "trends", "4", "16G"),
+    ("exec-preprocessing", "preprocessing", "2", "8G"),
+    ("exec-topic-model", "topic_model", "4", "16G"),
+    ("exec-trends", "trends", "2", "8G"),
 ])
 def test_images_and_resources(spec, executor, image, cpu, memory):
     c = spec["deploymentSpec"]["executors"][executor]["container"]
