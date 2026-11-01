@@ -55,6 +55,9 @@ COPY src/model-training/tests ./tests
 # Second sync installs only the stage package itself (dependencies are already there), which also creates the
 # console script rp-topic_model from [project.scripts].
 RUN uv sync --locked --no-dev
+# W&B experiment tracking (MS3 block A), pinned; installed next to the locked venv for now.
+# TODO: move "wandb" into pyproject.toml + run just lock, then delete this line.
+RUN uv pip install --python /opt/venv --no-cache "wandb==0.31.0"
 # configs/ is baked in after the code so the image also runs standalone (e.g. pulled from Artifact Registry);
 # docker-compose.yml mounts ./configs read-only over it, so pipeline.yaml edits apply without a rebuild.
 COPY configs /app/configs
