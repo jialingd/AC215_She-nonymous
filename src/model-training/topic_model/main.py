@@ -37,6 +37,7 @@ from rp_common import (
     write_manifest,
 )
 from rp_common.embeddings import Embedder
+from rp_common.tracking import Tracker
 
 log = get_logger("topic_model")
 # Bumped by hand when the topic-model logic changes; written into manifest.json params so every topics/<sid>
@@ -239,6 +240,10 @@ def main() -> None:
     snapshot_id = resolve_snapshot("processed")
     remote.pull(f"processed/{snapshot_id}/manifest.json", "warehouse/posts.parquet", "experiments/topic_model.jsonl")
     out_dir = stage_dir("topics", snapshot_id)
+    # W&B (no-op without WANDB_API_KEY): params + one row per topic-model variant + the selected variant's metrics
+    tracker = Tracker("topic_model", snapshot_id,
+                      config={**cfg, "topic_experiments": os.environ.get("TOPIC_EXPERIMENTS") == "1"})
+    variant_rows = []
 
     posts = pd.read_parquet(DATA_ROOT / "warehouse" / "posts.parquet")
     docs = posts["text"].tolist()
@@ -289,9 +294,11 @@ def main() -> None:
                 "metrics": metrics,
                 "selected": name == primary,
             }) + "\n")
+        variant_rows.append({"variant": name, "clustering": clustering, "selected": name == primary, **metrics})
         if name == primary:
             result = (tm, topics, keywords, metrics)
 
+    tracker.table("topic_variants", variant_rows)
     tm, topics, keywords, metrics = result
     # Note: the topic model is fitted on posts from ALL dates, so the trends backtest inherits look-ahead from the
     # topic definitions (listed as a known limit in docs/experiments.md).
@@ -332,6 +339,8 @@ def main() -> None:
     # LATEST is moved only after the manifest is written, so downstream stages never see a half-finished snapshot
     set_latest("topics", snapshot_id)
     remote.push(f"topics/{snapshot_id}", "experiments/topic_model.jsonl", "topics/LATEST")
+    tracker.summary({**{f"selected/{k}": v for k, v in metrics.items()}, "n_docs": len(docs)})
+    tracker.finish()
     log.info("done. %d topics. top: %s", metrics["n_topics"],
              [r["label"] for r in sorted(topic_rows, key=lambda r: -r["size"]) if r["topic_id"] != -1][:8])
 
