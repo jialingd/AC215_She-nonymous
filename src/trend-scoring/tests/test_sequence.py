@@ -54,3 +54,22 @@ def test_lstm_trains_and_scores(long_daily, tiny_lstm_params):
     out = sc.scores(list(sc.days[60:65]))
     assert len(out) == 6 * 5 and out["lstm"].between(0, 1).all()
     assert str(out["asof"].dtype).startswith("datetime64")
+
+
+def test_lstm_save_load_roundtrip(tmp_path):
+    """trends/<sid>/lstm.npz: a loaded model gives the same probabilities as the trained one."""
+    import numpy as np
+
+    from trends.sequence import LSTMClassifier
+
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(64, 5, 3)).astype(np.float32)
+    y = (X[:, -1, 0] > 0).astype(np.float32)
+    seen = []
+    m = LSTMClassifier(hidden=4, epochs=2, batch_size=16).fit(X, y, on_epoch=lambda e, loss: seen.append(e))
+    assert seen == [1, 2]
+    path = m.save(tmp_path / "lstm.npz", snapshot_id="test")
+    assert path.name == "lstm.npz"
+    m2 = LSTMClassifier.load(path)
+    assert np.allclose(m.predict_proba(X), m2.predict_proba(X), atol=1e-6)
+    assert m2.history == m.history
