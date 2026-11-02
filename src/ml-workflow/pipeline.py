@@ -165,6 +165,10 @@ def main() -> int:
         "EMBEDDING_BACKEND": get("EMBEDDING_BACKEND", "fastembed"),
         "TOPIC_EXPERIMENTS": "1" if a.experiments else "0",
     }
+    # W&B in topic_model / trends: the key is read from Secret Manager by the step itself (rp_common/tracking.py);
+    # if the secret does not exist the steps just log a warning and run without W&B
+    env["WANDB_PROJECT"] = get("WANDB_PROJECT", "researchpulse")
+    env["WANDB_API_KEY_SECRET"] = f"projects/{a.project}/secrets/wandb-api-key/versions/latest"
     if a.salt_secret:
         env["AUTHOR_HASH_SALT_SECRET"] = f"projects/{a.project}/secrets/{a.salt_secret}/versions/latest"
 

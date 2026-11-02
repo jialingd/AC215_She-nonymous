@@ -48,6 +48,19 @@ pipeline: setup
 pipeline-vertex *args:
     cd src/ml-workflow && uv run python pipeline.py {{args}}
 
+# train ONE stage as a Vertex AI custom job on a pinned snapshot, as trainer-sa (images: just push-images first)
+# e.g. just train-vertex --snapshot-id <sid> [--stage topic_model] [--wait] [--env TRENDS_EXPERIMENT=lstm-no-hf ...]
+train-vertex *args:
+    cd src/ml-workflow && uv run python submit_training.py {{args}}
+
+# W&B experiments on one snapshot (local docker): baseline vs logreg with embargo vs LSTM without the HF input.
+# Results: W&B group <sid> + data/experiments/trends_runs/; the served trends/<sid>/ is not touched.
+experiments sid: setup
+    {{compose}} build trends
+    {{compose}} run --rm --no-deps -e TRENDS_EXPERIMENT=baseline trends -m trends.main --snapshot-id {{sid}}
+    {{compose}} run --rm --no-deps -e TRENDS_EXPERIMENT=logreg-embargo -e TRENDS_LOGREG_EMBARGO=1 trends -m trends.main --snapshot-id {{sid}}
+    {{compose}} run --rm --no-deps -e TRENDS_EXPERIMENT=lstm-no-hf -e TRENDS_LSTM_USE_HF=0 trends -m trends.main --snapshot-id {{sid}}
+
 # --no-deps: do not (re)run the pipeline stages api depends on; useful after a VM reboot or for frontend debugging.
 
 # start only chromadb + api + frontend on the existing data
