@@ -217,9 +217,9 @@ in `experiments/trends_runs/`, the served `trends/<sid>/` is not touched). Switc
 | `trends-logreg-embargo` | logreg training dates stop 7 days before the test period, like the LSTM | 0.5698 | 0.6737 | 0.222 | 0.138 | 0.102 | 0.090 | 0.047 |
 | `trends-lstm-no-hf` | LSTM without the Hugging Face input (`log1p(hf)`), 6 instead of 7 features | 0.5716 | **0.6796** | 0.222 | 0.138 | 0.102 | 0.090 | 0.047 |
 
-![precision@5 of the three runs in W&B](evidence/screenshots/ms3_wandb_precision_at_5.jpg)
+Raw numbers exported from W&B: [`ms3_wandb_precision_at_5.csv`](evidence/screenshots/ms3_wandb_precision_at_5.csv)
 
-![LSTM training loss per epoch in W&B (blue: baseline; the logreg-embargo run trains the same LSTM and is hidden under it; green: without the HF input)](evidence/screenshots/ms3_wandb_lstm_loss.jpg)
+![LSTM training loss per epoch in W&B (blue: baseline; the logreg-embargo run trains the same LSTM and is hidden under it; green: without the HF input)](evidence/screenshots/ms3_wandb_lstm_loss.png)
 
 **Takeaways:**
 
