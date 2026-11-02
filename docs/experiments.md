@@ -196,6 +196,45 @@ which was the main reason for the 3-year backfill.
    backtest precision (0.68) is an average over all as-of dates, not a statement about this day's top-5; we have
    not yet looked at which topics the LSTM favours (TODO.md, Evaluation).
 
+## Experiment 2b (MS3): tracked with W&B, two ablations
+
+**Setup.** Same trend model and backtest as Experiment 2, now tracked in Weights & Biases (`rp_common/tracking.py`):
+every `trends` / `topic_model` run logs its `pipeline.yaml` parameters, snapshot id, git sha, the LSTM loss per
+epoch (`lstm/backtest_loss`, `lstm/refit_loss`), precision@5 of every scorer, and the LSTM weights
+(`trends/<sid>/lstm.npz`) as a model artifact. Without `WANDB_API_KEY` the stages behave exactly as before
+(`experiments/*.jsonl` only).
+
+**Data.** Snapshot `20261023T064636Z-158194`: 282,424 posts, 421 topics, 1,091 as-of dates
+(train 2023-09-22 → 2025-07-06, test 2025-07-07 → 2026-09-16), base rate (test) 0.195.
+
+**Reproduce.** `just experiments 20261023T064636Z-158194` (three local runs, W&B group = the snapshot id; results
+in `experiments/trends_runs/`, the served `trends/<sid>/` is not touched). Switches: `TRENDS_LOGREG_EMBARGO=1`,
+`TRENDS_LSTM_USE_HF=0` (also `trends.logreg_embargo` / `trends.sequence_model.use_hf` in `configs/pipeline.yaml`).
+
+| run (W&B) | change | logreg | **lstm** | engagement | popularity | rule_score | wow_growth | ma_zscore |
+|---|---|---|---|---|---|---|---|---|
+| `trends-baseline` | none (MS2 settings) | 0.5716 | **0.6737** | 0.222 | 0.138 | 0.102 | 0.090 | 0.047 |
+| `trends-logreg-embargo` | logreg training dates stop 7 days before the test period, like the LSTM | 0.5698 | 0.6737 | 0.222 | 0.138 | 0.102 | 0.090 | 0.047 |
+| `trends-lstm-no-hf` | LSTM without the Hugging Face input (`log1p(hf)`), 6 instead of 7 features | 0.5716 | **0.6796** | 0.222 | 0.138 | 0.102 | 0.090 | 0.047 |
+
+![precision@5 of the three runs in W&B](evidence/screenshots/ms3_wandb_precision_at_5.jpg)
+
+![LSTM training loss per epoch in W&B (blue: baseline; the logreg-embargo run trains the same LSTM and is hidden under it; green: without the HF input)](evidence/screenshots/ms3_wandb_lstm_loss.jpg)
+
+**Takeaways:**
+
+1. **Embargo for logreg: 0.5716 → 0.5698 (−0.002).** The missing embargo in MS2 did not inflate the logistic
+regression: it removes only the last 7 of ~650 training dates. The LSTM vs logreg comparison of Experiment 2
+stands; both now use the same embargo when `logreg_embargo: true`.
+2. **LSTM without the Hugging Face input: 0.6737 → 0.6796 (+0.006).** Smaller than the run-to-run spread of the LSTM
+(0.676 – 0.704 over four MS2 runs), so the `hf` attention signal adds nothing measurable to the LSTM in its current
+form (daily paper counts per topic). Keep it off the critical path; revisit with `hf_upvotes` or as a separate
+attention label.
+3. The baselines are identical in all three runs (they do not use either switch), which confirms the three runs see
+the same data and split.
+4. The training loss is still falling at epoch 20 in every run (W&B loss curves), so the fixed `epochs: 20` is
+probably too low; tune epochs / hidden size on a validation period next (W&B sweep).
+
 ## Experiment 3: Hacker News AI/ML filter (to run)
 
 **Question.** HN stories are kept only if they are about AI/ML (see [src/data-collector/README.md](../src/data-collector/README.md#hacker-news-collection-logic)). How much does each rule add, and where should the semantic threshold be?
