@@ -20,7 +20,10 @@ Hyperparameters are fixed defaults from configs/pipeline.yaml (trends.sequence_m
 
 from __future__ import annotations
 
+import json
 import time
+from pathlib import Path
+from typing import Callable
 
 import numpy as np
 import pandas as pd
@@ -29,7 +32,8 @@ PLATFORMS = ("hn", "arxiv", "hf")
 
 
 # --------------------------------------------------------------------------- data (numpy, unit-tested)
-def topic_tensor(daily: pd.DataFrame) -> tuple[np.ndarray, pd.DatetimeIndex, np.ndarray, np.ndarray]:
+def topic_tensor(daily: pd.DataFrame, platforms: tuple[str, ...] = PLATFORMS
+                 ) -> tuple[np.ndarray, pd.DatetimeIndex, np.ndarray, np.ndarray]:
     """daily (topic x day, full calendar grid) -> topic ids, days, features [T, D, F], volume [T, D]."""
     topics = np.array(sorted(daily["topic_id"].unique()))
     days = pd.DatetimeIndex(sorted(daily["day"].unique()))
@@ -46,7 +50,7 @@ def topic_tensor(daily: pd.DataFrame) -> tuple[np.ndarray, pd.DatetimeIndex, np.
     # F = 7 features per (topic, day): log volume, log engagement, log unique authors, share, log hn / arxiv / hf.
     # log1p compresses heavy-tailed counts; "hf" is the attention-only signal (not part of volume / label).
     feats = [np.log1p(volume), np.log1p(np.maximum(mat("engagement"), 0)), np.log1p(mat("unique_authors")), share]
-    feats += [np.log1p(mat(p)) for p in PLATFORMS]
+    feats += [np.log1p(mat(p)) for p in platforms]  # platforms without "hf" = ablation (use_hf: false)
     return topics, days, np.stack(feats, axis=-1).astype(np.float32), volume
 
 
@@ -118,7 +122,8 @@ class LSTMClassifier:
         (h, _), _ = jax.lax.scan(cell, (zeros, zeros), jnp.swapaxes(x, 0, 1))
         return (h @ p["wo"] + p["bo"])[:, 0]
 
-    def fit(self, X: np.ndarray, y: np.ndarray) -> "LSTMClassifier":
+    def fit(self, X: np.ndarray, y: np.ndarray,
+            on_epoch: Callable[[int, float], None] | None = None) -> "LSTMClassifier":
         import jax
         import jax.numpy as jnp
         import optax
@@ -148,7 +153,7 @@ class LSTMClassifier:
         rng = np.random.default_rng(self.seed)
         n, bs = len(Xn), self.batch_size
         self.history = []
-        for _ in range(self.epochs):
+        for epoch in range(self.epochs):
             order = rng.permutation(n)
             losses = []
             # the last partial batch is dropped (a different one each epoch because of the shuffle); no validation set
@@ -158,6 +163,8 @@ class LSTMClassifier:
                 params, state, loss = step(params, state, Xn[idx], y[idx].astype(np.float32))
                 losses.append(float(loss))
             self.history.append(round(float(np.mean(losses)), 4))
+            if on_epoch is not None:  # e.g. one W&B point per epoch (trends/main.py)
+                on_epoch(epoch + 1, self.history[-1])
         self.params = params
         return self
 
@@ -167,6 +174,26 @@ class LSTMClassifier:
         Xn = ((X - self.mu) / self.sd).astype(np.float32)
         return np.asarray(jax.nn.sigmoid(self._logits(self.params, Xn)))
 
+    # ---- persistence: weights + input standardisation in one .npz (no pickle), hyper-parameters as JSON.
+    # main.py writes trends/<sid>/lstm.npz (pushed to the bucket, listed in the manifest, logged as a W&B artifact).
+    def save(self, path: Path, **meta) -> Path:
+        path = Path(path)
+        arrays = {f"param_{k}": np.asarray(v) for k, v in self.params.items()}
+        hp = {"hidden": self.hidden, "epochs": self.epochs, "batch_size": self.batch_size, "lr": self.lr,
+              "seed": self.seed, "history": self.history, **meta}
+        with open(path, "wb") as f:  # a file handle keeps the exact name (np.savez would append .npz)
+            np.savez(f, mu=self.mu, sd=self.sd, hparams=np.array(json.dumps(hp)), **arrays)
+        return path
+
+    @classmethod
+    def load(cls, path: Path) -> "LSTMClassifier":
+        z = np.load(path, allow_pickle=False)
+        hp = json.loads(str(z["hparams"]))
+        m = cls(hidden=hp["hidden"], epochs=hp["epochs"], batch_size=hp["batch_size"], lr=hp["lr"], seed=hp["seed"])
+        m.mu, m.sd, m.history = z["mu"], z["sd"], hp.get("history", [])
+        m.params = {k[len("param_"):]: z[k] for k in z.files if k.startswith("param_")}
+        return m
+
 
 # --------------------------------------------------------------------------- glue used by main.py
 class SequenceScorer:
@@ -175,7 +202,9 @@ class SequenceScorer:
     def __init__(self, daily: pd.DataFrame, cfg: dict, sw: int, ratio: float, min_posts: int):
         self.cfg, self.sw = cfg, sw
         self.lookback = int(cfg.get("lookback", 28))
-        self.topics, self.days, self.X, vol = topic_tensor(daily)
+        # ablation switch (configs/pipeline.yaml trends.sequence_model.use_hf): false drops the "hf" input column
+        self.platforms = PLATFORMS if cfg.get("use_hf", True) else tuple(p for p in PLATFORMS if p != "hf")
+        self.topics, self.days, self.X, vol = topic_tensor(daily, self.platforms)
         self.y = future_labels(vol, sw, ratio, min_posts)
         self.day_pos = {d: i for i, d in enumerate(self.days)}
         self.model: LSTMClassifier | None = None
@@ -188,7 +217,7 @@ class SequenceScorer:
         keep = ~np.isnan(y)
         return Xw[keep], y[keep]
 
-    def fit(self, train_dates) -> dict:
+    def fit(self, train_dates, on_epoch: Callable[[int, float], None] | None = None) -> dict:
         """Train on as-of dates; returns info (or a skip reason) for backtest.json."""
         X, y = self._xy(train_dates)
         min_n = int(self.cfg.get("min_train_sequences", 200))
@@ -199,10 +228,11 @@ class SequenceScorer:
         self.model = LSTMClassifier(hidden=int(self.cfg.get("hidden", 32)), epochs=int(self.cfg.get("epochs", 20)),
                                     batch_size=int(self.cfg.get("batch_size", 256)),
                                     lr=float(self.cfg.get("learning_rate", 1e-3)),
-                                    seed=int(self.cfg.get("seed", 42))).fit(X, y)
+                                    seed=int(self.cfg.get("seed", 42))).fit(X, y, on_epoch=on_epoch)
         return {"train_windows": int(len(y)), "positive_rate": round(float(y.mean()), 4),
                 "loss_by_epoch": self.model.history, "fit_seconds": round(time.time() - t0, 1),
-                "lookback": self.lookback, "hidden": self.model.hidden, "epochs": self.model.epochs}
+                "lookback": self.lookback, "hidden": self.model.hidden, "epochs": self.model.epochs,
+                "input_platforms": list(self.platforms)}
 
     def scores(self, dates) -> pd.DataFrame:
         """DataFrame(topic_id, asof, lstm) for the given as-of dates."""

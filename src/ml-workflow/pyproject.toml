@@ -1,0 +1,20 @@
+# ml-workflow is not a container: it is the client that compiles the Kubeflow (KFP v2) pipeline and submits it to
+# Vertex AI Pipelines. The pipeline steps themselves run the pushed stage images (just push-images).
+# Run: just pipeline-vertex [--snapshot-id ID] [--experiments] [--wait]   (= cd src/ml-workflow && uv run python pipeline.py)
+# Tests (compile only, no GCP): cd src/ml-workflow && uv run pytest -q
+[project]
+name = "rp-ml-workflow"
+version = "0.3.0"
+description = "ResearchPulse Vertex AI pipeline (preprocessing -> topic model -> trends)"
+requires-python = ">=3.10"
+dependencies = [
+    "kfp>=2.7,<3",                     # pipeline DSL + compiler
+    "google-cloud-aiplatform>=1.60",   # PipelineJob.submit() to Vertex AI
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+# not a package: uv only manages the virtual environment for pipeline.py
+[tool.uv]
+package = false

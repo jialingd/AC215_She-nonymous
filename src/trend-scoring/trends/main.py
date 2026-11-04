@@ -39,6 +39,7 @@ true number of posts. Sources without a weight count 1 per post.
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 
 import numpy as np
@@ -54,6 +55,7 @@ from rp_common import (
     stage_dir,
     write_manifest,
 )
+from rp_common.tracking import Tracker
 
 log = get_logger("trends")
 # Bumped by hand when features / label / model change; written to trends.json (shown in the app), the manifest
@@ -193,7 +195,25 @@ def sequence_model(daily: pd.DataFrame, cfg: dict):
         return None
 
 
-def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
+def apply_env_overrides(cfg: dict) -> dict:
+    """Experiment switches without editing pipeline.yaml (just experiments / submit_training.py --env).
+    The values end up in backtest.json, experiments/trends.jsonl and the W&B config."""
+    cfg = {**cfg, "sequence_model": dict(cfg.get("sequence_model") or {})}
+    if os.environ.get("TRENDS_LOGREG_EMBARGO"):
+        cfg["logreg_embargo"] = os.environ["TRENDS_LOGREG_EMBARGO"] == "1"
+    if os.environ.get("TRENDS_LSTM_USE_HF"):
+        cfg["sequence_model"]["use_hf"] = os.environ["TRENDS_LSTM_USE_HF"] == "1"
+    return cfg
+
+
+def epoch_logger(tracker, phase: str):
+    """on_epoch callback for SequenceScorer.fit: one W&B point per epoch (lstm/backtest_loss, lstm/refit_loss)."""
+    if tracker is None or not tracker.active:
+        return None
+    return lambda epoch, loss: tracker.log({"epoch": epoch, f"lstm/{phase}_loss": loss})
+
+
+def backtest(daily, posts, cfg, tracker=None) -> tuple[dict, object | None, object | None]:
     sw, lw, k = cfg["short_window"], cfg["long_window"], cfg["top_k"]
     posts = core_posts(posts)  # features_at() reads authors / communities / platforms from the posts
     first, last = daily["day"].min(), daily["day"].max()
@@ -215,7 +235,12 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
     # time-ordered split: first 60% of as-of dates train the learned models, rest evaluate everything
     # Split by TIME, not at random: a random split would train on days after the test days (forecasting the past).
     split = dates[int(len(dates) * 0.6)]
-    train, test = bt[bt["asof"] < split], bt[bt["asof"] >= split]
+    test = bt[bt["asof"] >= split]
+    if cfg.get("logreg_embargo", False):
+        # same 7-day embargo as the LSTM: drop training dates whose label window (t, t+sw] reaches the test period
+        train = bt[bt["asof"] + pd.Timedelta(days=sw) < split]
+    else:
+        train = bt[bt["asof"] < split]
     model = None
     if train["label"].nunique() == 2:
         from sklearn.linear_model import LogisticRegression
@@ -247,7 +272,8 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
 
         # embargo: keep only training dates t with t + 7 days < split, so no training label window (t, t+7] overlaps
         # the test period
-        seq_info = seq.fit(embargoed(list(dates[dates < split]), split, sw))
+        seq_info = seq.fit(embargoed(list(dates[dates < split]), split, sw),
+                           on_epoch=epoch_logger(tracker, "backtest"))
         if seq.model is not None:
             test = test.merge(seq.scores(list(dates[dates >= split])), on=["topic_id", "asof"], how="left")
             test["lstm"] = test["lstm"].fillna(0.0)
@@ -256,7 +282,7 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
             # The backtest precision comes from the embargoed fit only; this refit (all dates whose label is known)
             # uses the most recent weeks too and is the model that scores the latest day in main(). Its training info
             # is recorded separately in backtest.json.
-            seq_info["refit_all_dates"] = seq.fit(list(dates))
+            seq_info["refit_all_dates"] = seq.fit(list(dates), on_epoch=epoch_logger(tracker, "refit"))
     res = {}
     for name, col in scorers.items():
         ps = [precision_at_k(g.set_index("topic_id")[col], g.set_index("topic_id")["label"], k)
@@ -270,6 +296,7 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
         "positive_rate_test": round(float(test["label"].mean()), 4),
         f"precision_at_{k}": res,
         "lstm": seq_info,
+        "logreg_embargo": bool(cfg.get("logreg_embargo", False)),
     }
     if model is not None:
         coefs = model[-1].coef_[0]
@@ -278,12 +305,24 @@ def backtest(daily, posts, cfg) -> tuple[dict, object | None, object | None]:
 
 
 def main() -> None:
-    cfg = load_config()["trends"]
+    from rp_common.cli import apply_cli_args
+
+    apply_cli_args()  # --snapshot-id <sid> (Vertex pipeline) = SNAPSHOT_ID=<sid> (docker compose)
+    cfg = apply_env_overrides(load_config()["trends"])
+    # TRENDS_EXPERIMENT=<name>: a W&B comparison run; writes experiments/trends_runs/<sid>__<name>/ and leaves the
+    # served trends/<sid>/ and trends/LATEST untouched (just experiments)
+    experiment = os.environ.get("TRENDS_EXPERIMENT", "").strip()
     remote.pull_latest("topics")
     snapshot_id = resolve_snapshot("topics")
     remote.pull(*(f"topics/{snapshot_id}/{f}" for f in ("manifest.json", "doc_topics.parquet", "topics.json")),
                 "warehouse/posts.parquet", "experiments/trends.jsonl")
-    out_dir = stage_dir("trends", snapshot_id)
+    out_dir = (stage_dir("experiments/trends_runs", f"{snapshot_id}__{experiment}") if experiment
+               else stage_dir("trends", snapshot_id))
+    if experiment:
+        os.environ.setdefault("WANDB_RUN_NAME", f"trends-{experiment}")
+    tracker = Tracker("trends", snapshot_id, config={**cfg, "model_version": MODEL_VERSION,
+                                                     "experiment": experiment or None})
+    tracker.define_step("lstm/*", "epoch")
     posts = pd.read_parquet(DATA_ROOT / "warehouse" / "posts.parquet")
     dt = pd.read_parquet(DATA_ROOT / "topics" / snapshot_id / "doc_topics.parquet")
     topics = {t["topic_id"]: t for t in json.loads((DATA_ROOT / "topics" / snapshot_id / "topics.json").read_text())}
@@ -293,9 +332,14 @@ def main() -> None:
     daily = daily_table(posts)
     daily.to_parquet(out_dir / "topic_daily.parquet", index=False)
 
-    bt, model, seq = backtest(daily, posts, cfg)
+    bt, model, seq = backtest(daily, posts, cfg, tracker)
     (out_dir / "backtest.json").write_text(json.dumps(bt, indent=2))
     log.info("backtest: %s", json.dumps(bt))
+    k = cfg["top_k"]
+    prec = bt.get(f"precision_at_{k}", {})
+    tracker.summary({f"precision_at_{k}/{name}": v for name, v in prec.items()})
+    tracker.summary({"positive_rate_test": bt.get("positive_rate_test"), "n_asof_dates": bt.get("n_asof_dates")})
+    tracker.table(f"precision_at_{k}", [{"model": name, f"precision_at_{k}": v} for name, v in prec.items()])
 
     # ---- rank topics as of the latest day: LSTM probability first, rule_score only as a fallback
     # the latest day has no label yet (its next 7 days are in the future): this is the live forecast
@@ -345,12 +389,23 @@ def main() -> None:
     payload = {"asof": str(t.date()), "snapshot_id": snapshot_id, "model_version": MODEL_VERSION,
                "ranked_by": ranked_by, "platforms": posts["platform"].value_counts().to_dict(), "topics": ranked}
     (out_dir / "trends.json").write_text(json.dumps(payload, indent=2))
+    if seq is not None:  # the refit-on-all-dates LSTM that produced this ranking
+        seq.model.save(out_dir / "lstm.npz", snapshot_id=snapshot_id, model_version=MODEL_VERSION,
+                       lookback=seq.lookback, input_platforms=list(seq.platforms),
+                       topic_ids=[int(x) for x in seq.topics])
 
     exp_dir = DATA_ROOT / "experiments"
     exp_dir.mkdir(parents=True, exist_ok=True)
     with open(exp_dir / "trends.jsonl", "a") as fh:
         fh.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), "snapshot_id": snapshot_id,
-                             "model_version": MODEL_VERSION, "params": cfg, "backtest": bt}) + "\n")
+                             "model_version": MODEL_VERSION, "params": cfg, "backtest": bt,
+                             "experiment": experiment or None, "wandb_url": tracker.url}) + "\n")
+
+    if experiment:
+        remote.push(f"experiments/trends_runs/{snapshot_id}__{experiment}", "experiments/trends.jsonl")
+        tracker.finish()
+        log.info("experiment %s done (served trends/%s untouched)", experiment, snapshot_id)
+        return
 
     m = Manifest(snapshot_id=snapshot_id, stage="trends",
                  params={**cfg, "model_version": MODEL_VERSION, "ranked_by": ranked_by})
@@ -358,10 +413,17 @@ def main() -> None:
     m.add_file(out_dir / "topic_daily.parquet", rows=len(daily))
     m.add_file(out_dir / "trends.json", rows=len(ranked))
     m.add_file(out_dir / "backtest.json")
+    if seq is not None:
+        m.add_file(out_dir / "lstm.npz")
     m.metrics = {"asof": str(t.date()), "n_ranked_topics": len(ranked), "ranked_by": ranked_by, "backtest": bt}
     write_manifest(m)
     set_latest("trends", snapshot_id)
     remote.push(f"trends/{snapshot_id}", "experiments/trends.jsonl", "trends/LATEST")
+    if seq is not None:
+        tracker.artifact(out_dir / "lstm.npz", name="trends-lstm", type="model",
+                         metadata={"snapshot_id": snapshot_id, "model_version": MODEL_VERSION})
+    tracker.summary({"ranked_by": ranked_by, "n_ranked_topics": len(ranked)})
+    tracker.finish()
     for r in ranked[:5]:
         log.info("#%d %-45s %s=%6.3f vol7d=%3d wow=%+.0f%% authors=%d xplat=%s", r["rank"], (r["label"] or "")[:45],
                  ranked_by, r["trend_score"] or 0.0, r["volume_7d"], 100 * r["growth_wow"], r["unique_authors_7d"],

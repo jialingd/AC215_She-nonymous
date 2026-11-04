@@ -55,6 +55,9 @@ COPY src/model-training/tests ./tests
 # Second sync installs only the stage package itself (dependencies are already there), which also creates the
 # console script rp-topic_model from [project.scripts].
 RUN uv sync --locked --no-dev
+# W&B experiment tracking (MS3 block A), pinned; installed next to the locked venv for now.
+# TODO: move "wandb" into pyproject.toml + run just lock, then delete this line.
+RUN uv pip install --python /opt/venv --no-cache "wandb==0.31.0"
 # configs/ is baked in after the code so the image also runs standalone (e.g. pulled from Artifact Registry);
 # docker-compose.yml mounts ./configs read-only over it, so pipeline.yaml edits apply without a rebuild.
 COPY configs /app/configs
@@ -69,4 +72,8 @@ ENV IMAGE_VERSION=$IMAGE_VERSION GIT_COMMIT=$GIT_COMMIT
 # One-shot job: fits BERTopic on the processed snapshot, writes topics/<snapshot_id>/ and exits; exit code 0
 # lets docker compose start trends and rag. Embeddings come from fastembed (ONNX, no PyTorch, see pyproject.toml);
 # the model is downloaded at run time into FASTEMBED_CACHE_PATH (./data/.model_cache), not baked into the image.
-CMD ["rp-topic_model"]
+# Lecture pattern: one image, two uses. No arguments -> shell (docker run --rm -it <image>);
+# arguments -> `uv run python "$@"`, e.g. -m topic_model.main --snapshot-id <sid> (docker-compose.yml,
+# Vertex AI pipeline). The console script rp-topic_model still exists in the venv.
+COPY src/model-training/docker-entrypoint.sh ./docker-entrypoint.sh
+ENTRYPOINT ["/bin/bash", "./docker-entrypoint.sh"]

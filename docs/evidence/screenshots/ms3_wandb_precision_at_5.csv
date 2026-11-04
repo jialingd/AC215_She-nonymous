@@ -1,0 +1,4 @@
+"Name","precision_at_5/engagement","precision_at_5/logreg","precision_at_5/lstm","precision_at_5/ma_zscore","precision_at_5/popularity","precision_at_5/rule_score","precision_at_5/wow_growth"
+"trends-lstm-no-hf","0.222","0.5716","0.6796","0.0467","0.1382","0.1021","0.0897"
+"trends-logreg-embargo","0.222","0.5698","0.6737","0.0467","0.1382","0.1021","0.0897"
+"trends-baseline","0.222","0.5716","0.6737","0.0467","0.1382","0.1021","0.0897"
