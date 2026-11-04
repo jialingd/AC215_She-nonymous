@@ -85,3 +85,27 @@ def test_stages_use_the_image_entrypoint_with_module_and_snapshot_args(spec, exe
 def test_resolve_snapshot_runs_python_inline_through_the_entrypoint(spec):
     c = spec["deploymentSpec"]["executors"]["exec-resolve-snapshot"]["container"]
     assert "command" not in c and c["args"][0] == "-c" and "resolve_snapshot" in c["args"][1]
+
+
+def _accelerators(spec):
+    out = {}
+    for k, v in spec["deploymentSpec"]["executors"].items():
+        acc = v["container"].get("resources", {}).get("accelerator") or {}
+        out[k] = (acc.get("resourceType") or acc.get("type"), str(acc.get("resourceCount") or acc.get("count") or ""))
+    return out
+
+
+# Default: every step asks for one A100 -> Vertex AI runs it on an A2 machine (the family our quota is on).
+def test_all_steps_run_on_a2_by_default(spec):
+    assert set(_accelerators(spec).values()) == {(pipeline.A2_ACCELERATOR, "1")}
+
+
+# --a2 topic-model: only the heavy step on A2; --a2 none: no accelerator anywhere (E2 / N1 from cpu / memory).
+@pytest.mark.parametrize("choice, on_a2", [("topic-model", {"exec-topic-model"}), ("none", set())])
+def test_a2_choice_selects_the_steps(tmp_path, choice, on_a2):
+    from kfp import compiler
+
+    out = tmp_path / "p.yaml"
+    compiler.Compiler().compile(pipeline.build_pipeline(REGISTRY, "abc1234", ENV, pipeline.A2_CHOICES[choice]), str(out))
+    acc = _accelerators(yaml.safe_load(out.read_text()))
+    assert {k for k, (typ, _) in acc.items() if typ} == on_a2

@@ -41,6 +41,16 @@ RESOURCES = {
     "topic-model": {"cpu": "4", "memory": "16G"},
     "trends": {"cpu": "2", "memory": "8G"},
 }
+STEPS = tuple(RESOURCES)
+
+# Machine family. With cpu / memory only, Vertex AI picks an E2 / N1 machine (quota
+# aiplatform.googleapis.com/custom_model_training_cpus, which is 0 in our project -> RESOURCE_EXHAUSTED). The course
+# quota is on the A2 family instead. An A2 machine always comes with an A100 GPU, so a step is put on A2 by asking for
+# one A100: Vertex AI then picks a2-highgpu-1g (12 vCPU, 85 GB, 1 x A100 40 GB; quotas custom_model_training A2 CPUs +
+# NVIDIA A100 GPUs). The stages do not use the GPU (fastembed / UMAP / HDBSCAN / the LSTM run on CPU); the A2 machine
+# is only where the quota is. The cpu / memory limits above stay as minimums.
+A2_ACCELERATOR = "NVIDIA_TESLA_A100"
+A2_CHOICES = {"all": STEPS, "topic-model": ("topic-model",), "none": ()}  # --a2 / VERTEX_A2
 
 # Prints the snapshot id every step will use: the pinned one, or the raw stage's LATEST pointer in the bucket.
 RESOLVE_PY = """
@@ -70,8 +80,10 @@ def read_env_file(path: Path) -> dict[str, str]:
     return out
 
 
-def build_pipeline(registry: str, tag: str, env: dict[str, str]):
-    """Return the @dsl.pipeline function with images and static env vars fixed at compile time."""
+def build_pipeline(registry: str, tag: str, env: dict[str, str], a2_steps=STEPS):
+    """Return the @dsl.pipeline function with images, static env vars and machine family fixed at compile time.
+
+    a2_steps: the steps that run on an A2 machine (one A100, see A2_ACCELERATOR); all others on E2 / N1."""
 
     # No `command` anywhere: every image's ENTRYPOINT is docker-entrypoint.sh (lecture pattern), which runs
     # `uv run python "$@"` with the arguments below. The pipeline only chooses the arguments.
@@ -98,6 +110,8 @@ def build_pipeline(registry: str, tag: str, env: dict[str, str]):
         task.set_display_name(name)
         task.set_caching_options(False)  # steps read/write the bucket, which KFP cannot see: never reuse a result
         task.set_cpu_limit(RESOURCES[name]["cpu"]).set_memory_limit(RESOURCES[name]["memory"])
+        if name in a2_steps:
+            task.set_accelerator_type(A2_ACCELERATOR).set_accelerator_limit(1)
         for k, v in {**env, **(extra_env or {})}.items():
             task.set_env_variable(k, v)
         return task
@@ -143,6 +157,9 @@ def main() -> int:
     ap.add_argument("--salt-secret", default="author-hash-salt",
                     help="Secret Manager secret holding AUTHOR_HASH_SALT ('' = do not use Secret Manager)")
     ap.add_argument("--experiments", action="store_true", help="TOPIC_EXPERIMENTS=1: also log the topic-model grid")
+    ap.add_argument("--a2", choices=sorted(A2_CHOICES), default=get("VERTEX_A2", "all"),
+                    help="steps on A2 machines (1 x A100, course quota): all (default), topic-model, or none "
+                         "(E2 / N1, needs custom_model_training_cpus quota); also VERTEX_A2 in .env")
     ap.add_argument("--compile-only", action="store_true", help="write the pipeline spec and stop (no GCP calls)")
     ap.add_argument("--output", default="researchpulse_pipeline.yaml", help="compiled pipeline spec path")
     ap.add_argument("--wait", action="store_true", help="block until the run finishes and exit with its status")
@@ -172,8 +189,10 @@ def main() -> int:
     if a.salt_secret:
         env["AUTHOR_HASH_SALT_SECRET"] = f"projects/{a.project}/secrets/{a.salt_secret}/versions/latest"
 
-    compiler.Compiler().compile(build_pipeline(registry, a.image_tag, env), a.output)
+    a2_steps = A2_CHOICES[a.a2]
+    compiler.Compiler().compile(build_pipeline(registry, a.image_tag, env, a2_steps), a.output)
     print(f"compiled {a.output}  (images {registry}/<service>:{a.image_tag})")
+    print("machines: " + ", ".join(f"{s}={'A2 (1 x A100)' if s in a2_steps else 'E2/N1'}" for s in STEPS))
     if a.compile_only:
         return 0
 
