@@ -61,6 +61,12 @@ experiments sid: setup
     {{compose}} run --rm --no-deps -e TRENDS_EXPERIMENT=logreg-embargo -e TRENDS_LOGREG_EMBARGO=1 trends -m trends.main --snapshot-id {{sid}}
     {{compose}} run --rm --no-deps -e TRENDS_EXPERIMENT=lstm-no-hf -e TRENDS_LSTM_USE_HF=0 trends -m trends.main --snapshot-id {{sid}}
 
+# LSTM hyperparameter tuning: W&B sweep on train / validation (count trials), then tuned vs default evaluated ONCE on
+# the test period. Results: W&B group tune-<sid> + data/experiments/lstm_tuning/<sid>/best.json. e.g. just tune <sid> 20
+tune sid count="20": setup
+    {{compose}} build trends
+    {{compose}} run --rm --no-deps trends -m trends.tune --snapshot-id {{sid}} --count {{count}}
+
 # --no-deps: do not (re)run the pipeline stages api depends on; useful after a VM reboot or for frontend debugging.
 
 # start only chromadb + api + frontend on the existing data
