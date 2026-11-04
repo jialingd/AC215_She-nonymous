@@ -28,10 +28,13 @@ STORIES ONLY, no comment text: popularity = `points`, `num_comments`, `points_pc
                      `ai_score` so thresholds can be tuned (scripts/eval_hn_filter.py).
    Everything else is dropped, e.g. arXiv / IEEE papers from other fields.
 
-WHEN: a lagged window, `window_start_days_ago` (1095 = 3 years) .. `window_end_days_ago` (30). Posts
-younger than 30 days are not collected yet, so their points / comment counts have settled. Collected days
-are remembered in data/state/hackernews_days.json: the first run backfills the 3 years (queried in
-`chunk_days` blocks), every nightly run (cron, `just schedule`) fetches the day that just turned 30 days old.
+WHEN: a lagged window from the fixed `start_date` (2023-09-01, the same first day as arXiv and Hugging Face)
+up to `window_end_days_ago` (30) days ago. Posts younger than 30 days are not collected yet, so their points /
+comment counts have settled. Collected days are remembered in data/state/hackernews_days.json: the first run
+backfills from start_date (queried in `chunk_days` blocks), every nightly run fetches the day that just turned
+30 days old, and days missing in between (e.g. 2023-09-01..2023-10-16, before the old rolling 1095-day window
+started) are caught up by the next run. Without `start_date` the legacy rolling window `window_start_days_ago`
+(today - N days) is used; it moves forward every day, so its first days were never collected -> avoid it.
 HN posts every day, weekends included. HN has no topic tags (only story / ask_hn / show_hn / job / poll);
 only stories are queried, so job ads and polls are excluded and Ask/Show HN are kept (`hn_type`).
 
@@ -159,9 +162,18 @@ def _get_json(url: str, params: dict | None = None) -> dict:
 
 
 # --------------------------------------------------------------------------- pure helpers (unit-tested)
-def target_days(today: date, start_ago: int, end_ago: int, done: set[str]) -> list[date]:
-    """Days in [today-start_ago, today-end_ago] that have not been collected yet, oldest first."""
-    first, last = today - timedelta(days=start_ago), today - timedelta(days=end_ago)
+def window(cfg: dict, today: date) -> tuple[date, date]:
+    """(first, last) day of the collection window: fixed `start_date` (or the legacy rolling
+    `window_start_days_ago`) .. `window_end_days_ago` days before today."""
+    last = today - timedelta(days=int(cfg.get("window_end_days_ago", 30)))
+    if cfg.get("start_date"):
+        # YAML may already parse 2023-09-01 into a date; str() makes both forms work
+        return date.fromisoformat(str(cfg["start_date"])), last
+    return today - timedelta(days=int(cfg.get("window_start_days_ago", 1095))), last
+
+
+def target_days(first: date, last: date, done: set[str]) -> list[date]:
+    """Days in [first, last] that have not been collected yet, oldest first."""
     days, d = [], first
     while d <= last:
         if d.isoformat() not in done:
@@ -463,8 +475,8 @@ def collect(cfg: dict) -> Iterable[dict]:
     high_q, mid_q = float(tiers.get("high_quantile", 0.95)), float(tiers.get("mid_quantile", 0.75))
     rate = float(tiers.get("low_sample_rate", 0.2))
     today = datetime.now(timezone.utc).date()
-    days = target_days(today, cfg.get("window_start_days_ago", 1095), cfg.get("window_end_days_ago", 30),
-                       set() if os.environ.get("HN_FORCE_REFETCH") == "1" else load_done())
+    first, last = window(cfg, today)
+    days = target_days(first, last, set() if os.environ.get("HN_FORCE_REFETCH") == "1" else load_done())
     days = days[: cfg.get("max_days_per_run", 1100)]
     if not days:
         log.info("HN: every day in the window is already collected -> nothing to do")

@@ -4,7 +4,7 @@ Output: data/raw/<snapshot_id>/<source>.jsonl  (one file per source that returne
 
 Sources (one module each in `ingestion/sources/`, so every teammate owns one file):
 
-    hackernews      HN Algolia API: AI/ML stories, past 3 years up to 30 days ago (implemented)
+    hackernews      HN Algolia API: AI/ML stories, 2023-09-01 (start_date) up to 30 days ago (implemented)
     arxiv           arXiv API: new papers in AI/ML categories (collector in progress)
     huggingface     Hugging Face Hub: models / datasets / daily papers (collector in progress)
 
@@ -14,8 +14,9 @@ src/data-collector/README.md. Modes (INGESTION_MODE or configs/pipeline.yaml):
   api    like auto, but stop with an error as soon as a source fails
 Only real API data is collected; there is no offline sample fallback.
 
-Shared data store: with DATA_BUCKET set, the HN "days done" state is pulled from the GCS bucket first and the
-raw snapshot + state are pushed back at the end (rp_common/remote.py).
+Shared data store: with DATA_BUCKET set, the "days done" state is pulled from the GCS bucket first; at the end the
+raw snapshot + raw/LATEST are pushed, and only after that the state (rp_common/remote.py). A failed run pushes
+nothing, so its days are collected again next time.
 """
 
 from __future__ import annotations
@@ -106,6 +107,19 @@ def collect_real(cfg: dict, mode: str, out_dir: Path, m: Manifest) -> tuple[dict
     return sources, total
 
 
+def push_snapshot_then_state(snapshot_id: str) -> None:
+    """Upload raw/<sid> + raw/LATEST, and only then state/ (the per-source "days done" files).
+
+    Collectors mark a day done locally right after its rows are written to raw/<sid>. If state/ reached the bucket
+    first and the snapshot upload then failed, those days would count as collected while their rows are missing,
+    and no later run would fetch them again. In this order a failure loses nothing: at worst the days are fetched
+    twice, and preprocessing deduplicates on post_id. (preprocessing reads only raw/LATEST, so the state must also
+    wait for LATEST: rows in a snapshot that LATEST never pointed to never reach the warehouse.)
+    """
+    remote.push(f"raw/{snapshot_id}", "raw/LATEST")
+    remote.push("state")
+
+
 def main() -> None:
     cfg = load_config()["ingestion"]
     mode = os.environ.get("INGESTION_MODE", cfg.get("mode", "auto"))
@@ -123,14 +137,10 @@ def main() -> None:
     # state/ holds the per-source "days done" files (hackernews / arxiv / huggingface _days.json). The bucket copy is
     # authoritative, so a fresh container or VM continues the incremental collection instead of re-backfilling.
     remote.pull("state")  # which HN days are already collected (incremental runs)
-    try:
-        sources, total = collect_real(cfg, mode, out_dir, m)
-    finally:
-        # Collectors mark a day done only after its rows have been yielded and written (e.g. HN mark_done after
-        # `yield from records`), so pushing the state even on failure lets the next night resume where this one stopped.
-        # If collect_real raises (mode=api), the code below never runs: no manifest, no LATEST, non-zero exit, and
-        # docker-compose's service_completed_successfully keeps the downstream stages from starting.
-        remote.push("state")  # keep the progress of a long backfill even if a source fails
+    # If collect_real raises (mode=api), nothing is pushed: no raw snapshot, no LATEST and NO state. The days the
+    # collectors marked done locally are then simply fetched again next run. Pushing the state here (as before MS3)
+    # would mark days done whose rows never reached the bucket, and they would never be collected again.
+    sources, total = collect_real(cfg, mode, out_dir, m)
     if total == 0:
         # e.g. a nightly HN run where every day in the window is already stored: downstream stages keep
         # the existing warehouse and simply re-score it
@@ -142,7 +152,7 @@ def main() -> None:
     # Order matters: manifest first, then LATEST; the push uploads the snapshot folder before raw/LATEST, so
     # the bucket pointer never references a snapshot that is not fully uploaded.
     set_latest("raw", snapshot_id)
-    remote.push(f"raw/{snapshot_id}", "raw/LATEST")
+    push_snapshot_then_state(snapshot_id)
     log.info("done. raw snapshot %s sources=%s -> %s", snapshot_id, sources, out_dir)
 
 

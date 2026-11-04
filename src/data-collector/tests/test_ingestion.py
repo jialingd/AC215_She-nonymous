@@ -70,3 +70,31 @@ def test_rows_written_before_a_failure_are_kept(tmp_path):
     finally:
         ing.SOURCES = orig
     assert sources == {"hn": "partial"} and total == 2
+
+
+# state/ ("days done") reaches the bucket only after raw/<sid> and raw/LATEST, so a failed upload never marks
+# days as collected whose rows are missing in the bucket.
+def test_state_is_pushed_after_the_raw_snapshot(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ing.remote, "push", lambda *rels, **kw: calls.append(rels))
+    ing.push_snapshot_then_state("S1")
+    assert calls == [("raw/S1", "raw/LATEST"), ("state",)]
+
+
+# A run that fails (mode=api) pushes nothing at all: no snapshot, no LATEST and no state, so the days the
+# collectors marked done locally are fetched again by the next run.
+def test_failed_run_pushes_no_state(tmp_path, monkeypatch):
+    pushed = []
+    monkeypatch.setattr(ing.remote, "pull", lambda *a, **kw: 0)
+    monkeypatch.setattr(ing.remote, "push", lambda *rels, **kw: pushed.append(rels))
+    monkeypatch.setattr(ing, "load_config", lambda: {"ingestion": {"mode": "api"}})
+    monkeypatch.setattr(ing, "stage_dir", lambda stage, sid: tmp_path)
+    monkeypatch.delenv("INGESTION_MODE", raising=False)
+
+    def boom(*a, **kw):
+        raise RuntimeError("API down")
+
+    monkeypatch.setattr(ing, "collect_real", boom)
+    with pytest.raises(RuntimeError):
+        ing.main()
+    assert pushed == []

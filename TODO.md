@@ -77,15 +77,15 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 - [ ] `src/ml-workflow/pipeline.py` (KFP): preprocessing -> topic_model -> trends (rag optional) as container
       components, memory per step, explicit `SNAPSHOT_ID`, compiled and submitted as a Vertex AI PipelineJob as
       `trainer-sa`; `just pipeline-vertex`; run instructions in the README. (2)
-- [ ] **HN start date**: give the HN collector a fixed `start_date: 2023-09-01` like arXiv (today a rolling 1095-day
+- [x] **HN start date** (done: `start_date` in `configs/pipeline.yaml`, `window()` in `hackernews.py`, tests): give the HN collector a fixed `start_date: 2023-09-01` like arXiv (today a rolling 1095-day
       window starting 2023-10-17, so the 47-day gap never closes and HN topics jump from 0 in Oct 2023, creating fake
       growth labels in training); one run backfills ~1,700 stories; add a test. (0.5)
-- [ ] ingestion: push `state/` only after `raw/<sid>` is pushed (in `api` mode a failing source today marks days done
+- [x] ingestion: push `state/` only after `raw/<sid>` is pushed (done: `push_snapshot_then_state`, failed runs push nothing) (in `api` mode a failing source today marks days done
       whose rows never reach the bucket; matters once the pipeline runs unattended). (0.5)
 - [ ] preprocessing: fail when `AUTHOR_HASH_SALT` is unset outside dev (no silent fallback to the public dev salt);
       unit test for the GCS name filter in `remote.py` (`test_prefix_does_not_match_sibling_snapshots` only exercises
       the local store). (0.25)
-- [ ] Apply the nightly-run decision: disable the other schedulers; `just schedule` or Cloud Scheduler on the chosen one. (0.25)
+- [ ] Apply the nightly-run decision (implemented as `just deploy-nightly`: Cloud Scheduler -> Workflows -> Cloud Run Jobs ingestion -> preprocessing; still to do: deploy it, remove the VM cron / any other scheduler): disable the other schedulers; `just schedule` or Cloud Scheduler on the chosen one. (0.25)
 - Screenshot: Vertex AI Pipelines run graph, all steps succeeded.
 
 ### C. API on Cloud Run (~5.5 days)

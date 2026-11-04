@@ -1,0 +1,39 @@
+# Cloud Workflows definition of the nightly DATA run (deployed by scripts/deploy_nightly.sh as `researchpulse-nightly`):
+#
+#     Cloud Scheduler (every night) -> this workflow -> Cloud Run Job researchpulse-ingestion
+#                                                    -> Cloud Run Job researchpulse-preprocessing   (only if ingestion succeeded)
+#
+# Why both steps every night: preprocessing merges ONLY raw/LATEST into warehouse/posts.parquet. If ingestion ran alone
+# each night and preprocessing only when someone trains, the raw snapshots of the nights in between would never reach
+# the warehouse. Merging right after collecting keeps the warehouse complete; training (Vertex AI pipeline, on demand)
+# then re-runs preprocessing on the same raw/LATEST, which is idempotent (dedup on post_id).
+#
+# The jobs.run connector starts an execution and WAITS until it finishes; a failed execution raises, so the
+# workflow stops and preprocessing never runs on a half-collected night (that night's state was not pushed either, see
+# src/data-collector/ingestion/main.py, so the next night collects the same days again).
+main:
+  steps:
+    - init:
+        assign:
+          - project: ${sys.get_env("GOOGLE_CLOUD_PROJECT_ID")}
+          - region: ${sys.get_env("GOOGLE_CLOUD_LOCATION")}
+    - ingestion:
+        call: googleapis.run.v1.namespaces.jobs.run
+        args:
+          name: ${"namespaces/" + project + "/jobs/researchpulse-ingestion"}
+          location: ${region}
+          connector_params:
+            timeout: 14400   # 4 h: a catch-up after missed nights (or the HN start_date backfill) takes longer
+        result: ingestion_run
+    - preprocessing:
+        call: googleapis.run.v1.namespaces.jobs.run
+        args:
+          name: ${"namespaces/" + project + "/jobs/researchpulse-preprocessing"}
+          location: ${region}
+          connector_params:
+            timeout: 7200
+        result: preprocessing_run
+    - finish:
+        return:
+          ingestion: ${ingestion_run.metadata.name}
+          preprocessing: ${preprocessing_run.metadata.name}

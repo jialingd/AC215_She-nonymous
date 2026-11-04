@@ -12,24 +12,51 @@ from ingestion.sources.hackernews import (DEFAULT_AI_DOMAINS, DEFAULT_AI_TERMS, 
                                           add_day_rank, ai_check, apply_tiers, arxiv_ids_in, compile_terms,
                                           day_blocks, has_ai_term, host_in, host_of, is_ai_host, is_ai_paper,
                                           link_type, percentile_ranks, research_links, sampled, story_urls,
-                                          target_days, tier_of, url_words)
+                                          target_days, tier_of, url_words, window)
 
 PAT = compile_terms(DEFAULT_AI_TERMS)
 
 
-# First run backfills ~3 years up to 30 days ago; later nights fetch only the day that just turned 30 days old.
+CFG = {"start_date": "2023-09-01", "window_end_days_ago": 30}
+
+
+# First run backfills from start_date up to 30 days ago; later nights fetch only the day that just turned 30 days old.
 def test_target_days_lagged_window_and_incremental():
-    today = date(2026, 10, 15)
-    first = target_days(today, 1095, 30, set())
-    assert first[-1] == date(2026, 9, 15) and len(first) == 1066
-    done = {d.isoformat() for d in first}
+    first_run = target_days(*window(CFG, date(2026, 10, 15)), set())
+    assert first_run[0] == date(2023, 9, 1) and first_run[-1] == date(2026, 9, 15)
+    assert len(first_run) == (date(2026, 9, 15) - date(2023, 9, 1)).days + 1
+    done = {d.isoformat() for d in first_run}
     # next night only the day that just turned 30 days old is fetched
-    assert target_days(date(2026, 10, 16), 1095, 30, done) == [date(2026, 9, 16)]
+    assert target_days(*window(CFG, date(2026, 10, 16)), done) == [date(2026, 9, 16)]
+
+
+# The window starts on the fixed start_date (str or YAML date), not on a rolling "today - N days".
+@pytest.mark.parametrize("start", ["2023-09-01", date(2023, 9, 1)])
+def test_window_uses_fixed_start_date(start):
+    assert window({"start_date": start, "window_end_days_ago": 30}, date(2026, 10, 15)) == (
+        date(2023, 9, 1), date(2026, 9, 15))
+    # the start does not move as time passes (the old 1095-day window did)
+    assert window({"start_date": start}, date(2027, 3, 1))[0] == date(2023, 9, 1)
+
+
+# Without start_date the legacy rolling window is still understood (old configs keep working).
+def test_window_legacy_rolling_start():
+    assert window({"window_start_days_ago": 1095, "window_end_days_ago": 30}, date(2026, 10, 15)) == (
+        date(2023, 10, 16), date(2026, 9, 15))
+
+
+# Switching from the old rolling window: only the gap before it (2023-09-01 .. 2023-10-16) is fetched,
+# the days the old window already collected stay done.
+def test_start_date_backfills_only_the_gap():
+    today = date(2026, 10, 15)
+    old_done = {d.isoformat() for d in target_days(*window({"window_start_days_ago": 1095}, today), set())}
+    gap = target_days(*window(CFG, today), old_done)
+    assert gap[0] == date(2023, 9, 1) and gap[-1] == date(2023, 10, 15) and len(gap) == 45
 
 
 # Days are grouped into runs of consecutive dates (max 7) so each API request covers one time range.
 def test_day_blocks():
-    days = target_days(date(2026, 10, 15), 1095, 30, set())
+    days = target_days(*window(CFG, date(2026, 10, 15)), set())
     blocks = day_blocks(days, 7)
     assert all(len(b) <= 7 for b in blocks) and sum(map(len, blocks)) == len(days)
     assert day_blocks([date(2026, 1, 1), date(2026, 1, 2), date(2026, 1, 4)], 7) == [

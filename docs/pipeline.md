@@ -35,7 +35,7 @@ One collector module per source in `ingestion/sources/`; each yields records in 
 
 | Source | Status | What |
 |---|---|---|
-| Hacker News | ✅ implemented | **stories only** (no comment texts) from the **past 3 years up to 30 days ago**, kept if they pass the AI/ML filter (link to an AI venue / lab or any `*.ai` site, link to an AI/ML arXiv paper, AI/ML keyword in title or URL, or semantically close to AI/ML); **day-relative popularity tiers** (top 5 % and 75–95th percentile all kept, lower 75 % sampled at 20 % with weight 5); fetched nightly and incrementally (`just schedule`) |
+| Hacker News | ✅ implemented | **stories only** (no comment texts) from **2023-09-01 (`start_date`) up to 30 days ago**, kept if they pass the AI/ML filter (link to an AI venue / lab or any `*.ai` site, link to an AI/ML arXiv paper, AI/ML keyword in title or URL, or semantically close to AI/ML); **day-relative popularity tiers** (top 5 % and 75–95th percentile all kept, lower 75 % sampled at 20 % with weight 5); fetched nightly and incrementally (`just deploy-nightly`) |
 | arXiv | ✅ implemented | every cs.AI or cs.LG paper by the day of its first version; history 2023-09-01 → 2026-09-01 imported once from a CSV (`just import-arxiv`), then nightly the day that has just turned 30 days old (`data/state/arxiv_days.json`) |
 | Hugging Face | ✅ implemented for MS2: Daily Papers only (`kinds: [paper]`); history 2023-09-01 → the 30-day lag boundary imported once from the backfill (`just import-huggingface`), then nightly the day that has just turned 30 days old (`data/state/huggingface_days.json`). Models / datasets are implemented but off until MS3 | one request per day to `/api/daily_papers` (+ a few keyword searches). An **attention signal, not topic volume**: the papers are already arXiv papers, so `trends` counts them only in the `hf` / `hf_upvotes` columns and `topic_model` leaves them out of its fit |
 
@@ -93,7 +93,9 @@ See README §7. The API reads only versioned outputs, so the app always shows on
 |---|---|
 | Everything, one command | `just run` (or `docker compose up --build`) |
 | Only the pipeline (new snapshot) | `just pipeline` |
-| Every night on the VM | `just schedule` (cron → `just pipeline`) |
+| Every night on GCP (MS3): collect + merge into the warehouse | `just deploy-nightly` once (Cloud Scheduler → Workflows → Cloud Run Jobs ingestion → preprocessing); test with `just nightly-run` |
+| Train on GCP (on demand) | `just pipeline-vertex` (Vertex AI: preprocessing → topic_model → trends on `raw/LATEST`) |
+| Every night on the VM (legacy MS2; do not combine with the above) | `just schedule` (cron → `just pipeline`) |
 | Only the app on existing data | `just app` |
 | One stage | `docker compose run --rm topic_model` |
 | One stage on a pinned data version | `docker compose run --rm -e SNAPSHOT_ID=<sid> trends` |

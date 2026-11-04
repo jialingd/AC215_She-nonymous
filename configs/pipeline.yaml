@@ -32,10 +32,13 @@ ingestion:
     semantic_threshold: 0.45
     semantic_threshold_research: 0.35
     embedding_model: sentence-transformers/all-MiniLM-L6-v2
-    # Lagged window: the past 3 years up to 30 days ago (points / comments have settled by then).
-    # First run backfills in chunk_days blocks; each nightly run adds the day that just turned 30 days old
-    # (done days: data/state/hackernews_days.json; `just reset-data` clears it to re-collect with new rules).
-    window_start_days_ago: 1095
+    # Lagged window: from the fixed start_date (same first day as arXiv / Hugging Face) up to 30 days ago
+    # (points / comments have settled by then). First run backfills in chunk_days blocks; each nightly run adds
+    # the day that just turned 30 days old, and any missing day since start_date is caught up (done days:
+    # data/state/hackernews_days.json; `just reset-data` clears it to re-collect with new rules).
+    # start_date replaces the old rolling `window_start_days_ago: 1095`, whose start moved forward every day and
+    # left 2023-09-01..2023-10-16 empty (HN topics jumped from 0 in Oct 2023 -> fake growth labels).
+    start_date: 2023-09-01
     window_end_days_ago: 30
     chunk_days: 7
     max_days_per_run: 1100

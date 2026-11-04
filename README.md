@@ -142,7 +142,7 @@ All three sources are collected in MS2 (Hugging Face: Daily Papers only).
 **How Hacker News is collected** (full logic in [src/data-collector/README.md](src/data-collector/README.md#hacker-news-collection-logic)):
 
 - **Stories only** (no comment texts). Popularity = points, comment count, the story's points percentile within its day, and its rank that day.
-- **Window:** stories from the **past 3 years up to 30 days ago**, so points and comments have settled. The first run backfills the 3 years; every nightly run (`just schedule`) adds the one day that has just turned 30 days old.
+- **Window:** stories from **2023-09-01 (`start_date`, the same first day as arXiv and Hugging Face) up to 30 days ago**, so points and comments have settled. The first run backfills from `start_date`; every nightly run adds the one day that has just turned 30 days old, and any missing day since `start_date` is caught up.
 - **AI/ML filter** (first matching rule wins): the story links to an AI research venue, an AI lab or any `*.ai` site; or to an arXiv paper with an AI/ML category; or its title / link contains an AI/ML keyword; or its title is semantically close to AI/ML descriptions (MiniLM cosine ≥ 0.45). Any link type is allowed (papers, blogs, news, GitHub, Ask/Show HN).
 - **Day-relative popularity tiers:** the top 5 % and the 75th–95th percentile of each day are all kept; the lower 75 % are sampled at 20 % with `sample_weight = 5`, so weighted counts still estimate the true volume.
 

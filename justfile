@@ -141,7 +141,9 @@ import-huggingface *args: setup
 local:
     EMBEDDING_BACKEND=tfidf bash scripts/run_local.sh
 
-# install the nightly cron job on the VM (runs `just pipeline` every night; HN is fetched incrementally)
+# Two nightly schedulers would write the same bucket: use either this or `just deploy-nightly`, never both.
+
+# LEGACY (MS2): VM cron running `just pipeline` nightly; replaced in MS3 by `just deploy-nightly`
 schedule:
     bash scripts/install_cron.sh
 
@@ -182,6 +184,22 @@ run-gar: setup
 # deploy / redeploy the api to Cloud Run (settings and the reasoning in scripts/deploy_api.sh); tag defaults to HEAD's sha
 deploy-api *tag:
     bash scripts/deploy_api.sh {{tag}}
+
+# ---- Nightly data run (MS3): Cloud Scheduler -> Workflows -> Cloud Run Jobs ingestion, then preprocessing ----
+# Training stays on demand (just pipeline-vertex). Details and required IAM: scripts/deploy_nightly.sh
+
+# create / update the nightly jobs, workflow and schedule (image tag defaults to HEAD's sha; just push-images first)
+deploy-nightly *tag:
+    bash scripts/deploy_nightly.sh {{tag}}
+
+# run the nightly workflow once now and wait for it (first test after deploy-nightly, or a manual catch-up)
+nightly-run:
+    set -a; . ./.env; set +a; gcloud workflows run researchpulse-nightly --project="$GCP_PROJECT" --location="$GCP_REGION"
+
+# last runs of the nightly workflow and of both jobs (logs: Cloud Console -> Cloud Run -> Jobs -> <job> -> Logs)
+nightly-status:
+    set -a; . ./.env; set +a; gcloud workflows executions list researchpulse-nightly --project="$GCP_PROJECT" --location="$GCP_REGION" --limit=5
+    set -a; . ./.env; set +a; for j in researchpulse-ingestion researchpulse-preprocessing; do gcloud run jobs executions list --job=$j --project="$GCP_PROJECT" --region="$GCP_REGION" --limit=3; done
 
 # create the GCS bucket if needed and upload the local data/ to DATA_BUCKET (seeds the shared store once)
 gcs-push:
