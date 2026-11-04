@@ -2,16 +2,25 @@
 # Deploy (or redeploy) the api image to Cloud Run.  Usage: just deploy-api [image-tag]
 #
 # Reads from .env:  GCP_PROJECT   project that runs the service (and bills Vertex AI calls)
-#                   GCP_REGION    Cloud Run region (keep it equal to the bucket's region: the api reads from it)
-#                   DOCKERHUB_ORG the org the images were pushed to (scripts/push_images.sh)
+#                   GCP_REGION    Cloud Run region (= the Artifact Registry and bucket region)
+#                   GAR_REPO      Artifact Registry repo the images were pushed to (scripts/push_images.sh)
 #                   DATA_BUCKET   gs://... the api serves from
-# Optional:         API_SA        runtime service account email (default api-sa@$GCP_PROJECT.iam.gserviceaccount.com)
+# Optional:         API_IMAGE     full image ref; default <region>-docker.pkg.dev/<project>/<repo>/api:<tag>
+#                                (set DOCKERHUB_ORG instead to use docker.io/<org>/researchpulse-api:<tag>)
+#                   API_SA        runtime service account email; default: the client_email of the key file in
+#                                 GOOGLE_APPLICATION_CREDENTIALS (the team's data service account, Editor on the
+#                                 project). The key file itself is NOT uploaded: on Cloud Run the account is
+#                                 *attached* to the service and ADC uses it directly.
 #                   API_MEMORY    default 4Gi (the api loads the whole warehouse + the Chroma index + MiniLM)
 #                   API_PUBLIC    "true" (default) = anyone can call it; "false" = only principals with run.invoker
 #
+# Who runs this: your own gcloud login (`gcloud auth login`) needs permission to deploy to Cloud Run and to attach
+# API_SA (roles/iam.serviceAccountUser on it). If your account has no rights on the project, authenticate gcloud as
+# the service account once: gcloud auth activate-service-account --key-file secrets/<key>.json
+#
 # What the service gets and why:
-#   --service-account api-sa     runtime identity: Storage Object Viewer on the bucket, Vertex AI User for Gemini.
-#                                No key file anywhere; rp_common/remote.py and api.generate() use ADC.
+#   --service-account API_SA     runtime identity: reads the bucket, calls Gemini on Vertex AI. No key file anywhere;
+#                                rp_common/remote.py and api.generate() use ADC.
 #   no CHROMA_HOST               so the api opens the file-based index rag/<sid>/chroma/ pulled from the bucket
 #   GOOGLE_CLOUD_PROJECT         switches /explain to Gemini on Vertex AI (see api/main.py: llm_backend)
 #   no --port                    uvicorn reads $PORT, which Cloud Run sets to 8080
@@ -21,14 +30,22 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; [ -f .env ] && . ./.env; set +a
-: "${GCP_PROJECT:?set in .env}" "${GCP_REGION:?set in .env}" "${DOCKERHUB_ORG:?set in .env}" "${DATA_BUCKET:?set in .env}"
+: "${GCP_PROJECT:?set in .env}" "${GCP_REGION:?set in .env}" "${DATA_BUCKET:?set in .env}"
 TAG="${1:-${IMAGE_TAG:-$(git rev-parse --short HEAD)}}"
-API_SA="${API_SA:-api-sa@${GCP_PROJECT}.iam.gserviceaccount.com}"
+if [ -n "${API_IMAGE:-}" ]; then IMAGE="$API_IMAGE"
+elif [ -n "${DOCKERHUB_ORG:-}" ]; then IMAGE="docker.io/${DOCKERHUB_ORG}/researchpulse-api:${TAG}"
+else IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT}/${GAR_REPO:-researchpulse}/api:${TAG}"; fi
+if [ -z "${API_SA:-}" ]; then
+  KEY="${GOOGLE_APPLICATION_CREDENTIALS:-}"; [ -f "$KEY" ] || KEY="secrets/$(basename "${KEY:-data-service-account.json}")"
+  [ -f "$KEY" ] && API_SA="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['client_email'])" "$KEY")"
+fi
+: "${API_SA:?no API_SA and no key file to read the service-account email from}"
 AUTH_FLAG=$([ "${API_PUBLIC:-true}" = "true" ] && echo --allow-unauthenticated || echo --no-allow-unauthenticated)
+echo "image: $IMAGE"; echo "runtime service account: $API_SA"
 
 gcloud run deploy researchpulse-api \
   --project="$GCP_PROJECT" --region="$GCP_REGION" \
-  --image="docker.io/${DOCKERHUB_ORG}/researchpulse-api:${TAG}" \
+  --image="$IMAGE" \
   --service-account="$API_SA" \
   $AUTH_FLAG --min-instances=0 --max-instances=2 \
   --cpu=2 --memory="${API_MEMORY:-4Gi}" --concurrency=4 --timeout=300 \

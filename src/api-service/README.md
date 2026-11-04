@@ -97,14 +97,15 @@ differs (see the table above and `scripts/deploy_api.sh`):
 | new data | `docker compose restart api` or the 60 s LATEST check | the 60 s LATEST check only; one snapshot kept in memory |
 
 ```bash
-just push-images            # images to Docker Hub (DOCKERHUB_ORG in .env)
+just push-images            # images to Artifact Registry (GCP_PROJECT / GCP_REGION / GAR_REPO in .env)
 just deploy-api             # gcloud run deploy ... (prints the URL); just deploy-api <tag> for a specific image
 curl -s https://<service-url>/health
 ```
 
-Prerequisites (once, by whoever owns the GCP project): `api-sa` with `roles/storage.objectViewer` on the bucket
-and `roles/aiplatform.user` + `roles/serviceusage.serviceUsageConsumer` on the project; your own account needs
-`roles/iam.serviceAccountUser` on `api-sa` to attach it. Memory: the api holds the whole warehouse, the Chroma
+Prerequisites (once, by whoever owns the GCP project): a runtime service account that can read the bucket and call
+Vertex AI (`roles/storage.objectViewer` + `roles/aiplatform.user` + `roles/serviceusage.serviceUsageConsumer`, or
+`roles/editor` as the team's data service account has); the deploying account needs `roles/iam.serviceAccountUser`
+on it to attach it. Memory: the api holds the whole warehouse, the Chroma
 index and the MiniLM model, and on Cloud Run the filesystem counts as memory, so `API_MEMORY=4Gi` is the default;
 check `docker stats` locally after `/api/trends`, `/api/topics/<id>` and `/explain` before lowering it.
 Logs: Cloud Run → Logs, or `gcloud run services logs read researchpulse-api --region <region>`.
