@@ -149,11 +149,20 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--snapshot-id", default="", help="pin a raw snapshot id (default: raw/LATEST in the bucket)")
     ap.add_argument("--image-tag", default=git_sha(), help="image tag to run (default: current git short sha)")
-    ap.add_argument("--project", default=get("GCP_PROJECT"))
-    ap.add_argument("--region", default=get("GCP_REGION", "us-east1"))
+    ap.add_argument("--project", default=get("GCP_PROJECT"),
+                    help="project that owns the data bucket, the images and the secrets (GCP_PROJECT)")
+    ap.add_argument("--region", default=get("GCP_REGION", "us-east1"), help="Artifact Registry region (GCP_REGION)")
+    # The pipeline may RUN in another project than the one that holds data / images / secrets, e.g. a teammate's
+    # project with Vertex AI training quota. Its job service account then needs read access to the images and the
+    # secrets and read/write on the bucket in --project (see src/ml-workflow/README.md, "Running in another project").
+    ap.add_argument("--vertex-project", default=get("VERTEX_PROJECT"),
+                    help="project where the Vertex AI pipeline runs and is billed (default: --project)")
+    ap.add_argument("--vertex-region", default=get("VERTEX_REGION"),
+                    help="Vertex AI region with training quota (default: --region)")
     ap.add_argument("--repo", default=get("GAR_REPO", "researchpulse"), help="Artifact Registry repository")
     ap.add_argument("--data-bucket", default=get("DATA_BUCKET"), help="gs://<bucket>/<prefix> shared by all stages")
-    ap.add_argument("--service-account", default="", help="default: trainer-sa@<project>.iam.gserviceaccount.com")
+    ap.add_argument("--service-account", default=get("VERTEX_SA"),
+                    help="job identity (VERTEX_SA); default: trainer-sa@<vertex project>.iam.gserviceaccount.com")
     ap.add_argument("--salt-secret", default="author-hash-salt",
                     help="Secret Manager secret holding AUTHOR_HASH_SALT ('' = do not use Secret Manager)")
     ap.add_argument("--experiments", action="store_true", help="TOPIC_EXPERIMENTS=1: also log the topic-model grid")
@@ -169,7 +178,8 @@ def main() -> int:
         print("set GCP_PROJECT and DATA_BUCKET=gs://... in .env (or pass --project / --data-bucket)")
         return 2
     registry = f"{a.region}-docker.pkg.dev/{a.project}/{a.repo}"
-    sa = a.service_account or f"trainer-sa@{a.project}.iam.gserviceaccount.com"
+    vproject, vregion = a.vertex_project or a.project, a.vertex_region or a.region
+    sa = a.service_account or f"trainer-sa@{vproject}.iam.gserviceaccount.com"
     bucket_name = a.data_bucket[len("gs://"):].split("/", 1)[0]
     pipeline_root = f"gs://{bucket_name}/vertex-pipelines"
 
@@ -206,7 +216,8 @@ def main() -> int:
     from google.cloud import aiplatform
 
     job_id = f"researchpulse-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}"
-    aiplatform.init(project=a.project, location=a.region)
+    print(f"runs in {vproject} / {vregion} as {sa}; data, images and secrets from {a.project}")
+    aiplatform.init(project=vproject, location=vregion)
     job = aiplatform.PipelineJob(
         display_name=f"researchpulse-{a.snapshot_id or 'latest'}",
         template_path=a.output,
@@ -218,8 +229,8 @@ def main() -> int:
     )
     job.submit(service_account=sa)
     print(f"submitted {job_id} as {sa}")
-    print(f"console: https://console.cloud.google.com/vertex-ai/locations/{a.region}/pipelines/runs/{job_id}"
-          f"?project={a.project}")
+    print(f"console: https://console.cloud.google.com/vertex-ai/locations/{vregion}/pipelines/runs/{job_id}"
+          f"?project={vproject}")
     if a.wait:
         job.wait()
         print("state:", job.state)

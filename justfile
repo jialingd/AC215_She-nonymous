@@ -48,6 +48,10 @@ pipeline: setup
 pipeline-vertex *args:
     cd src/ml-workflow && uv run python pipeline.py {{args}}
 
+# one-time IAM setup to run the Vertex AI pipeline in VERTEX_PROJECT (.env) with our bucket / images / secrets
+setup-vertex-project *part:
+    bash scripts/setup_vertex_project.sh {{part}}
+
 # train ONE stage as a Vertex AI custom job on a pinned snapshot, as trainer-sa (images: just push-images first)
 # e.g. just train-vertex --snapshot-id <sid> [--stage topic_model] [--wait] [--env TRENDS_EXPERIMENT=lstm-no-hf ...]
 train-vertex *args:
