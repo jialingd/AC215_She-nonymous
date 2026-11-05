@@ -133,6 +133,7 @@ services:
       CHROMA_HOST: chromadb
       CHROMA_PORT: "8000"
       ANONYMIZED_TELEMETRY: "False"
+      WATCHLIST_WRITE: "true"       # local / VM demo: watchlist writable; the public Cloud Run service leaves it off
     volumes: [./data:/app/data, ./configs:/app/configs:ro, ./secrets:/secrets:ro, "${HOME}/.config/gcloud:/root/.config/gcloud:ro"]
     ports: ["8000:8000"]           # http://localhost:8000/docs (Swagger UI)
     depends_on:

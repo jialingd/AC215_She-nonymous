@@ -49,7 +49,7 @@ gcloud run deploy researchpulse-api \
   --service-account="$API_SA" \
   $AUTH_FLAG --min-instances=0 --max-instances=2 \
   --cpu=2 --memory="${API_MEMORY:-4Gi}" --concurrency=4 --timeout=300 \
-  --set-env-vars="DATA_BUCKET=${DATA_BUCKET},GOOGLE_CLOUD_PROJECT=${GCP_PROJECT},GOOGLE_CLOUD_LOCATION=${GEMINI_LOCATION:-us-central1},GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}"
+  --set-env-vars="DATA_BUCKET=${DATA_BUCKET},GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-$GCP_PROJECT},GOOGLE_CLOUD_LOCATION=${GOOGLE_CLOUD_LOCATION:-global},GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash}"
 
 URL=$(gcloud run services describe researchpulse-api --project="$GCP_PROJECT" --region="$GCP_REGION" --format='value(status.url)')
 echo "deployed: $URL"

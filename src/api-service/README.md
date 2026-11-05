@@ -14,7 +14,7 @@ picked up automatically. This is the "model deploy" step of our pipeline.
 | GET | `/api/topics/{topic_id}` | screen 2, topic detail | daily growth by source (`hn`, `arxiv`, `hf`), representative posts, papers, communities, related topics |
 | GET | `/api/topics/{topic_id}/explain?k=5` | screen 2, *why is it rising* | papers retrieved from the knowledge base (NeurIPS / ICML / ICLR) for the topic's keywords + explanation (Gemini if `GOOGLE_CLOUD_PROJECT` (Vertex AI, ADC) or `GEMINI_API_KEY`, otherwise a template; on an LLM error the template with `llm_error`); empty evidence and a note while `data/kb/raw/` has no papers |
 | GET | `/api/search?q=…&k=5` | search page | paper retrieval from ChromaDB (empty list while the knowledge base is empty) |
-| GET / POST / DELETE | `/api/watchlist[/{topic_id}]` | screen 3, researcher view | watchlist (in memory for MS2) |
+| GET / POST / DELETE | `/api/watchlist[/{topic_id}]` | screen 3, researcher view | watchlist (in memory; writes need `WATCHLIST_WRITE=true`, off on the public deployment) |
 
 Interactive docs: http://localhost:8000/docs (also proxied by the frontend at `:8080/docs`).
 If the pipeline has not finished yet, data endpoints return `503 No '<stage>' data yet`.
@@ -27,14 +27,14 @@ the latest snapshot, so a request never runs the model.
 
 | Endpoint | Parameters | Response (main fields) |
 |---|---|---|
-| `GET /health` | – | `{"status": "ok", "trends_snapshot": "<sid>"}` (`null` before the first pipeline run) |
+| `GET /health` | – | `{"status": "ok", "trends_snapshot": "<sid>", "watchlist_writable": false}` (`null` snapshot before the first pipeline run) |
 | `GET /api/meta` | – | per stage `{snapshot_id, created_at, metrics, code_version}` + `freshness` `{stale, snapshot_age_hours, data_until, warehouse_vs_snapshot, rows}` |
 | `GET /api/trends` | `limit` 1–100 (default 10) | `{"asof", "ranked_by": "lstm", "topics": [{"rank", "topic_id", "label", "keywords", "confidence", "volume_7d", "growth_wow", "sparkline_28d", ...}]}` |
 | `GET /api/topics/{id}` | path `id` (int) | `{"topic", "trend", "daily": [{"day", "posts", "hn", "arxiv", "hf", ...}], "representative_posts", "recent_posts", "related_topics"}`; `404` for an unknown id |
 | `GET /api/topics/{id}/explain` | `k` papers (default 5) | `{"query", "explanation", "llm": "<model>" or null, "llm_error"?: "<type>", "evidence": [{"similarity", "text", "title", "venue", "year", "url", ...}]}` |
 | `GET /api/search` | `q` (≥ 3 chars), `k` 1–20 | `{"query", "results": [same shape as evidence]}`; `422` on bad parameters |
 | `GET /api/watchlist` | – | `{"topic_ids": [...]}` |
-| `POST /api/watchlist/{id}` / `DELETE …/{id}` | path `id` | the updated watchlist (in memory: lost on restart, per instance on Cloud Run) |
+| `POST /api/watchlist/{id}` / `DELETE …/{id}` | path `id` | the updated watchlist (in memory: lost on restart, per instance on Cloud Run). **403 unless `WATCHLIST_WRITE=true`**: the public deployment is read-only, since the set is shared by every visitor; docker-compose sets it for local demos. `/health` reports `watchlist_writable` and the frontend disables the button |
 
 ```bash
 API=http://localhost:8000
@@ -64,8 +64,9 @@ Example (`/api/search`, shortened):
 | `DATA_ROOT` | `/app/data` | local cache of the snapshots |
 | `CHROMA_HOST`, `CHROMA_PORT` | `chromadb`, `8000` | vector DB server (docker-compose). **Unset on Cloud Run**: the api then pulls the file-based index `rag/<sid>/chroma/` that the rag stage exports and opens it with `PersistentClient`; only one snapshot is kept in memory and on disk |
 | `EMBEDDING_BACKEND` | `fastembed` | must match the backend used by `rag` |
-| `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | unset, `us-central1` | Gemini on Vertex AI through Application Default Credentials (Cloud Run: the attached service account with `roles/aiplatform.user`; no key file). Takes precedence over the key |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | unset, `gemini-2.5-flash` | Gemini Developer API with a key (local development). With neither project nor key the explanation is a template |
+| `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | unset, `global` | Gemini on Vertex AI through Application Default Credentials (Cloud Run: the attached service account with `roles/aiplatform.user` and `roles/serviceusage.serviceUsageConsumer` on that project; no key file). The project may differ from the one running Cloud Run (`just deploy-api` reads `GOOGLE_CLOUD_PROJECT` from `.env`, falling back to `GCP_PROJECT`). Takes precedence over the key |
+| `WATCHLIST_WRITE` | unset (read-only) | `true` enables `POST` / `DELETE /api/watchlist`; keep it off on a public URL |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | unset, `gemini-3.5-flash` | Gemini Developer API with a key (local development). With neither project nor key the explanation is a template. Gemini 3.x is served at location `global` only; `gemini-2.x` names return 404 |
 
 Any LLM failure (quota, credentials, outage) is logged as a WARNING and the endpoint returns the template answer with
 `"llm": null` and `"llm_error": "<exception type>"` instead of a 500, so the page keeps working.

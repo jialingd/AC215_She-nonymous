@@ -44,9 +44,11 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 - [ ] **Who runs the nightly pipeline**: exactly one of VM cron, the GitHub Actions "daily HN ingestion" on `main`,
       KFP, Cloud Run Jobs + Scheduler; disable the others (otherwise two runs write the shared bucket and the api can
       mix outputs of different runs).
-- [ ] Public access: `--allow-unauthenticated` or TF-only.
+- [x] Public access: `--allow-unauthenticated` (allUsers -> run.invoker, 2026-11-04); the watchlist is read-only on the public
+      URL (`WATCHLIST_WRITE` unset), the frontend disables the button.
 - [ ] Split the label and the ranking by source (HN growth vs paper growth, two lists in the app)? Adds ~1 day to A and D.
-- [ ] Call Gemini for real in MS3, or keep the template answer (saves ~0.5 day in C)?
+- [x] Gemini for real: Vertex AI in Haoyang's project (`GOOGLE_CLOUD_PROJECT` != `GCP_PROJECT`), `gemini-3.5-flash` at
+      location `global` (2.x names and regional endpoints 404 in Nov 2026); template answer stays as the fallback.
 
 ### A. Training, evaluation and experiment tracking (~5.5 days)
 
@@ -90,22 +92,23 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 
 ### C. API on Cloud Run (~5.5 days)
 
-- [ ] **Chroma index in the bucket**: rag exports its collection (via `col.get()`, so a reused collection works too) to an
+- [x] **Chroma index in the bucket**: rag exports its collection (via `col.get()`, so a reused collection works too) to an
       embedded Chroma at `rag/<sid>/chroma/`, pushed with the snapshot; the api pulls it and uses `PersistentClient` when
       `CHROMA_HOST` is unset (chromadb 1.5.9 in both locks); test for the export. Today only `papers.parquet`,
       `chunks.parquet` and the manifest reach the bucket; the vectors live in the VM's Chroma server. (1.5)
-- [ ] Deploy: bake MiniLM into the api image (`FASTEMBED_CACHE_PATH`, no download on cold start); measure peak memory
+- [x] Deploy: bake MiniLM into the api image (`FASTEMBED_CACHE_PATH`, no download on cold start); measure peak memory
       locally with `docker stats` (the api loads all of `warehouse/posts.parquet`; Cloud Run's filesystem counts as
       memory; expect ~4Gi); runs as `api-sa`, no key file; `just deploy-api`. No `--port`: uvicorn already reads `$PORT`. (1.5)
-- [ ] Long-running instance: `lru_cache(maxsize=1)` for `_load()` and `_retriever()` (4 and 2 snapshots today, each with all
+- [~] Long-running instance: `lru_cache(maxsize=1)` for `_load()` and `_retriever()` (4 and 2 snapshots today, each with all
       posts: OOM after a few nightly updates) and delete the previous snapshot's local chroma dir; watch two nightly
       updates being picked up via the 60 s LATEST check (no "restart api" on Cloud Run). (0.5)
-- [ ] Gemini through Vertex AI as `api-sa` (no `GEMINI_API_KEY` in production); on any LLM error return the template
+- [x] Gemini through Vertex AI as `api-sa` (no `GEMINI_API_KEY` in production); on any LLM error return the template
       answer with `llm_error` and a WARNING instead of a 500; test with a failing client. (1)
-- [ ] rag fingerprint includes the rag code version; `/api/meta` shows the warehouse and snapshot times (the api reads the
+- [x] rag fingerprint includes the rag code version; `/api/meta` shows the warehouse and snapshot times (the api reads the
       current `warehouse/posts.parquet`, not the snapshot's). (0.25)
-- [ ] README endpoint table (purpose, parameters, response) with a `curl` example per endpoint. (0.75)
-- Screenshot: `curl` against the public URL and its output.
+- [x] README endpoint table (purpose, parameters, response) with a `curl` example per endpoint. (0.75)
+- [x] Screenshots in `docs/evidence/screenshots/ms3_cloud_run_*.png` (deploy, console, curl, search, explain with Gemini).
+      Still open: watch two nightly updates being picked up on Cloud Run without a restart; peak memory in Cloud Run metrics.
 
 ### D. Monitoring, frontend and project docs (~5.5 days)
 

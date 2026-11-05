@@ -13,7 +13,7 @@ import api.main as api_main
 @pytest.mark.smoke
 def test_health_without_data_still_answers(empty_client):
     r = empty_client.get("/health")
-    assert r.status_code == 200 and r.json() == {"status": "ok", "trends_snapshot": None}
+    assert r.status_code == 200 and r.json() == {"status": "ok", "trends_snapshot": None, "watchlist_writable": True}
 
 
 @pytest.mark.smoke
@@ -28,7 +28,7 @@ def test_data_endpoints_return_503_before_the_pipeline_ran(empty_client, path):
 def test_health_reports_the_loaded_snapshot(client):
     from conftest import SID
 
-    assert client.get("/health").json() == {"status": "ok", "trends_snapshot": SID}
+    assert client.get("/health").json() == {"status": "ok", "trends_snapshot": SID, "watchlist_writable": True}
 
 
 # ------------------------------------------------------------------ endpoint behaviour
@@ -97,7 +97,7 @@ def test_explain_with_key_calls_gemini_with_grounded_prompt(client, monkeypatch)
 
     monkeypatch.setattr(api_main.httpx, "post", fake_post)
     body = client.get("/api/topics/1/explain").json()
-    assert body["explanation"] == "Edge VLMs are rising [1]." and body["llm"] == "gemini-2.5-flash"
+    assert body["explanation"] == "Edge VLMs are rising [1]." and body["llm"] == "gemini-3.5-flash"
     assert "[1] (kb NeurIPS 2025-12-01) A small VLM for phones" in sent["prompt"]  # evidence is numbered
     assert "test-key-not-real" not in str(body)  # the key is never echoed back
 
@@ -131,7 +131,7 @@ def test_explain_prefers_vertex_when_project_is_set(client, monkeypatch):
                  "day": "2025-12-01", "url": "https://example.org/p"}]
     monkeypatch.setattr(api_main, "retrieve", lambda q, k=5, topic_id=None: evidence)
     monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "test-project")
-    monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "us-central1")
+    monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "global")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr(api_main.httpx, "post", lambda *a, **kw: pytest.fail("the API-key path must not be used"))
     seen = {}
@@ -142,9 +142,9 @@ def test_explain_prefers_vertex_when_project_is_set(client, monkeypatch):
 
     monkeypatch.setattr(api_main, "generate", fake_generate)
     body = client.get("/api/topics/1/explain").json()
-    assert seen["backend"] == "vertex" and seen["model"] == "gemini-2.5-flash"
+    assert seen["backend"] == "vertex" and seen["model"] == "gemini-3.5-flash"
     assert "[1] (kb NeurIPS 2025-12-01) A small VLM for phones" in seen["prompt"]
-    assert body["explanation"] == "Edge VLMs are rising [1]." and body["llm"] == "gemini-2.5-flash"
+    assert body["explanation"] == "Edge VLMs are rising [1]." and body["llm"] == "gemini-3.5-flash"
 
 
 # Unit test of generate() on the Vertex path: credentials come from google.auth.default() (ADC), the request goes
@@ -186,6 +186,42 @@ def test_vertex_generate_uses_adc_and_regional_endpoint(monkeypatch):
     assert seen["url"] == ("https://europe-west1-aiplatform.googleapis.com/v1/projects/test-project/locations/"
                            "europe-west1/publishers/google/models/gemini-2.5-flash:generateContent")
     assert seen["body"]["contents"][0]["parts"][0]["text"] == "hello"
+
+
+# The "global" location (the default, where Gemini 3.x is served) has no region prefix in the host name.
+def test_vertex_generate_global_location_has_no_host_prefix(monkeypatch):
+    import google.auth
+
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "test-project")
+    monkeypatch.delenv("GOOGLE_CLOUD_LOCATION", raising=False)  # default -> global
+    monkeypatch.setattr(google.auth, "default", lambda scopes, quota_project_id: (object(), "test-project"))
+    seen = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [{"text": "ok"}]}}]}
+
+    class FakeSession:
+        def __init__(self, creds):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def post(self, url, json, timeout):
+            seen["url"] = url
+            return FakeResponse()
+
+    monkeypatch.setattr("google.auth.transport.requests.AuthorizedSession", FakeSession)
+    assert api_main.generate("hello", "gemini-3.5-flash", "vertex") == "ok"
+    assert seen["url"] == ("https://aiplatform.googleapis.com/v1/projects/test-project/locations/global/"
+                           "publishers/google/models/gemini-3.5-flash:generateContent")
 
 
 def test_explain_with_key_but_no_evidence_does_not_call_gemini(client, monkeypatch):
@@ -308,6 +344,19 @@ def test_meta_freshness_survives_a_broken_manifest(client, snapshot):
     (snapshot / "trends" / SID / "manifest.json").write_text(json.dumps({"created_at": "not a date"}))
     body = client.get("/api/meta").json()
     assert body["freshness"]["stale"] is None and body["freshness"]["snapshot_age_hours"] is None
+
+
+# Public Cloud Run URL: without WATCHLIST_WRITE the in-memory watchlist is read-only (anyone could otherwise
+# POST / DELETE a set shared by every visitor). GET keeps working and /health says so for the frontend.
+def test_watchlist_is_read_only_unless_enabled(client, monkeypatch):
+    monkeypatch.delenv("WATCHLIST_WRITE", raising=False)
+    assert client.get("/health").json()["watchlist_writable"] is False
+    assert client.get("/api/watchlist").json() == {"topic_ids": []}
+    assert client.post("/api/watchlist/2").status_code == 403
+    assert client.delete("/api/watchlist/2").status_code == 403
+    assert client.get("/api/watchlist").json() == {"topic_ids": []}  # nothing was written
+    monkeypatch.setenv("WATCHLIST_WRITE", "true")
+    assert client.post("/api/watchlist/2").json() == {"topic_ids": [2]}
 
 
 def test_watchlist_add_is_idempotent_and_remove(client):

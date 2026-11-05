@@ -150,7 +150,7 @@ def health():
         snap = latest("trends")
     except HTTPException:
         snap = None
-    return {"status": "ok", "trends_snapshot": snap}
+    return {"status": "ok", "trends_snapshot": snap, "watchlist_writable": watchlist_writable()}
 
 
 @app.get("/api/meta")
@@ -277,9 +277,10 @@ def generate(prompt: str, model: str, backend: str) -> str:
         from google.auth.transport.requests import AuthorizedSession
 
         project = os.environ["GOOGLE_CLOUD_PROJECT"]
-        location = os.environ.get("GOOGLE_CLOUD_LOCATION", "us-central1")  # where the model is served, not where
+        location = os.environ.get("GOOGLE_CLOUD_LOCATION", "global")  # where the model is served, not where
         # Cloud Run runs: the service can be in another region. Regional endpoints are <location>-aiplatform...;
-        # the "global" location is the one exception with no prefix.
+        # the "global" location is the one exception with no prefix. Default "global": the current Gemini 3.x
+        # models are only served there (Nov 2026: gemini-2.x and the regional endpoints return 404).
         host = "aiplatform.googleapis.com" if location == "global" else f"{location}-aiplatform.googleapis.com"
         url = (f"https://{host}/v1/projects/{project}/locations/{location}/publishers/google/models/"
                f"{model}:generateContent")
@@ -339,7 +340,7 @@ def explain(topic_id: int, k: int = 5):
         f"Topic keywords: {', '.join(meta['keywords'])}\nTrend stats: {json.dumps({k: trend.get(k) for k in ('volume_7d', 'growth_wow', 'unique_authors_7d', 'cross_platform')})}\n\n"
         + "\n".join(f"[{i + 1}] ({e['platform']} {e['community']} {e['day']}) {e['text']}" for i, e in enumerate(evidence))
     )
-    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
     try:
         text = generate(prompt, model, backend)
     except Exception as e:  # noqa: BLE001 - an LLM failure must not break the page: fall back to the template
@@ -362,14 +363,29 @@ def get_watchlist():
     return {"topic_ids": sorted(WATCHLIST)}
 
 
+def watchlist_writable() -> bool:
+    """Writes to the watchlist are allowed only when WATCHLIST_WRITE=true (docker-compose / local demo).
+
+    On the public Cloud Run URL anyone could otherwise POST / DELETE; the watchlist is one in-memory set shared by
+    every visitor (and per instance), so it must stay read-only there until per-user storage exists (MS4)."""
+    return os.environ.get("WATCHLIST_WRITE", "").lower() in ("1", "true", "yes")
+
+
+def require_watchlist_write() -> None:
+    if not watchlist_writable():
+        raise HTTPException(403, "watchlist is read-only on this deployment (set WATCHLIST_WRITE=true to enable)")
+
+
 @app.post("/api/watchlist/{topic_id}")
 def add_watch(topic_id: int):
+    require_watchlist_write()
     WATCHLIST.add(topic_id)
     return get_watchlist()
 
 
 @app.delete("/api/watchlist/{topic_id}")
 def remove_watch(topic_id: int):
+    require_watchlist_write()
     WATCHLIST.discard(topic_id)
     return get_watchlist()
 

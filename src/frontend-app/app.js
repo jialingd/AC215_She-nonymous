@@ -81,7 +81,7 @@ function trendCard(t, watch) {
       <span>${t.cross_platform ? "multi-source ✓" : "single source"}</span>
     </div>
     <div class="chips">${t.keywords.slice(0, 6).map((k) => `<span class="chip">${esc(k)}</span>`).join("")}</div>
-    ${watch ? `<div style="margin-top:10px"><button class="ghost" onclick="toggleWatch(${t.topic_id})">${watch.has(t.topic_id) ? "★ Watching" : "☆ Watch"}</button></div>` : ""}
+    ${watch ? `<div style="margin-top:10px"><button class="ghost" onclick="toggleWatch(${t.topic_id})" ${WATCH_WRITABLE ? "" : "disabled title=\"read-only on this deployment\""}>${watch.has(t.topic_id) ? "★ Watching" : "☆ Watch"}</button></div>` : ""}
   </div>`;
 }
 
@@ -149,16 +149,19 @@ async function topicDetail(id) {
 
 // ---------------------------------------------------------------- Screen 3
 let WATCH = new Set();
+let WATCH_WRITABLE = true;  // from /health: false on the public Cloud Run deployment (watchlist is read-only there)
 // the watchlist is stored in the API process (in-memory), not in the browser
 window.toggleWatch = async (id) => {
+  if (!WATCH_WRITABLE) return;
   const r = await get(`/api/watchlist/${id}`, { method: WATCH.has(id) ? "DELETE" : "POST" });
   WATCH = new Set(r.topic_ids);
   researcher();
 };
 async function researcher() {
   const persona = sessionStorage.getItem("persona") || "llm";
-  const [data, wl] = await Promise.all([get("/api/trends?limit=50"), get("/api/watchlist")]);
+  const [data, wl, health] = await Promise.all([get("/api/trends?limit=50"), get("/api/watchlist"), get("/health")]);
   WATCH = new Set(wl.topic_ids);
+  WATCH_WRITABLE = health.watchlist_writable !== false;
   // persona re-ranking (placeholder): topics in the persona's area first, the model's order otherwise
   const ranked = [...data.topics].map((t) => ({ ...t, _s: (inArea(t, persona) ? 1 : 0) }))
     .sort((a, b) => b._s - a._s || a.rank - b.rank).map((t, i) => ({ ...t, rank: i + 1 }));
@@ -166,7 +169,7 @@ async function researcher() {
     <h1>Researcher view</h1>
     <div class="muted">Re-ranks the same topics for a research persona and lets you keep a watchlist (stored in the API for now; per-user storage in MS3).</div>
     <div class="filters"><label>Persona <select id="persona">${Object.keys(AREAS).filter((a) => a !== "all").map((a) => `<option ${a === persona ? "selected" : ""}>${a}</option>`).join("")}</select></label>
-      <span class="muted small">Watchlist: ${WATCH.size} topic(s)</span></div>
+      <span class="muted small">Watchlist: ${WATCH.size} topic(s)${WATCH_WRITABLE ? "" : " · read-only on this deployment"}</span></div>
     <div class="grid">${ranked.map((t) => trendCard(t, WATCH)).join("")}</div>`;
   document.getElementById("persona").onchange = (e) => { sessionStorage.setItem("persona", e.target.value); researcher(); };
 }
