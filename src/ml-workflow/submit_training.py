@@ -53,6 +53,8 @@ def main() -> int:
     ap.add_argument("--env", action="append", default=[], metavar="KEY=VALUE",
                     help="extra environment variable for the job, e.g. TRENDS_EXPERIMENT=logreg-embargo")
     ap.add_argument("--wait", action="store_true", help="block until the job finishes and exit with its status")
+    ap.add_argument("--vertex-project", default=get("VERTEX_PROJECT"), help="project where the job runs (default: --project)")
+    ap.add_argument("--vertex-region", default=get("VERTEX_REGION"), help="default: --region")
     a = ap.parse_args()
 
     if not a.project or not a.data_bucket.startswith("gs://"):
@@ -63,7 +65,9 @@ def main() -> int:
     if not image_exists(image):
         print(f"image not found: {image}. Push it first (just push-images on this commit) or pass --image-tag.")
         return 1
-    sa = a.service_account or f"trainer-sa@{a.project}.iam.gserviceaccount.com"
+    vp = a.vertex_project or a.project
+    vr = a.vertex_region or a.region
+    sa = a.service_account or get("VERTEX_SA") or f"trainer-sa@{vp}.iam.gserviceaccount.com"
     bucket_name = a.data_bucket[len("gs://"):].split("/", 1)[0]
 
     env = {
@@ -88,7 +92,7 @@ def main() -> int:
 
     from google.cloud import aiplatform
 
-    aiplatform.init(project=a.project, location=a.region, staging_bucket=f"gs://{bucket_name}/vertex-staging")
+    aiplatform.init(project=vp, location=vr, staging_bucket=f"gs://{bucket_name}/vertex-staging")
     job = aiplatform.CustomJob(
         display_name=f"researchpulse-{a.stage.replace('_', '-')}-{a.snapshot_id}",
         worker_pool_specs=[{
@@ -107,9 +111,12 @@ def main() -> int:
     print(f"submitting {a.stage} on snapshot {a.snapshot_id}\n  image: {image}\n  as:    {sa}")
     job.submit(service_account=sa)
     print(f"job: {job.resource_name}")
-    print(f"console: https://console.cloud.google.com/vertex-ai/training/custom-jobs?project={a.project}")
+    print(f"console: https://console.cloud.google.com/vertex-ai/training/custom-jobs?project={vp}")
     if a.wait:
-        job.wait()
+        import time
+        while job.state.name in ("JOB_STATE_QUEUED", "JOB_STATE_PENDING", "JOB_STATE_RUNNING"):
+            time.sleep(30)
+            print("state:", job.state.name, flush=True)
         print("state:", job.state.name)
         return 0 if job.state.name == "JOB_STATE_SUCCEEDED" else 1
     return 0
