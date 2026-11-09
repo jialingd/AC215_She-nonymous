@@ -27,6 +27,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from rp_common import DATA_ROOT, get_logger, load_config, remote
 from rp_common.embeddings import Embedder
 
+from api import grounding
+
 log = get_logger("api")
 app = FastAPI(title="ResearchPulse API", version="0.2.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -267,10 +269,17 @@ def llm_backend() -> str | None:
     return None
 
 
-def generate(prompt: str, model: str, backend: str) -> str:
-    """One generateContent call; raises on any failure (the caller falls back to the template)."""
+def generate(prompt: str, model: str, backend: str, response_schema: dict | None = None) -> str:
+    """One generateContent call; raises on any failure (the caller falls back to the template).
+
+    With `response_schema`, Gemini's structured output is requested (responseMimeType application/json +
+    responseSchema): the returned text is then a JSON object of that schema (parsed in api/grounding.py)."""
     # Same request body for both backends: the Gemini generateContent format (one user turn with one text part).
     body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}]}
+    if response_schema is not None:
+        # low temperature: the answer must stay close to the evidence, not be creative
+        body["generationConfig"] = {"responseMimeType": "application/json", "responseSchema": response_schema,
+                                    "temperature": 0.2}
     if backend == "vertex":
         # Imported here, not at module level: only needed on this path, and the api tests never touch it.
         import google.auth
@@ -333,16 +342,26 @@ def explain(topic_id: int, k: int = 5):
         return {"topic_id": topic_id, "query": query, "llm": None, "evidence": [],
                 "explanation": "No papers in the knowledge base yet (add files to data/kb/raw/), so there is no "
                                "evidence to ground an explanation."}
-    prompt = (
-        # grounding: the model may only use the retrieved papers and must cite them as [n] (numbered like `evidence`)
-        "You explain emerging AI/ML research trends. Using ONLY the evidence papers, write 3-4 sentences: "
-        "what the topic is and why activity around it is rising. Cite papers as [1], [2].\n\n"
-        f"Topic keywords: {', '.join(meta['keywords'])}\nTrend stats: {json.dumps({k: trend.get(k) for k in ('volume_7d', 'growth_wow', 'unique_authors_7d', 'cross_platform')})}\n\n"
-        + "\n".join(f"[{i + 1}] ({e['platform']} {e['community']} {e['day']}) {e['text']}" for i, e in enumerate(evidence))
-    )
+    # Structured output (default): JSON with drivers + evidence ids + confidence, checked in api/grounding.py.
+    # EXPLAIN_STRUCTURED=0 keeps the MS2 free-text prompt (used by the offline eval as the A/B baseline).
+    structured = os.environ.get("EXPLAIN_STRUCTURED", "1").lower() not in ("0", "false", "no")
+    if structured:
+        prompt = grounding.build_prompt(meta, trend, evidence)
+    else:
+        prompt = (
+            # grounding: the model may only use the retrieved papers and must cite them as [n] (numbered like `evidence`)
+            "You explain emerging AI/ML research trends. Using ONLY the evidence papers, write 3-4 sentences: "
+            "what the topic is and why activity around it is rising. Cite papers as [1], [2].\n\n"
+            f"Topic keywords: {', '.join(meta['keywords'])}\nTrend stats: {json.dumps({k: trend.get(k) for k in ('volume_7d', 'growth_wow', 'unique_authors_7d', 'cross_platform')})}\n\n"
+            + "\n".join(grounding.evidence_line(i, e) for i, e in enumerate(evidence))
+        )
     model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
+    t0 = time.time()
     try:
-        text = generate(prompt, model, backend)
+        if structured:
+            text = generate(prompt, model, backend, response_schema=grounding.EXPLANATION_SCHEMA)
+        else:
+            text = generate(prompt, model, backend)
     except Exception as e:  # noqa: BLE001 - an LLM failure must not break the page: fall back to the template
         # Before MS3 this surfaced as a 500 and the app showed "explanation unavailable". Now the page still
         # renders: template text, the retrieved papers, and llm_error so the frontend / logs can tell why.
@@ -350,7 +369,19 @@ def explain(topic_id: int, k: int = 5):
         log.warning("LLM explanation failed (%s: %s) -> template answer", type(e).__name__, e)
         return {"topic_id": topic_id, "query": query, "explanation": "[LLM unavailable - placeholder] " + template,
                 "llm": None, "llm_error": type(e).__name__, "evidence": evidence}
-    return {"topic_id": topic_id, "query": query, "explanation": text, "llm": model, "evidence": evidence}
+    latency_ms = round(1000 * (time.time() - t0))
+    g = grounding.ground(text, evidence)
+    # One line per explanation with the grounding metrics: in Cloud Logging these become a log-based metric
+    # (share of answers with invalid citations, weak claims, confidence mix) without any extra infrastructure.
+    log.info("explain_grounding %s", json.dumps({
+        "topic_id": topic_id, "llm": model, "latency_ms": latency_ms, "best_similarity": max(
+            (float(e.get("similarity") or 0) for e in evidence), default=None),
+        **{k: g["citation_check"].get(k) for k in ("structured", "ok", "invalid_ids", "n_claims", "weak_claims",
+                                                   "mean_support")},
+        "confidence": (g["structured"] or {}).get("confidence")}))
+    return {"topic_id": topic_id, "query": query, "explanation": g["explanation"], "llm": model,
+            "structured": g["structured"], "citation_check": g["citation_check"], "llm_latency_ms": latency_ms,
+            "evidence": evidence}
 
 
 @app.get("/api/search")

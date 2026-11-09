@@ -136,7 +136,7 @@ def test_explain_prefers_vertex_when_project_is_set(client, monkeypatch):
     monkeypatch.setattr(api_main.httpx, "post", lambda *a, **kw: pytest.fail("the API-key path must not be used"))
     seen = {}
 
-    def fake_generate(prompt, model, backend):  # records what explain() asked for and returns a canned answer
+    def fake_generate(prompt, model, backend, **kw):  # records what explain() asked for and returns a canned answer
         seen.update(backend=backend, model=model, prompt=prompt)
         return "Edge VLMs are rising [1]."
 
