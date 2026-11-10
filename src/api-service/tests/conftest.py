@@ -103,7 +103,9 @@ def _make_client(monkeypatch, data_root: Path):
     import api.main as api_main
 
     # The container's .env may set these; tests must never reach the bucket or call Gemini.
-    for var in ("DATA_BUCKET", "GEMINI_API_KEY", "CHROMA_HOST"):
+    # GEMINI_MODEL / GOOGLE_CLOUD_PROJECT: the tests assert the code's defaults, not a developer's .env choice.
+    for var in ("DATA_BUCKET", "GEMINI_API_KEY", "CHROMA_HOST", "GEMINI_MODEL", "GOOGLE_CLOUD_PROJECT",
+                "GOOGLE_CLOUD_LOCATION"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("WATCHLIST_WRITE", "true")  # the default deployment is read-only; tests exercise writes
     monkeypatch.setattr(api_main, "DATA_ROOT", data_root)
