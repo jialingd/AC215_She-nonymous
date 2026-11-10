@@ -70,7 +70,7 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 | Multi-GPU / distributed | not applicable, see [§1](#why-no-multi-gpu-training) | – | – |
 | Serverless deployment | the FastAPI api on Cloud Run, public, scale to zero | `scripts/deploy_api.sh`, `just deploy-api` | [deploy](docs/evidence/screenshots/ms3_cloud_run_deploy.png), [console](docs/evidence/screenshots/ms3_cloud_run_console.png), [public](docs/evidence/screenshots/ms3_cloud_run_public.png) |
 | ML workflow on Vertex AI | KFP pipeline: resolve snapshot → preprocessing → topic model → trends | `src/ml-workflow/pipeline.py`, `just pipeline-vertex` | [pipeline DAG](docs/evidence/screenshots/pipeline-DAG.png) |
-| Production monitoring | Cloud Logging (structured WARNINGs for stale data and LLM failures), data freshness in `/api/meta`, Cloud Run request / latency / error metrics | `src/api-service/api/main.py` | §5 |
+| Production monitoring | Cloud Logging (structured WARNINGs for stale data and LLM failures), data freshness in `/api/meta`, Cloud Run request / latency / error metrics | `src/api-service/api/main.py` | [logs](docs/evidence/screenshots/ms3_cloud_logging.png), [metrics](docs/evidence/screenshots/ms3_cloud_run_metrics.png) |
 | Working API, documented and tested | 7 endpoints, Swagger, unit + integration + system tests, smoke test against the deployed URL | `src/api-service/` | [curl](docs/evidence/screenshots/ms3_cloud_run_curl.png), [explain with Gemini](docs/evidence/screenshots/ms3_cloud_run_explain_gemini.png) |
 
 ## Changes from Milestone 2
@@ -291,7 +291,13 @@ From a terminal:
 gcloud run services logs read researchpulse-api --region us-east1 --limit 50
 ```
 
-<!-- TODO: add screenshots docs/evidence/screenshots/ms3_cloud_logging.png and ms3_cloud_run_metrics.png and link them here -->
+**Logs** (Cloud Run → researchpulse-api → Logs): one line per request with method, status (200 / 404), size and latency, plus the api's own lines, e.g. the `data is stale` and `warehouse ... newer` WARNINGs from the freshness check.
+
+![Cloud Run logs](docs/evidence/screenshots/ms3_cloud_logging.png)
+
+**Metrics** (Cloud Run → researchpulse-api → Metrics): request count split by status class (2xx / 4xx) and latency percentiles. The ~22 s point is a cold start (scale to zero: the first request downloads the snapshot).
+
+![Cloud Run metrics](docs/evidence/screenshots/ms3_cloud_run_metrics.png)
 
 ## 6. Tests
 
@@ -327,9 +333,11 @@ All screenshots are in [docs/evidence/screenshots/](docs/evidence/screenshots/).
 | `/explain` answered by Gemini on Vertex AI | [ms3_cloud_run_explain_gemini.png](docs/evidence/screenshots/ms3_cloud_run_explain_gemini.png) |
 | `/api/search` on Cloud Run | [1](docs/evidence/screenshots/ms3_cloud_run_search1.png) · [2](docs/evidence/screenshots/ms3_cloud_run_search2.png) · [3](docs/evidence/screenshots/ms3_cloud_run_search3.png) |
 | rag stage exporting the embedded index | [ms3_rag_export_log.png](docs/evidence/screenshots/ms3_rag_export_log.png) |
+| Cloud Logging: request log lines + freshness WARNINGs | [ms3_cloud_logging.png](docs/evidence/screenshots/ms3_cloud_logging.png) |
+| Cloud Run metrics: request count by status, latency percentiles | [ms3_cloud_run_metrics.png](docs/evidence/screenshots/ms3_cloud_run_metrics.png) |
 | MS2: app, Swagger, VM, bucket, Artifact Registry | `01_…` – `08_…` in the same folder |
 
-<!-- TODO: Cloud Logging + Cloud Run metrics screenshots (§5); W&B sweep screenshot if m3/a-lstm-tuning is merged -->
+<!-- TODO: W&B sweep screenshot if m3/a-lstm-tuning is merged -->
 
 ![W&B: LSTM training loss per epoch](docs/evidence/screenshots/ms3_wandb_lstm_loss.png)
 
