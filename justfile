@@ -189,6 +189,21 @@ run-gar: setup
 deploy-api *tag:
     bash scripts/deploy_api.sh {{tag}}
 
+# deploy / redeploy the frontend to Cloud Run, proxying /api to the deployed api (scripts/deploy_frontend.sh)
+deploy-frontend *tag:
+    bash scripts/deploy_frontend.sh {{tag}}
+
+# smoke test against the DEPLOYED api + frontend (URLs read from Cloud Run); same checks as `just smoke`
+smoke-cloud:
+    set -a; . ./.env; set +a; \
+    API_URL=$(gcloud run services describe researchpulse-api --project="$GCP_PROJECT" --region="$GCP_REGION" --format='value(status.url)') \
+    APP_URL=$(gcloud run services describe researchpulse-frontend --project="$GCP_PROJECT" --region="$GCP_REGION" --format='value(status.url)') \
+    bash scripts/smoke_test.sh
+
+# last 20 api request / warning lines from Cloud Logging (Logs Explorer queries: docs/monitoring.md)
+cloud-logs *args:
+    set -a; . ./.env; set +a; gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="researchpulse-api" AND jsonPayload.stage="api"' --project="$GCP_PROJECT" --limit=20 --format='value(timestamp,severity,jsonPayload.message)' {{args}}
+
 # ---- Nightly data run (MS3): Cloud Scheduler -> Workflows -> Cloud Run Jobs ingestion, then preprocessing ----
 # Training stays on demand (just pipeline-vertex). Details and required IAM: scripts/deploy_nightly.sh
 

@@ -112,14 +112,17 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 
 ### D. Monitoring, frontend and project docs (~5.5 days)
 
-- [ ] FastAPI middleware: one JSON log line per request (path, status, latency_ms, severity) -> structured fields in
-      Cloud Logging; README: Logs Explorer query and what is monitored; Cloud Run metrics (requests, latency, 5xx). (1)
-- [ ] Data freshness (rules-based monitoring): age of the newest snapshot and rows per stage from the manifests, in
-      `/api/meta` and as WARNING logs when stale. (0.5)
-- [ ] Frontend on Cloud Run: nginx upstream from an env var (today hard-coded `api:8000`), listen on 8080,
-      `proxy_ssl_server_name on` for the https upstream. (1)
-- [ ] Integration test against the deployed URL (extend `scripts/smoke_test.sh`); disable or restrict the public
-      `POST /api/watchlist` (in-memory, per instance, topic ids change on every refit). (0.75)
+- [x] FastAPI middleware: one JSON log line per request (path, status, latency_ms, severity, httpRequest, trace) ->
+      structured fields in Cloud Logging (`rp_common.logging_utils` JSON formatter, automatic on Cloud Run);
+      `docs/monitoring.md`: what is monitored, Logs Explorer queries, Cloud Run metrics; `just cloud-logs`. (1)
+      Still open: screenshots of Logs Explorer and the Metrics page after the redeploy.
+- [x] Data freshness (rules-based monitoring): age of the newest snapshot and rows per stage from the manifests, in
+      `/api/meta` and as WARNING logs when stale (done in C's `freshness()`; now a structured WARNING on Cloud Run). (0.5)
+- [x] Frontend on Cloud Run: `nginx.conf.template` rendered by the nginx image from `API_UPSTREAM` / `PORT`,
+      `proxy_ssl_server_name on`; `scripts/deploy_frontend.sh`, `just deploy-frontend` (runs as `frontend-sa`, no
+      roles). (1) Still open: first deploy + screenshot of the public URL.
+- [~] Integration test against the deployed URL: `just smoke-cloud` runs `scripts/smoke_test.sh` against both Cloud
+      Run URLs (read from gcloud); the public `POST /api/watchlist` is read-only (C). Still open: run it, screenshot. (0.75)
 - [ ] Frontend fixes: `esc()` (single quotes, URL schemes, unescaped arXiv ids / platform names / chart dates: now a
       public site); growth chart: partial last week, legend that HF is drawn with HN; research-area filter by whole
       words ("rl" matches "world"). (1)

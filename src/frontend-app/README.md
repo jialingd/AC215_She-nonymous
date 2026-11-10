@@ -17,7 +17,7 @@ the MS1 mock-up against the real backend, plus an evidence-search page.
 | `index.html` | page shell and navigation |
 | `app.js` | routing between screens, fetch calls, rendering |
 | `styles.css` | styling |
-| `nginx.conf` | serves the files and proxies `/api/`, `/docs`, `/openapi.json`, `/health` to `http://api:8000` |
+| `nginx.conf.template` | serves the files and proxies `/api/`, `/docs`, `/openapi.json`, `/health` to `$API_UPSTREAM` (default `http://api:8000`, on Cloud Run the api service URL); listens on `$PORT` (80 locally, 8080 on Cloud Run). The nginx image renders the template at start-up |
 | `Dockerfile` | `nginx:1.27-alpine` + the files above |
 
 Because nginx proxies `/api`, the browser only talks to one origin (no CORS setup needed).
@@ -29,3 +29,17 @@ docker compose up -d frontend     # http://localhost:8080 (FRONTEND_PORT to chan
 ```
 
 On the GCP VM, open port 8080 to your IP or use an SSH tunnel (see [`docs/setup_vm.md`](../../docs/setup_vm.md)).
+
+## Cloud Run (MS3)
+
+```bash
+just push-images            # builds linux/amd64 images and pushes them to Artifact Registry (tag = git sha)
+just deploy-frontend        # Cloud Run service researchpulse-frontend, API_UPSTREAM = the deployed api's URL
+```
+
+Settings and the reasoning are in [`scripts/deploy_frontend.sh`](../../scripts/deploy_frontend.sh). The only
+difference from the local container is the environment: Cloud Run sets `PORT=8080` and the script sets
+`API_UPSTREAM=https://researchpulse-api-....run.app`, which nginx proxies with SNI (`proxy_ssl_server_name on`).
+On the public URL the watchlist is read-only (`WATCHLIST_WRITE` unset on the api), so the add/remove buttons are
+disabled. Check a deployment with `just smoke-cloud` (the smoke test against both public URLs).
+

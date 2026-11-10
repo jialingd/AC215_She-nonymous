@@ -16,13 +16,14 @@ LATEST pointer in the bucket (at most once a minute) and downloads that snapshot
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 from functools import lru_cache
 
 import httpx
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from rp_common import DATA_ROOT, get_logger, load_config, remote
 from rp_common.embeddings import Embedder
@@ -30,6 +31,40 @@ from rp_common.embeddings import Embedder
 log = get_logger("api")
 app = FastAPI(title="ResearchPulse API", version="0.2.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+# --------------------------------------------------------------------------- monitoring: one log line per request
+@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    """Request logging (MS3 monitoring). One line per request with method, path, status and latency.
+
+    On Cloud Run the logger writes JSON (rp_common.logging_utils) and the `httpRequest` extra lands in Cloud
+    Logging's structured httpRequest field, so Logs Explorer can filter on `httpRequest.status>=500` or
+    `httpRequest.latency>"2s"`; locally it is a plain text line in `docker compose logs api`. 4xx is WARNING
+    (bad input or unknown topic), 5xx and unhandled exceptions are ERROR; the exception is re-raised so FastAPI
+    still answers 500. The `trace` field links the line to the Cloud Run request log of the same request.
+    """
+    t0 = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    except Exception:  # noqa: BLE001 - log every failure, never swallow it
+        log.exception("unhandled error on %s %s", request.method, request.url.path)
+        raise
+    finally:
+        latency = time.perf_counter() - t0
+        http = {"requestMethod": request.method, "requestUrl": str(request.url), "status": status,
+                "latency": f"{latency:.3f}s", "remoteIp": request.client.host if request.client else None,
+                "userAgent": request.headers.get("user-agent")}
+        extra: dict = {"httpRequest": http, "latency_ms": round(latency * 1000, 1), "path": request.url.path}
+        trace = request.headers.get("x-cloud-trace-context", "").split("/")[0]
+        project = os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("GCP_PROJECT")
+        if trace and project:
+            extra["logging.googleapis.com/trace"] = f"projects/{project}/traces/{trace}"
+        level = logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
+        log.log(level, "%s %s -> %d in %.0f ms", request.method, request.url.path, status, latency * 1000, extra=extra)
 # in-memory placeholder: shared by all users and lost when the container restarts (per-user storage in MS3)
 WATCHLIST: set[int] = set()
 PLATFORMS = ("hn", "arxiv", "hf")  # per-source columns in trends/topic_daily.parquet
