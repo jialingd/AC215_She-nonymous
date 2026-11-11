@@ -10,7 +10,7 @@ What is watched, where it shows up, and how to look at it. Everything is built o
 | Every API request: method, path, status, latency, client, trace id | `log_requests` middleware in `src/api-service/api/main.py` — one JSON line per request on stdout, parsed by Cloud Logging into `httpRequest` + `jsonPayload` | Logs Explorer (queries below), `just cloud-logs` |
 | Errors: 4xx as WARNING, 5xx and unhandled exceptions (with traceback) as ERROR | same middleware; `log.exception` on an uncaught error | Logs Explorer `severity>=ERROR`; Cloud Run → Logs tab (errors highlighted) |
 | LLM failures: Gemini unreachable / quota | `generate()` in `api/main.py` returns the template answer with `llm_error` and logs a WARNING instead of a 500 | Logs Explorer `jsonPayload.message:"Gemini"` |
-| **Data freshness** (rules-based): age of the trends snapshot the api serves, rows per stage, warehouse newer than the served snapshot (= a nightly run died after preprocessing) | `freshness()` in `api/main.py`, computed from the stage manifests; WARNING when stale (`STALE_AFTER_HOURS`, default 48) | `GET /api/meta` → `freshness`; Logs Explorer `jsonPayload.message:"stale"` |
+| **Data freshness** (rules-based): age of the trends snapshot the api serves, rows per stage, warehouse newer than the served snapshot (= a nightly run died after preprocessing) | `freshness()` in `api/main.py`, computed from the stage manifests; WARNING when stale (`STALE_AFTER_HOURS`, default 36: one nightly run plus slack) | `GET /api/meta` → `freshness`; Logs Explorer `jsonPayload.message:"stale"` |
 | Traffic, latency percentiles, 5xx rate, instance count, CPU / memory per instance, cold starts | Cloud Run built-in metrics (Cloud Monitoring), no code | Cloud Console → Cloud Run → `researchpulse-api` → **Metrics** |
 | Nightly pipeline runs (ingestion → preprocessing) | Cloud Run Jobs executions + Workflows executions | `just nightly-status`; Cloud Run → Jobs → Logs |
 | Training runs | W&B (loss per epoch, precision@5, params) | W&B project `researchpulse`; `docs/experiments.md` |
@@ -64,7 +64,7 @@ Cloud Console → Cloud Run → `researchpulse-api` → **Metrics**: request cou
 (p50 / p95 / p99), container instance count, CPU and memory utilisation, billable instance time. The api
 holds the whole warehouse plus the Chroma index in memory, so **memory utilisation** is the one to watch after
 a few nightly updates (`lru_cache(maxsize=1)` keeps one snapshot; the limit is 4Gi, `scripts/deploy_api.sh`).
-Screenshots: `docs/evidence/screenshots/ms3_cloud_logging_*.png`, `ms3_cloud_run_metrics_*.png`.
+Screenshots: `docs/evidence/screenshots/ms3_cloud_logging_requests.png`, `ms3_cloud_logging_warnings.png`, `ms3_cloud_run_metrics.png`, `ms3_cloud_run_metrics_resources.png`.
 
 ## 5. Checking a deployment
 
