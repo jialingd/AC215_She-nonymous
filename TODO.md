@@ -132,8 +132,9 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
       words ("rl" matches "world"). (1)
 - [ ] Docs cleanup: `docs/pipeline.md` (`--no-deps`), `docs/experiments.md` (v0.2 heading), ingestion docstring
       ("in progress"), topic_model docstring (`topic_prob` is not written). (0.25)
-- [ ] README "Changes from MS2", `docs/architecture.md` (Docker Hub, Vertex AI, Cloud Run, nightly flow), `milestone3`
-      branch, merge everyone's README sections. (1)
+- [x] README: D rows in "Changes from MS2" and "at a glance", §3 app deploy, §5 monitoring (JSON logs, queries), §6–§8;
+      `docs/architecture.md` §4 production architecture (two projects, IAM, nightly flow, Cloud Run, monitoring);
+      `docs/monitoring.md`. (1)
 - Screenshots: Cloud Logging, Cloud Run metrics, frontend URL.
 
 ### Timeline
