@@ -235,6 +235,65 @@ the same data and split.
 4. The training loss is still falling at epoch 20 in every run (W&B loss curves), so the fixed `epochs: 20` is
 probably too low; tune epochs / hidden size on a validation period next (W&B sweep).
 
+## Experiment 2c (MS3): LSTM hyperparameter tuning with a W&B sweep
+
+**Question.** The LSTM hyperparameters used so far (`epochs` 20, `hidden` 32, `learning_rate` 0.001, `lookback` 28,
+`batch_size` 256) were untuned defaults. Are they good, or does tuning help?
+
+**Method** (`trends/tune.py`, run with `just tune 20261023T064636Z-158194 12`):
+
+- As-of dates in time order: **train** 2023-09-22 → 2025-06-29 (647 dates), **validation** 2025-07-07 → 2026-02-09
+  (218), **test** 2026-02-10 → 2026-09-16 (219), with a 7-day embargo before validation and before test so no training
+  label looks into a later period. Base rate (share of topics that grew): validation 0.186, test 0.205.
+- W&B Bayesian sweep (`jcm9lahn`, 12 trials) over `epochs` {20, 40, 60}, `hidden` {16, 32, 64}, `learning_rate`
+  log-uniform 3e-4 – 3e-3, `lookback` {14, 28, 42}, `batch_size` {256, 512}. Every trial trains on the train dates
+  and is scored by precision@5 on the **validation** dates only.
+- The best trial and the current defaults are then each retrained on train + validation and evaluated **once** on
+  the test dates (W&B run `lstm-tuned-final`; `experiments/lstm_tuning/<sid>/best.json` and `lstm_tuned.npz` in the bucket).
+
+**Sweep trials** (sorted by validation precision@5):
+
+| trial | epochs | hidden | lookback | learning rate | batch | val precision@5 |
+|---|---|---|---|---|---|---|
+| sweep-11 (best) | 20 | 64 | 42 | 4.0e-4 | 512 | **0.669** |
+| sweep-7 | 20 | 32 | 42 | 4.4e-4 | 512 | 0.664 |
+| sweep-9 | 20 | 64 | 42 | 3.4e-4 | 512 | 0.663 |
+| sweep-6 | 20 | 64 | 28 | 3.4e-4 | 256 | 0.661 |
+| sweep-3 | 20 | 32 | 28 | 3.0e-4 | 256 | 0.655 |
+| sweep-10 | 40 | 64 | 42 | 3.0e-4 | 512 | 0.645 |
+| sweep-12 | 60 | 32 | 42 | 5.2e-4 | 256 | 0.607 |
+| sweep-8 | 40 | 64 | 28 | 3.2e-4 | 256 | 0.607 |
+| sweep-1 | 60 | 64 | 42 | 3.5e-4 | 512 | 0.589 |
+| sweep-4 | 60 | 64 | 42 | 3.9e-4 | 512 | 0.568 |
+| sweep-5 | 60 | 16 | 14 | 1.9e-3 | 256 | 0.560 |
+| sweep-2 | 40 | 64 | 42 | 2.2e-3 | 512 | 0.474 |
+
+**Final comparison on the test period** (evaluated once, same training dates):
+
+| model | test precision@5 |
+|---|---|
+| **defaults** (epochs 20, hidden 32, lr 0.001, lookback 28, batch 256) | **0.728** |
+| tuned (best sweep trial: epochs 20, hidden 64, lr 4.0e-4, lookback 42, batch 512) | 0.713 |
+| random ranking (base rate) | 0.205 |
+
+![W&B sweep: validation precision@5 per trial, parameter importance, parallel coordinates](evidence/screenshots/ms3_wandb_lstm_sweep.png)
+
+**Takeaways:**
+
+1. **Tuning does not beat the defaults** on the held-out test period (0.713 vs 0.728; the difference is smaller than
+   the run-to-run spread of about 0.03). The defaults stay in `configs/pipeline.yaml`; they are now a checked choice
+   rather than an untuned guess.
+2. **More epochs overfit.** All five best trials use 20 epochs (0.655 – 0.669 on validation); 40 and 60 epochs reach
+   a lower training loss (e.g. 0.65 vs 0.98) but a worse validation score (0.47 – 0.65). The training loss that is
+   still falling at epoch 20 (Experiment 2b) is therefore not a reason to train longer.
+3. **Learning rate matters most** (W&B parameter importance): the two trials with a high rate (≥ 1.9e-3) are the
+   worst. A larger model (`hidden` 64) and a longer window (`lookback` 42) help slightly on validation, but the gain
+   does not carry over to the test period.
+4. The test period here is the last 20 % of as-of dates, so these numbers are not directly comparable with the
+   backtest of Experiment 2 (last 40 %).
+5. Limits: 12 trials and one seed per trial; the sweep's learning-rate range (3e-4 – 3e-3) did not include a trial
+   at exactly the default 0.001, which was only evaluated in the final comparison.
+
 ## Experiment 3: Hacker News AI/ML filter (to run)
 
 **Question.** HN stories are kept only if they are about AI/ML (see [src/data-collector/README.md](../src/data-collector/README.md#hacker-news-collection-logic)). How much does each rule add, and where should the semantic threshold be?
