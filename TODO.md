@@ -91,7 +91,7 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 - [ ] preprocessing: fail when `AUTHOR_HASH_SALT` is unset outside dev (no silent fallback to the public dev salt);
       unit test for the GCS name filter in `remote.py` (`test_prefix_does_not_match_sibling_snapshots` only exercises
       the local store). (0.25)
-- [ ] Apply the nightly-run decision (implemented as `just deploy-nightly`: Cloud Scheduler -> Workflows -> Cloud Run Jobs ingestion -> preprocessing; still to do: deploy it, remove the VM cron / any other scheduler): disable the other schedulers; `just schedule` or Cloud Scheduler on the chosen one. (0.25)
+- [~] Apply the nightly-run decision (implemented as `just deploy-nightly`: Cloud Scheduler -> Workflows -> Cloud Run Jobs ingestion -> preprocessing; deployed 2026-11-04, Cloud Scheduler `researchpulse-nightly` runs daily at 03:30 UTC, all runs since 11/07 succeeded (`just nightly-status`, ms3_nightly_status.png); still to do: remove the VM cron / any other scheduler: a full docker compose run with 0.2.0 images still wrote the bucket on 2026-11-11 19:58 UTC): disable the other schedulers; `just schedule` or Cloud Scheduler on the chosen one. (0.25)
 - Screenshot: Vertex AI Pipelines run graph, all steps succeeded.
 
 ### C. API on Cloud Run (~5.5 days)

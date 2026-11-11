@@ -327,6 +327,7 @@ All screenshots are in [docs/evidence/screenshots/](docs/evidence/screenshots/).
 | W&B: LSTM hyperparameter sweep (validation precision@5 per trial, parameter importance) | [ms3_wandb_lstm_sweep.png](docs/evidence/screenshots/ms3_wandb_lstm_sweep.png) |
 | Vertex AI custom job | [vertex-custom-job.png](docs/evidence/screenshots/vertex-custom-job.png) |
 | Vertex AI Pipelines run graph | [pipeline-DAG.png](docs/evidence/screenshots/pipeline-DAG.png) |
+| Nightly data run: Cloud Scheduler → Workflows → Cloud Run Jobs, last executions (`just nightly-status`) | [ms3_nightly_status.png](docs/evidence/screenshots/ms3_nightly_status.png) |
 | Cloud Run deploy output | [ms3_cloud_run_deploy.png](docs/evidence/screenshots/ms3_cloud_run_deploy.png) |
 | Cloud Run service in the console | [ms3_cloud_run_console.png](docs/evidence/screenshots/ms3_cloud_run_console.png) |
 | Public access (`allUsers` → `run.invoker`) | [ms3_cloud_run_public.png](docs/evidence/screenshots/ms3_cloud_run_public.png) |
