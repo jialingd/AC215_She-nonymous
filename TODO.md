@@ -116,21 +116,25 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 
 ### D. Monitoring, frontend and project docs (~5.5 days)
 
-- [ ] FastAPI middleware: one JSON log line per request (path, status, latency_ms, severity) -> structured fields in
-      Cloud Logging; README: Logs Explorer query and what is monitored; Cloud Run metrics (requests, latency, 5xx). (1)
-- [ ] Data freshness (rules-based monitoring): age of the newest snapshot and rows per stage from the manifests, in
-      `/api/meta` and as WARNING logs when stale. (0.5)
-- [ ] Frontend on Cloud Run: nginx upstream from an env var (today hard-coded `api:8000`), listen on 8080,
-      `proxy_ssl_server_name on` for the https upstream. (1)
-- [ ] Integration test against the deployed URL (extend `scripts/smoke_test.sh`); disable or restrict the public
-      `POST /api/watchlist` (in-memory, per instance, topic ids change on every refit). (0.75)
+- [x] FastAPI middleware: one JSON log line per request (path, status, latency_ms, severity, httpRequest, trace) ->
+      structured fields in Cloud Logging (`rp_common.logging_utils` JSON formatter, automatic on Cloud Run);
+      `docs/monitoring.md`: what is monitored, Logs Explorer queries, Cloud Run metrics; `just cloud-logs`. (1)
+      Still open: screenshots of Logs Explorer and the Metrics page after the redeploy.
+- [x] Data freshness (rules-based monitoring): age of the newest snapshot and rows per stage from the manifests, in
+      `/api/meta` and as WARNING logs when stale (done in C's `freshness()`; now a structured WARNING on Cloud Run). (0.5)
+- [x] Frontend on Cloud Run: `nginx.conf.template` rendered by the nginx image from `API_UPSTREAM` / `PORT`,
+      `proxy_ssl_server_name on`; `scripts/deploy_frontend.sh`, `just deploy-frontend` (runs as `frontend-sa`, no
+      roles). (1) Still open: first deploy + screenshot of the public URL.
+- [~] Integration test against the deployed URL: `just smoke-cloud` runs `scripts/smoke_test.sh` against both Cloud
+      Run URLs (read from gcloud); the public `POST /api/watchlist` is read-only (C). Still open: run it, screenshot. (0.75)
 - [ ] Frontend fixes: `esc()` (single quotes, URL schemes, unescaped arXiv ids / platform names / chart dates: now a
       public site); growth chart: partial last week, legend that HF is drawn with HN; research-area filter by whole
       words ("rl" matches "world"). (1)
 - [ ] Docs cleanup: `docs/pipeline.md` (`--no-deps`), `docs/experiments.md` (v0.2 heading), ingestion docstring
       ("in progress"), topic_model docstring (`topic_prob` is not written). (0.25)
-- [ ] README "Changes from MS2", `docs/architecture.md` (Docker Hub, Vertex AI, Cloud Run, nightly flow), `milestone3`
-      branch, merge everyone's README sections. (1)
+- [x] README: D rows in "Changes from MS2" and "at a glance", §3 app deploy, §5 monitoring (JSON logs, queries), §6–§8;
+      `docs/architecture.md` §4 production architecture (two projects, IAM, nightly flow, Cloud Run, monitoring);
+      `docs/monitoring.md`. (1)
 - Screenshots: Cloud Logging, Cloud Run metrics, frontend URL.
 
 ### Timeline

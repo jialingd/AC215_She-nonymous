@@ -8,10 +8,13 @@ daily history. Each trend is explained with evidence retrieved from a knowledge 
 and summarized by Gemini.
 
 MS2 delivered a reproducible, containerized pipeline on one VM. **MS3 turns it into a running system on GCP**:
-experiments are tracked in W&B, training and the ML pipeline run on Vertex AI, the API is served by Cloud Run, and
-production behavior is visible in Cloud Logging.
+experiments are tracked in W&B, training and the ML pipeline run on Vertex AI, the API and the web app are served by
+Cloud Run, and production behavior is visible in Cloud Logging (structured request logs, data-freshness rules) and
+Cloud Run metrics.
 
-**Live API:** `https://researchpulse-api-128092105334.us-east1.run.app` (public, read-only) · Swagger: `https://researchpulse-api-128092105334.us-east1.run.app/docs`
+**Live app:** https://researchpulse-frontend-128092105334.us-east1.run.app · **Live API:** `https://researchpulse-api-128092105334.us-east1.run.app` (public, read-only) · Swagger: `https://researchpulse-api-128092105334.us-east1.run.app/docs`
+
+Both services scale to zero: the first request after idle takes 10–30 s (the api downloads the latest snapshot), later ones a few milliseconds.
 
 ```mermaid
 flowchart LR
@@ -25,19 +28,21 @@ flowchart LR
   GCS[("GCS bucket<br/>versioned snapshots<br/>+ model artifacts")]
   AR[("Artifact Registry<br/>container images")]
   WB["Weights & Biases<br/>params · loss · precision@5 · LSTM weights"]
+  FE["Cloud Run<br/>researchpulse-frontend (nginx)"]
   RUN["Cloud Run<br/>researchpulse-api (FastAPI)"]
   GEM["Gemini on Vertex AI"]
-  LOG["Cloud Logging<br/>+ Cloud Run metrics"]
+  LOG["Cloud Logging<br/>JSON request logs · freshness WARNINGs<br/>+ Cloud Run metrics"]
   U(("user / TF"))
 
   PRE --> GCS
-  AR --> PIPE & JOB & RUN
+  AR --> PIPE & JOB & RUN & FE
   GCS <--> PIPE & JOB
   PIPE & JOB --> WB
   GCS --> RUN
   RUN --> GEM
-  RUN --> LOG
-  U -->|HTTPS| RUN
+  RUN & FE --> LOG
+  U -->|HTTPS| FE
+  FE -->|/api| RUN
 ```
 
 Every component reads and writes the same GCS bucket, and every stage writes a versioned snapshot
@@ -68,10 +73,10 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 | Experiment tracking | W&B in `topic_model` and `trends`: params, snapshot id, git sha, LSTM loss per epoch, precision@5 of every scorer, LSTM weights as a model artifact | `src/shared/rp_common/tracking.py` | [W&B loss](docs/evidence/screenshots/ms3_wandb_lstm_loss.png), [precision@5 export](docs/evidence/screenshots/ms3_wandb_precision_at_5.csv), [LSTM sweep](docs/evidence/screenshots/ms3_wandb_lstm_sweep.png) |
 | Serverless training on Vertex AI | one training stage as a Vertex AI custom job on a pinned snapshot | `src/ml-workflow/submit_training.py`, `just train-vertex` | [custom job](docs/evidence/screenshots/vertex-custom-job.png) |
 | Multi-GPU / distributed | not applicable, see [§1](#why-no-multi-gpu-training) | – | – |
-| Serverless deployment | the FastAPI api on Cloud Run, public, scale to zero | `scripts/deploy_api.sh`, `just deploy-api` | [deploy](docs/evidence/screenshots/ms3_cloud_run_deploy.png), [console](docs/evidence/screenshots/ms3_cloud_run_console.png), [public](docs/evidence/screenshots/ms3_cloud_run_public.png) |
+| Serverless deployment | the FastAPI api **and the web app** on Cloud Run, public, scale to zero | `scripts/deploy_api.sh`, `scripts/deploy_frontend.sh`, `just deploy-api`, `just deploy-frontend` | [deploy](docs/evidence/screenshots/ms3_cloud_run_deploy.png), [console](docs/evidence/screenshots/ms3_cloud_run_console.png), [public](docs/evidence/screenshots/ms3_cloud_run_public.png), [services + jobs](docs/evidence/screenshots/ms3_cloud_run_services.png), [app on its URL](docs/evidence/screenshots/ms3_frontend_url.png) |
 | ML workflow on Vertex AI | KFP pipeline: resolve snapshot → preprocessing → topic model → trends | `src/ml-workflow/pipeline.py`, `just pipeline-vertex` | [pipeline DAG](docs/evidence/screenshots/pipeline-DAG.png) |
-| Production monitoring | Cloud Logging (structured WARNINGs for stale data and LLM failures), data freshness in `/api/meta`, Cloud Run request / latency / error metrics | `src/api-service/api/main.py` | [logs](docs/evidence/screenshots/ms3_cloud_logging.png), [metrics](docs/evidence/screenshots/ms3_cloud_run_metrics.png) |
-| Working API, documented and tested | 7 endpoints, Swagger, unit + integration + system tests, smoke test against the deployed URL | `src/api-service/` | [curl](docs/evidence/screenshots/ms3_cloud_run_curl.png), [explain with Gemini](docs/evidence/screenshots/ms3_cloud_run_explain_gemini.png) |
+| Production monitoring | **structured JSON logs** on Cloud Run: one line per request (method, path, status, latency, trace), 4xx WARNING / 5xx ERROR with traceback; WARNINGs for stale data and LLM failures; data freshness in `/api/meta`; Cloud Run request / latency / error / memory metrics; [docs/monitoring.md](docs/monitoring.md) | `src/shared/rp_common/logging_utils.py`, `src/api-service/api/main.py` (`log_requests`, `freshness`) | [request log](docs/evidence/screenshots/ms3_cloud_logging_requests.png), [warnings](docs/evidence/screenshots/ms3_cloud_logging_warnings.png), [logs](docs/evidence/screenshots/ms3_cloud_logging.png), [metrics](docs/evidence/screenshots/ms3_cloud_run_metrics.png), [memory](docs/evidence/screenshots/ms3_cloud_run_metrics_resources.png) |
+| Working API, documented and tested | 7 endpoints, Swagger, 42 api tests (unit + integration + system), smoke test against the deployed URLs (`just smoke-cloud`) | `src/api-service/` | [curl](docs/evidence/screenshots/ms3_cloud_run_curl.png), [explain with Gemini](docs/evidence/screenshots/ms3_cloud_run_explain_gemini.png), [smoke-cloud](docs/evidence/screenshots/ms3_smoke_cloud.png) |
 
 ## Changes from Milestone 2
 
@@ -87,13 +92,17 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 | Pipeline | **Vertex AI Pipelines (KFP v2)**: preprocessing → topic_model → trends, same images as docker compose, runs in the project with GPU / CPU quota (`VERTEX_PROJECT`) | `src/ml-workflow/pipeline.py`, `scripts/setup_vertex_project.sh` |
 | Pipeline | Nightly data collection moved from VM cron to **Cloud Scheduler → Workflows → Cloud Run Jobs** (ingestion → preprocessing) | `scripts/deploy_nightly.sh`, `just deploy-nightly` |
 | Deployment | **API on Cloud Run** (public, read-only, scale to zero); same image as docker compose, only the environment differs | `scripts/deploy_api.sh` |
+| Deployment | **Web app on Cloud Run** (`researchpulse-frontend`): the nginx config became a template rendered at start from `API_UPSTREAM` / `PORT`, so the same image runs under docker compose (`api:8000`, port 80) and on Cloud Run (the api's https URL with SNI, port 8080); runs as `frontend-sa`, a service account with no roles | `src/frontend-app/nginx.conf.template`, `scripts/deploy_frontend.sh`, `just deploy-frontend` |
 | Deployment | The rag stage exports a file-based Chroma index `rag/<sid>/chroma/` to the bucket, so Cloud Run needs no Chroma server | `src/rag-indexer/rag/main.py` (`export_embedded`) |
 | Deployment | MiniLM baked into the api image (no model download on a cold start) | `src/api-service/Dockerfile` |
 | Deployment | No key files on GCP: Cloud Run, Vertex AI and the jobs use attached service accounts (ADC) | `rp_common/remote.py` |
 | LLM | **Gemini for real**: `gemini-3.5-flash` on Vertex AI (location `global`) through the service account; on any LLM error the endpoint returns the template answer with `llm_error` instead of a 500 | `api/main.py` (`llm_backend`, `generate`, `explain`) |
+| Monitoring | **Structured request logging**: a FastAPI middleware writes one line per request (method, path, status, latency, client, trace id); on Cloud Run every log line is JSON, so Cloud Logging gets `severity` and `httpRequest` as fields (`severity>=ERROR`, `httpRequest.status>=500`, `httpRequest.latency>"2s"`). 4xx WARNING, 5xx and unhandled exceptions ERROR with traceback. Locally the lines stay plain text | `rp_common/logging_utils.py` (`JsonFormatter`), `api/main.py` (`log_requests`), [docs/monitoring.md](docs/monitoring.md) |
 | Monitoring | Data freshness in `/api/meta` (snapshot age, stale flag, data_until, warehouse vs served snapshot), logged as WARNING when stale | `api/main.py` (`freshness`) |
 | API | Public watchlist is read-only (`WATCHLIST_WRITE` unset), the frontend disables the button | `api/main.py`, `src/frontend-app/` |
 | API | Endpoint documentation with formats and examples; regression tests for the Gemini fallback, the Vertex path and the embedded index | `src/api-service/README.md`, `tests/test_api.py` |
+| Tests | 42 api tests (MS2: none), 188 across all containers; the smoke test runs against the deployed URLs with `just smoke-cloud` (120 s per request for cold starts + Gemini); api tests ignore the developer's `.env` (`GEMINI_MODEL`, `GOOGLE_CLOUD_*`) | `src/api-service/tests/test_request_log.py`, `scripts/smoke_test.sh` |
+| App | The topic page keeps the tab it was opened from (dashboard / researcher view / search) and its back link returns there | `src/frontend-app/app.js` |
 
 **Fixed since MS2**
 
@@ -191,15 +200,17 @@ just nightly-status      # last executions of the workflow and both jobs
 
 Exactly one nightly scheduler may write the bucket. The MS2 VM cron (`just schedule`) is legacy and must stay off.
 
-## 3. Deploy the API to Cloud Run
+## 3. Deploy the API and the app to Cloud Run
 
 ```bash
-just push-images                 # api image to Artifact Registry, tagged :<git sha>
+just push-images                 # all images to Artifact Registry, tagged :<git sha> and :0.3.0
 just deploy-api                  # gcloud run deploy researchpulse-api ... (prints the URL)
-just deploy-api <tag>            # redeploy a specific image tag (e.g. roll back)
+just deploy-frontend             # researchpulse-frontend; reads the api URL from Cloud Run and sets API_UPSTREAM
+just smoke-cloud                 # every endpoint + the app + the app→api proxy, against the public URLs
+just deploy-api <tag>            # redeploy a specific image tag (e.g. roll back); same for deploy-frontend
 ```
 
-Redeploying means running the same two commands. Cloud Run keeps the previous revisions, so a rollback is either
+Redeploying means running the same commands. Cloud Run keeps the previous revisions, so a rollback is either
 `just deploy-api <old tag>` or moving traffic back to an older revision in the console.
 
 **Configuration** (all in [scripts/deploy_api.sh](scripts/deploy_api.sh), read from `.env`):
@@ -218,8 +229,16 @@ Redeploying means running the same two commands. Cloud Run keeps the previous re
 New data reaches the service without a redeploy: the api checks each stage's `LATEST` pointer in the bucket at most
 once a minute.
 
+**The app** ([scripts/deploy_frontend.sh](scripts/deploy_frontend.sh)): service `researchpulse-frontend`, image
+`…/frontend:<tag>`, 1 vCPU / 256 Mi, 0–2 instances, `--allow-unauthenticated` (`FRONTEND_PUBLIC=false` to restrict),
+runtime account `frontend-sa` (created by the script, **no roles**: nginx only serves files and proxies). The only
+environment variable is `API_UPSTREAM`, the api's URL: nginx renders `/etc/nginx/templates/default.conf.template` from
+it and from `PORT` (8080, set by Cloud Run) at start-up, and proxies `/api`, `/health`, `/docs`, `/openapi.json` to it
+over https with SNI (`proxy_ssl_server_name on`), so the browser sees one origin and the api needs no CORS. Under
+docker compose the same image gets the Dockerfile defaults (`http://api:8000`, port 80).
+
 **Prerequisites (once).** The runtime service account needs `roles/storage.objectViewer`, `roles/aiplatform.user` and
-`roles/serviceusage.serviceUsageConsumer`. The account that deploys needs `roles/iam.serviceAccountUser` on it. Full
+`roles/serviceusage.serviceUsageConsumer`. The account that deploys needs `roles/run.admin`, `roles/iam.serviceAccountUser` on it (and `roles/iam.serviceAccountCreator` the first time the frontend is deployed). Full
 table of the differences between docker compose and Cloud Run:
 [src/api-service/README.md](src/api-service/README.md#cloud-run-ms3).
 
@@ -266,38 +285,63 @@ Every endpoint, parameter and configuration variable is documented in
 
 ## 5. Monitoring and logs
 
+What is monitored, what the log lines look like and every query: [docs/monitoring.md](docs/monitoring.md). Summary:
+
 | What | How | Where to look |
 |---|---|---|
-| Requests, latency, 5xx, instances, memory | Cloud Run built-in metrics | Cloud Console → Cloud Run → `researchpulse-api` → **Metrics** |
-| Application logs (stdout / stderr of the api) | collected automatically by Cloud Run into Cloud Logging | Cloud Run → `researchpulse-api` → **Logs**, or Logs Explorer (queries below) |
-| Data freshness | `/api/meta` → `freshness`: age of the served snapshot, `stale` if older than `STALE_AFTER_HOURS` (36 h), `data_until`, and whether the warehouse is newer than the served snapshot (a nightly run failed halfway) | `curl $API/api/meta`; a WARNING log line when stale |
+| Every API request: method, path, status, latency, client, trace id | `log_requests` middleware in `api/main.py`: one line per request. On Cloud Run the logger writes **JSON** (`rp_common/logging_utils.py`, automatic when `K_SERVICE` is set, `LOG_FORMAT=json\|text` to force), so Cloud Logging parses `severity` and `httpRequest` into fields; locally it is a plain text line in `docker compose logs api` | Logs Explorer (queries below), `just cloud-logs` |
+| Errors | 4xx → WARNING (bad input, unknown topic); 5xx and unhandled exceptions → ERROR with the traceback (the exception is re-raised, FastAPI still answers 500) | Logs Explorer `severity>=ERROR` |
+| Data freshness | `/api/meta` → `freshness`: age of the served snapshot, `stale` if older than `STALE_AFTER_HOURS`, `data_until`, rows per stage, and whether the warehouse is newer than the served snapshot (a nightly run happened, training did not) | `curl $API/api/meta`; a WARNING log line per condition |
 | LLM failures | every Gemini error (quota, credentials, outage) is logged as a WARNING with the exception type, and the response carries `llm_error` | Logs Explorer |
 | Bucket unreachable | WARNING `could not refresh <stage>/LATEST from the bucket` (the api keeps serving the cached snapshot) | Logs Explorer |
+| Requests, latency percentiles, 5xx, instances, CPU, memory, billable time | Cloud Run built-in metrics; the api sits at ~65 % of its 4 Gi, the ~30 s latency points are cold starts | Cloud Console → Cloud Run → `researchpulse-api` → **Metrics** |
 | Nightly data run | Workflows + Cloud Run Jobs executions | `just nightly-status`; Cloud Run → Jobs → `<job>` → Logs |
 | Training runs | W&B (loss, precision@5), Vertex AI job / pipeline state and logs | W&B project `researchpulse`; Vertex AI → Training / Pipelines |
 
-**Logs Explorer queries:**
+A request line as Cloud Logging stores it (`jsonPayload` + `httpRequest`, the trace key links it to Cloud Run's own
+request log of the same request):
+
+```json
+{"severity": "INFO", "message": "GET /api/trends -> 200 in 41 ms", "stage": "api", "path": "/api/trends", "latency_ms": 41.2,
+ "httpRequest": {"requestMethod": "GET", "requestUrl": "https://…/api/trends?limit=5", "status": 200, "latency": "0.041s", "remoteIp": "…", "userAgent": "curl/8.7.1"},
+ "logging.googleapis.com/trace": "projects/unique-voice-511517-b8/traces/…"}
+```
+
+**Logs Explorer queries** (Cloud Console → Logging → Logs Explorer, project `unique-voice-511517-b8`):
 
 ```
-resource.type="cloud_run_revision" AND resource.labels.service_name="researchpulse-api"
-resource.type="cloud_run_revision" AND resource.labels.service_name="researchpulse-api" AND severity>=WARNING
-resource.type="cloud_run_revision" AND resource.labels.service_name="researchpulse-api" AND "LLM explanation failed"
-resource.type="cloud_run_revision" AND resource.labels.service_name="researchpulse-api" AND "data is stale"
+resource.type="cloud_run_revision" resource.labels.service_name="researchpulse-api" jsonPayload.stage="api"
+resource.type="cloud_run_revision" resource.labels.service_name="researchpulse-api" severity>=WARNING
+resource.type="cloud_run_revision" resource.labels.service_name="researchpulse-api" httpRequest.status>=500
+resource.type="cloud_run_revision" resource.labels.service_name="researchpulse-api" httpRequest.latency>"2s"
+resource.type="cloud_run_revision" resource.labels.service_name="researchpulse-api" jsonPayload.path="/api/search"
+resource.type="cloud_run_revision" resource.labels.service_name="researchpulse-api" severity=WARNING (jsonPayload.message:"stale" OR jsonPayload.message:"warehouse" OR jsonPayload.message:"Gemini")
 ```
 
 From a terminal:
 
 ```bash
+just cloud-logs                                                             # last 20 api lines (time, severity, message)
 gcloud run services logs read researchpulse-api --region us-east1 --limit 50
 ```
 
-**Logs** (Cloud Run → researchpulse-api → Logs): one line per request with method, status (200 / 404), size and latency, plus the api's own lines, e.g. the `data is stale` and `warehouse ... newer` WARNINGs from the freshness check.
+**Logs Explorer** — a request line expanded (`jsonPayload` with `path`, `latency_ms`, `stage`; the summary row is
+rendered from `httpRequest`), and the WARNING view: a 404 and a 422 from the middleware, an LLM fallback, and the
+freshness rule `warehouse … is newer than the served trends snapshot` that fired after a real nightly run on 2026-11-11:
 
-![Cloud Run logs](docs/evidence/screenshots/ms3_cloud_logging.png)
+![Cloud Logging: a structured request line](docs/evidence/screenshots/ms3_cloud_logging_requests.png)
 
-**Metrics** (Cloud Run → researchpulse-api → Metrics): request count split by status class (2xx / 4xx) and latency percentiles. The ~22 s point is a cold start (scale to zero: the first request downloads the snapshot).
+![Cloud Logging: warnings](docs/evidence/screenshots/ms3_cloud_logging_warnings.png)
+
+**Metrics** (Cloud Run → researchpulse-api → Metrics): request count split by status class (2xx / 4xx), latency
+percentiles (the ~30 s points are cold starts: scale to zero, the first request downloads the snapshot), instance
+count going back to 0, and container memory at ~65 % of 4 Gi (the warehouse + Chroma index in memory):
 
 ![Cloud Run metrics](docs/evidence/screenshots/ms3_cloud_run_metrics.png)
+
+![Cloud Run metrics: instances, CPU, memory](docs/evidence/screenshots/ms3_cloud_run_metrics_resources.png)
+
+Not done yet (MS4): an alerting policy on `severity>=ERROR` / the freshness WARNING, an uptime check.
 
 ## 6. Tests
 
@@ -307,14 +351,16 @@ gcloud run services logs read researchpulse-api --region us-east1 --limit 50
 | integration | several parts together: files on disk, a bucket stand-in, the embedded Chroma index | `just test -m integration` |
 | system | the REST API over a full tiny snapshot (dashboard → detail → explain → watchlist) | `just test -m system` |
 | pipeline | the KFP pipeline compiles | `cd src/ml-workflow && uv run pytest -q` |
-| smoke (deployed) | every endpoint of the running service answers with the right shape | `API_URL=https://researchpulse-api-128092105334.us-east1.run.app bash scripts/smoke_test.sh` |
+| smoke (local) | every endpoint of the running stack + the app + the app→api proxy answer with the right shape | `just smoke` |
+| smoke (deployed) | the same checks against the two Cloud Run URLs (read from gcloud), 120 s per request | `just smoke-cloud` |
 
-The smoke test also checks the frontend at `APP_URL`, which defaults to `localhost:8080`. The frontend is not
-deployed to Cloud Run in MS3, so against Cloud Run only the `api ...` lines are expected to pass.
+`just test` runs 188 tests across the containers (api: 42). The api suite never reaches the bucket or Gemini and
+ignores the developer's `.env` (`GEMINI_MODEL`, `GOOGLE_CLOUD_*`), so it asserts the code's defaults.
 
-The api tests never reach the bucket or Gemini. They cover the Gemini fallback (a failed call returns the template
+The api tests cover the Gemini fallback (a failed call returns the template
 answer, not a 500), the Vertex AI path (ADC, global and regional endpoints), the embedded Chroma index used on Cloud
-Run, the read-only watchlist and the freshness checks.
+Run, the read-only watchlist, the freshness checks, and the request-log middleware and JSON formatter
+(`tests/test_request_log.py`: severity per status class, `httpRequest` fields, trace id, traceback in the JSON line).
 
 ## 7. Evidence: screenshots
 
@@ -334,8 +380,15 @@ All screenshots are in [docs/evidence/screenshots/](docs/evidence/screenshots/).
 | `/explain` answered by Gemini on Vertex AI | [ms3_cloud_run_explain_gemini.png](docs/evidence/screenshots/ms3_cloud_run_explain_gemini.png) |
 | `/api/search` on Cloud Run | [1](docs/evidence/screenshots/ms3_cloud_run_search1.png) · [2](docs/evidence/screenshots/ms3_cloud_run_search2.png) · [3](docs/evidence/screenshots/ms3_cloud_run_search3.png) |
 | rag stage exporting the embedded index | [ms3_rag_export_log.png](docs/evidence/screenshots/ms3_rag_export_log.png) |
-| Cloud Logging: request log lines + freshness WARNINGs | [ms3_cloud_logging.png](docs/evidence/screenshots/ms3_cloud_logging.png) |
-| Cloud Run metrics: request count by status, latency percentiles | [ms3_cloud_run_metrics.png](docs/evidence/screenshots/ms3_cloud_run_metrics.png) |
+| **The app on its Cloud Run URL** (researcher view → topic, Gemini explanation) | [ms3_frontend_url.png](docs/evidence/screenshots/ms3_frontend_url.png) |
+| Cloud Run console: api + frontend services and the two nightly jobs, instances scaling to zero | [ms3_cloud_run_services.png](docs/evidence/screenshots/ms3_cloud_run_services.png) |
+| **`just smoke-cloud` against both public URLs** | [ms3_smoke_cloud.png](docs/evidence/screenshots/ms3_smoke_cloud.png) |
+| Cloud Logging: a structured request line (`jsonPayload`, `httpRequest`) | [ms3_cloud_logging_requests.png](docs/evidence/screenshots/ms3_cloud_logging_requests.png) |
+| Cloud Logging: WARNINGs (404 / 422, LLM fallback, freshness rule after a nightly run) | [ms3_cloud_logging_warnings.png](docs/evidence/screenshots/ms3_cloud_logging_warnings.png) |
+| `just cloud-logs` from a terminal | [ms3_cloud_logs_cli.png](docs/evidence/screenshots/ms3_cloud_logs_cli.png) |
+| Cloud Logging: request log lines + freshness WARNINGs (Cloud Run Logs tab) | [ms3_cloud_logging.png](docs/evidence/screenshots/ms3_cloud_logging.png) |
+| Cloud Run metrics: request count by status, latency percentiles | [ms3_cloud_run_metrics.png](docs/evidence/screenshots/ms3_cloud_run_metrics.png) · [requests](docs/evidence/screenshots/ms3_cloud_run_metrics_requests.png) |
+| Cloud Run metrics: instances, billable time, CPU, memory | [ms3_cloud_run_metrics_resources.png](docs/evidence/screenshots/ms3_cloud_run_metrics_resources.png) |
 | MS2: app, Swagger, VM, bucket, Artifact Registry | `01_…` – `08_…` in the same folder |
 
 ![W&B sweep: validation precision@5 per trial, parameter importance](docs/evidence/screenshots/ms3_wandb_lstm_sweep.png)
@@ -343,6 +396,8 @@ All screenshots are in [docs/evidence/screenshots/](docs/evidence/screenshots/).
 ![W&B: LSTM training loss per epoch](docs/evidence/screenshots/ms3_wandb_lstm_loss.png)
 
 ![curl against the Cloud Run service](docs/evidence/screenshots/ms3_cloud_run_curl.png)
+
+![The app on Cloud Run](docs/evidence/screenshots/ms3_frontend_url.png)
 
 ---
 
@@ -358,7 +413,7 @@ has three additional containers: `trend-scoring`, `rag-indexer` and `shared`.
 .
 ├── docker-compose.yml        # the whole pipeline + app, one command (all containers share one GCS bucket)
 ├── docker-compose.gar.yml    # same stack, images pulled from Artifact Registry (just run-gar)
-├── justfile                  # just run | pipeline | test | push-images | train-vertex | pipeline-vertex | deploy-api | ...
+├── justfile                  # just run | pipeline | test | smoke | push-images | train-vertex | pipeline-vertex | deploy-api | deploy-frontend | smoke-cloud | cloud-logs | ...
 ├── .env.example              # settings & switches (copy to .env, never commit .env)
 ├── configs/pipeline.yaml     # every stage's parameters (recorded in each manifest, baked into the images)
 ├── src/                      # one folder per container (course template layout)
@@ -368,23 +423,24 @@ has three additional containers: `trend-scoring`, `rag-indexer` and `shared`.
 │   ├── trend-scoring/        # trends: topic×day series → LSTM (primary) vs baselines; backtest; W&B
 │   ├── rag-indexer/          # rag: paper knowledge base → chunk → embed → ChromaDB (+ file-based export)
 │   ├── api-service/          # api: FastAPI backend, deployed on Cloud Run (MS3)
-│   ├── frontend-app/         # frontend: static app (3 screens) served by nginx, proxies /api
+│   ├── frontend-app/         # frontend: static app (3 screens) served by nginx, proxies /api; on Cloud Run (MS3)
 │   ├── ml-workflow/          # MS3: Vertex AI Pipelines (pipeline.py) + Vertex AI custom job (submit_training.py)
-│   ├── shared/               # rp_common: snapshot ids, manifests, GCS store, logging, embeddings, W&B tracking
-│   ├── model-deploy/         # Cloud Run deploy lives in scripts/deploy_api.sh (see its README)
+│   ├── shared/               # rp_common: snapshot ids, manifests, GCS store, logging (JSON on Cloud Run), embeddings, W&B tracking
+│   ├── model-deploy/         # Cloud Run deploy lives in scripts/deploy_api.sh + deploy_frontend.sh (see its README)
 │   ├── mcp-service/          # placeholder (later milestone)
 │   └── deployment/           # placeholder (MS5: Kubernetes / Ansible)
-├── scripts/                  # deploy_api.sh · deploy_nightly.sh · setup_vertex_project.sh · push_images.sh · smoke_test.sh · ...
+├── scripts/                  # deploy_api.sh · deploy_frontend.sh · deploy_nightly.sh · setup_vertex_project.sh · push_images.sh · smoke_test.sh · ...
 ├── notebooks/                # eda.ipynb: interactive EDA on the real pipeline data
 ├── data/kb/raw/              # RAG knowledge base: conference paper files (committed to git)
-└── docs/                     # architecture · experiments · pipeline · rag · data_versioning · setup_vm · evidence/
+└── docs/                     # architecture · monitoring · experiments · pipeline · rag · data_versioning · setup_vm · evidence/
 ```
 
 Each container has its own `Dockerfile`, `pyproject.toml`, `uv.lock`, package folder, `tests/` and `README.md`.
 
 | I want to… | Go to |
 |---|---|
-| understand the app design (Process / Execution / State, GCP services) | [docs/architecture.md](docs/architecture.md) |
+| understand the app design (Process / Execution / State, GCP services, MS3 production architecture) | [docs/architecture.md](docs/architecture.md) |
+| see what is monitored and how to read the logs | [docs/monitoring.md](docs/monitoring.md) |
 | see the experiments, results and limits | [docs/experiments.md](docs/experiments.md) |
 | read about one container | its `README.md`: [ingestion](src/data-collector/README.md) · [preprocessing](src/data-processor/README.md) · [topic_model](src/model-training/README.md) · [trends](src/trend-scoring/README.md) · [rag](src/rag-indexer/README.md) · [api](src/api-service/README.md) · [frontend](src/frontend-app/README.md) · [ml-workflow](src/ml-workflow/README.md) |
 | change a parameter | [configs/](configs/README.md) |
@@ -411,7 +467,7 @@ just stop
 | `trends` | warehouse + topics | `trends/…/{topic_daily.parquet, trends.json, backtest.json, lstm.npz}` | JAX + optax, scikit-learn |
 | `rag` | paper files in `data/kb/raw/` | ChromaDB collection + `rag/…/{papers, chunks}.parquet`, `chroma/` | chromadb, fastembed |
 | `api` | latest snapshots | REST API (:8000 locally, Cloud Run in MS3) | FastAPI, uvicorn |
-| `frontend` | `/api/*` | web app on :8080 | nginx, vanilla JS |
+| `frontend` | `/api/*` | web app (:8080 locally, Cloud Run in MS3) | nginx, vanilla JS |
 
 Data sources and how each one is collected (30-day lag, the HN AI/ML filter, Hugging Face as an attention signal):
 [src/data-collector/README.md](src/data-collector/README.md).

@@ -142,7 +142,7 @@ services:
     restart: unless-stopped
 
   # Static nginx site: no env_file and no secrets mount (it holds no credentials). It proxies /api, /docs and /health
-  # to api:8000 (nginx.conf). Short depends_on form = wait only until api has started, not until it is healthy.
+  # to api:8000 (nginx.conf.template, API_UPSTREAM default). Short depends_on form = wait only until api has started, not until it is healthy.
   # FRONTEND_PORT is substituted by compose from .env (compose reads .env for ${...} automatically), default 8080.
   frontend:
     build: { context: ., dockerfile: src/frontend-app/Dockerfile }

@@ -108,12 +108,17 @@ async function dashboard() {
 const postHtml = (p) => `<div class="post"><div class="meta">${esc(p.platform)} · ${esc(p.community)} · ${esc((p.created_at || p.day || "").slice(0, 10))}
   ${p.score != null ? `· ▲${p.score}` : ""} ${p.similarity != null ? `· sim ${p.similarity}` : ""} ${p.url ? `· <a href="${esc(p.url)}" target="_blank">source</a>` : ""}</div>${esc(p.text)}</div>`;
 
+// the list screen the topic was opened from (dashboard, researcher view or search): the back link returns there
+// and the nav keeps that tab highlighted. Kept in sessionStorage so a reload of the topic page remembers it.
+const LIST_SCREENS = { "#/": "all trends", "#/researcher": "researcher view", "#/search": "search evidence" };
+const lastList = () => sessionStorage.getItem("lastList") || "#/";
+
 async function topicDetail(id) {
   const d = await get(`/api/topics/${id}`);
   const t = d.trend || {};
   const papers = Object.entries(d.topic.arxiv_ids || {});
   $app.innerHTML = `
-    <a href="#/">← all trends</a>
+    <a href="${lastList()}">← ${LIST_SCREENS[lastList()]}</a>
     <h1>${esc(d.topic.label)}</h1>
     <div class="chips">${d.topic.keywords.map((k) => `<span class="chip">${esc(k)}</span>`).join("")}</div>
     <div class="stats">
@@ -196,7 +201,10 @@ async function search() {
 // the screen is re-rendered on every hashchange.
 async function route() {
   const h = location.hash || "#/";
-  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", h === a.getAttribute("href") || (h.startsWith("#/topic") && a.dataset.nav === "dash")));
+  if (h in LIST_SCREENS) sessionStorage.setItem("lastList", h);
+  // a topic page highlights the tab it was opened from, not always the dashboard
+  const current = h.startsWith("#/topic") ? lastList() : h;
+  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("active", current === a.getAttribute("href")));
   try {
     if (h.startsWith("#/topic/")) await topicDetail(+h.split("/")[2]);
     else if (h === "#/researcher") await researcher();
