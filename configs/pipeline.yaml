@@ -175,3 +175,22 @@ rag:
     - "Which new methods scale inference-time reasoning in language models?"
     - "What is known about diffusion models for text generation?"
   top_k: 5
+
+# Fine-tuning of the retrieval encoder (MS3, src/embedding-tuner). Reads rag/<sid>/papers.parquet, writes
+# models/embedding/<sid>/. Any key can be overridden with EMBTUNE_<KEY> (e.g. EMBTUNE_EPOCHS=2 for a Vertex job).
+embedding_tune:
+  base_model: sentence-transformers/all-MiniLM-L6-v2   # = rag.embedding_model, the encoder being tuned
+  train_until_year: 2024          # time-ordered split: train <= 2024, evaluate on 2025+ papers
+  max_train_pairs: 20000          # ~20 min on 4 CPUs; 0 = every training paper
+  max_eval_papers: 3000           # held-out papers = retrieval corpus for recall@k; 0 = all
+  keyword_query_frac: 0.5         # half of the training queries are keyword lists (how the api queries the index)
+  keyword_count: 6
+  epochs: 1
+  batch_size: 32                  # = number of in-batch negatives
+  lr: 2.0e-5
+  warmup_ratio: 0.1
+  max_seq_length: 128
+  scale: 20.0                     # InfoNCE temperature (sentence-transformers default)
+  min_abstract_words: 30
+  eval_k: [1, 5, 10]
+  seed: 42

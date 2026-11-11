@@ -235,6 +235,32 @@ the same data and split.
 4. The training loss is still falling at epoch 20 in every run (W&B loss curves), so the fixed `epochs: 20` is
 probably too low; tune epochs / hidden size on a validation period next (W&B sweep).
 
+## Experiment 4 (MS3): fine-tuning the retrieval encoder
+
+**Question.** The explanations in `/api/topics/{id}/explain` are only as good as the papers the retriever finds.
+Does fine-tuning the generic `all-MiniLM-L6-v2` encoder on our own NeurIPS / ICML / ICLR papers improve retrieval,
+in particular for keyword-style queries (the api searches the index with a topic's keywords)?
+
+**Method** (`src/embedding-tuner`, `just train-vertex --stage embedding`). Pairs without labels: (title, abstract)
+for every paper, with half of the training queries replaced by a keyword list made from the title. In-batch-negatives
+contrastive loss (MultipleNegativesRankingLoss), batch 32, AdamW 2e-5, linear warm-up / decay, 1 epoch, max 128 tokens.
+Time-ordered split: train = papers up to 2024, held-out = 2025+ papers; 3,000 held-out papers form the retrieval
+corpus and every held-out query must find its own abstract. Metrics recall@1 / @5 / @10 and MRR, computed with the
+base model first, then with the fine-tuned one, on the same set. Seed 42; snapshot id and git sha in the W&B run.
+
+**Result** (rag snapshot `<sid>`, W&B run `embedding_tune-<sid>`): _to fill in from `models/embedding/<sid>/metrics.json`_
+
+| query style | model | recall@1 | recall@5 | recall@10 | MRR |
+|---|---|---|---|---|---|
+| title | base | – | – | – | – |
+| title | fine-tuned | – | – | – | – |
+| keywords | base | – | – | – | – |
+| keywords | fine-tuned | – | – | – | – |
+
+**Decision.** Keep the fine-tuned model as `models/embedding/<sid>/minilm-ft/` in the bucket. Serving still uses the
+base model (fastembed / ONNX); the next step is an ONNX export of the fine-tuned weights, a rebuild of the Chroma
+index with it, and the same before / after comparison on the api's real topic-keyword queries.
+
 ## Experiment 3: Hacker News AI/ML filter (to run)
 
 **Question.** HN stories are kept only if they are about AI/ML (see [src/data-collector/README.md](../src/data-collector/README.md#hacker-news-collection-logic)). How much does each rule add, and where should the semantic threshold be?

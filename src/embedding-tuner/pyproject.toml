@@ -1,0 +1,48 @@
+# One pyproject.toml + uv.lock per container (uv project): each image installs only what its stage needs, and the
+# Dockerfile installs it with `uv sync --locked` from the committed uv.lock (exact, reproducible versions).
+# After changing dependencies run `just lock` (uv lock for every service) and commit uv.lock, or the build fails.
+# Run this stage without Docker: cd src/embedding-tuner && uv run --locked rp-embtune   (or just tune-embedding)
+[project]
+name = "rp-embtune"
+version = "0.3.0"
+description = "ResearchPulse embedding-tuner container: fine-tunes the MiniLM retrieval encoder on the paper knowledge base"
+requires-python = ">=3.10"
+# PyTorch + sentence-transformers only in this image: the rag and api stages keep using the ONNX copy of the
+# model through fastembed, so no serving container pays for the PyTorch dependency.
+dependencies = [
+    "rp-common",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "numpy>=1.26",
+    "sentence-transformers>=3.0",
+    "torch>=2.2",
+    # W&B experiment tracking (rp_common.tracking); without WANDB_API_KEY the stage only writes metrics.json
+    "wandb>=0.18",
+]
+
+# Console script = the Dockerfile's CMD (rp-embtune -> embtune.main:main).
+[project.scripts]
+rp-embtune = "embtune.main:main"
+
+# rp-common is not on PyPI: uv takes it from the local src/shared folder (editable), so every stage shares the
+# same snapshot/manifest, config, logging and GCS code. The Dockerfile copies src/shared to /app/src/shared,
+# which keeps this relative path valid inside the image.
+# torch: CPU-only wheels from the PyTorch index on Linux (the default PyPI wheel pulls ~2.5 GB of CUDA libraries
+# the e2 machines and the image cannot use); macOS keeps the default wheel.
+[tool.uv.sources]
+rp-common = { path = "../shared", editable = true }
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+# hatchling builds the stage as a package so uv can install it and register the console script;
+# the wheel contains only the stage's own code folder (packages below).
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["embtune"]

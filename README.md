@@ -67,6 +67,7 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 |---|---|---|---|
 | Experiment tracking | W&B in `topic_model` and `trends`: params, snapshot id, git sha, LSTM loss per epoch, precision@5 of every scorer, LSTM weights as a model artifact | `src/shared/rp_common/tracking.py` | [W&B loss](docs/evidence/screenshots/ms3_wandb_lstm_loss.png), [precision@5 export](docs/evidence/screenshots/ms3_wandb_precision_at_5.csv) |
 | Serverless training on Vertex AI | one training stage as a Vertex AI custom job on a pinned snapshot | `src/ml-workflow/submit_training.py`, `just train-vertex` | [custom job](docs/evidence/screenshots/vertex-custom-job.png) |
+| Fine-tuning | the MiniLM retrieval encoder fine-tuned on our paper knowledge base (contrastive, title → abstract), recall@k before vs after on a time-ordered held-out set, as a Vertex AI custom job | `src/embedding-tuner/`, `just train-vertex --stage embedding` | [W&B run](docs/evidence/screenshots/ms3_wandb_embedding_tune.png) |
 | Multi-GPU / distributed | not applicable, see [§1](#why-no-multi-gpu-training) | – | – |
 | Serverless deployment | the FastAPI api on Cloud Run, public, scale to zero | `scripts/deploy_api.sh`, `just deploy-api` | [deploy](docs/evidence/screenshots/ms3_cloud_run_deploy.png), [console](docs/evidence/screenshots/ms3_cloud_run_console.png), [public](docs/evidence/screenshots/ms3_cloud_run_public.png) |
 | ML workflow on Vertex AI | KFP pipeline: resolve snapshot → preprocessing → topic model → trends | `src/ml-workflow/pipeline.py`, `just pipeline-vertex` | [pipeline DAG](docs/evidence/screenshots/pipeline-DAG.png) |
@@ -82,6 +83,7 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 | Training | **W&B experiment tracking** in `topic_model` and `trends`; without `WANDB_API_KEY` the stages behave exactly as in MS2 (`experiments/*.jsonl` only) | `rp_common/tracking.py`, [docs/experiments.md](docs/experiments.md#experiment-2b-ms3-tracked-with-wb-two-ablations) |
 | Training | **Vertex AI custom job** for one stage on a pinned snapshot, as `trainer-sa`, W&B key read from Secret Manager | `src/ml-workflow/submit_training.py` |
 | Training | LSTM weights saved to `trends/<sid>/lstm.npz` and as a W&B artifact | `src/trend-scoring/` |
+| Training | **Fine-tuning of the retrieval encoder** (`all-MiniLM-L6-v2`) on the NeurIPS / ICML / ICLR knowledge base: in-batch-negatives loss on (title or keyword query, abstract) pairs, time-ordered split, recall@1/5/10 and MRR before vs after; W&B run + model artifact; `models/embedding/<sid>/` in the bucket | `src/embedding-tuner/`, [§1](#fine-tune-the-retrieval-encoder) |
 | Training | Two ablations tracked in W&B: logreg with a 7-day embargo, LSTM without the Hugging Face input | `just experiments <sid>` |
 | Training | <!-- TODO: keep this row only if m3/a-lstm-tuning is merged --> LSTM hyperparameter sweep (W&B) on a time-ordered train / validation split with embargo | `just tune <sid>` |
 | Pipeline | **Vertex AI Pipelines (KFP v2)**: preprocessing → topic_model → trends, same images as docker compose, runs in the project with GPU / CPU quota (`VERTEX_PROJECT`) | `src/ml-workflow/pipeline.py`, `scripts/setup_vertex_project.sh` |
@@ -153,6 +155,31 @@ just train-vertex --snapshot-id <sid> --env TRENDS_EXPERIMENT=lstm-no-hf --env T
 A run is reproducible from three things: the **image tag**, which pins the code and the config; the **snapshot id**,
 which pins the data; and the **seed** (42), which is set in `configs/pipeline.yaml`. The stage pulls its inputs from
 the bucket and pushes `trends/<sid>/` back, exactly as a local run does.
+
+### Fine-tune the retrieval encoder
+
+`/explain` retrieves papers with the generic `all-MiniLM-L6-v2` encoder before Gemini writes the explanation, so
+retrieval quality bounds explanation quality. `src/embedding-tuner` fine-tunes that encoder on our own knowledge base
+(26,850 NeurIPS / ICML / ICLR papers from the rag snapshot) without any labels: every paper gives one (query, abstract)
+pair, where the query is the title or, for half of the pairs, a keyword list made from the title (the api queries the
+index with a topic's keywords, not with a sentence). The loss is the in-batch-negatives contrastive loss
+(MultipleNegativesRankingLoss / InfoNCE, batch 32, AdamW 2e-5, 1 epoch, 22M parameters). The split is time-ordered
+like the rest of the project: train on papers up to 2024, evaluate on 2025+ papers, where every held-out query must
+find its own abstract among 3,000 held-out abstracts (recall@1 / @5 / @10, MRR), measured with the base model first
+and with the fine-tuned model after.
+
+```bash
+just train-vertex --stage embedding --snapshot-id <rag sid> --wait       # Vertex AI custom job (e2-standard-8, ~25 min)
+just tune-embedding <rag sid>                                            # same thing locally in docker
+EMBTUNE_MAX_TRAIN_PAIRS=2000 EMBTUNE_MAX_EVAL_PAPERS=500 just tune-embedding <sid>   # 2-minute smoke run
+```
+
+Outputs: `models/embedding/<sid>/minilm-ft/` (the model), `metrics.json` and a manifest whose parent is the rag
+snapshot, pushed to the bucket; the W&B run `embedding_tune-<sid>` has the loss per step, a before / after table and
+the model as an artifact. Parameters: `configs/pipeline.yaml` → `embedding_tune`, overridable with `EMBTUNE_<NAME>`.
+Results: [docs/experiments.md](docs/experiments.md#experiment-4-ms3-fine-tuning-the-retrieval-encoder). The rag and
+api stages still serve the base model through fastembed (ONNX); switching them to the fine-tuned weights needs an
+ONNX export and an index rebuild, which is the next step.
 
 ### Why no multi-GPU training
 
@@ -325,6 +352,7 @@ All screenshots are in [docs/evidence/screenshots/](docs/evidence/screenshots/).
 | W&B: LSTM training loss per epoch (baseline vs ablations) | [ms3_wandb_lstm_loss.png](docs/evidence/screenshots/ms3_wandb_lstm_loss.png) |
 | W&B: precision@5 of every scorer, exported | [ms3_wandb_precision_at_5.csv](docs/evidence/screenshots/ms3_wandb_precision_at_5.csv) |
 | Vertex AI custom job | [vertex-custom-job.png](docs/evidence/screenshots/vertex-custom-job.png) |
+| W&B: fine-tuning of the retrieval encoder (loss, recall@k before / after) | [ms3_wandb_embedding_tune.png](docs/evidence/screenshots/ms3_wandb_embedding_tune.png) |
 | Vertex AI Pipelines run graph | [pipeline-DAG.png](docs/evidence/screenshots/pipeline-DAG.png) |
 | Cloud Run deploy output | [ms3_cloud_run_deploy.png](docs/evidence/screenshots/ms3_cloud_run_deploy.png) |
 | Cloud Run service in the console | [ms3_cloud_run_console.png](docs/evidence/screenshots/ms3_cloud_run_console.png) |
@@ -351,7 +379,7 @@ All screenshots are in [docs/evidence/screenshots/](docs/evidence/screenshots/).
 
 The `src/` folders follow the course template
 ([dlops-io/project-setup-template](https://github.com/dlops-io/project-setup-template/tree/milestone3)). Our project
-has three additional containers: `trend-scoring`, `rag-indexer` and `shared`.
+has four additional containers: `trend-scoring`, `rag-indexer`, `embedding-tuner` and `shared`.
 
 ```
 .
@@ -366,6 +394,7 @@ has three additional containers: `trend-scoring`, `rag-indexer` and `shared`.
 │   ├── model-training/       # topic_model: MiniLM embeddings → BERTopic (UMAP + HDBSCAN + c-TF-IDF) | KMeans
 │   ├── trend-scoring/        # trends: topic×day series → LSTM (primary) vs baselines; backtest; W&B
 │   ├── rag-indexer/          # rag: paper knowledge base → chunk → embed → ChromaDB (+ file-based export)
+│   ├── embedding-tuner/      # MS3: fine-tunes the MiniLM retrieval encoder on the knowledge base (W&B, Vertex AI)
 │   ├── api-service/          # api: FastAPI backend, deployed on Cloud Run (MS3)
 │   ├── frontend-app/         # frontend: static app (3 screens) served by nginx, proxies /api
 │   ├── ml-workflow/          # MS3: Vertex AI Pipelines (pipeline.py) + Vertex AI custom job (submit_training.py)

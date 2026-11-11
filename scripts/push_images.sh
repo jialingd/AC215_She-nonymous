@@ -30,7 +30,7 @@ VERSION="${IMAGE_VERSION:-0.3.0}"          # tag pushed to the registry
 LOCAL_TAG="0.2.0"                           # tag in docker-compose.yml `image:` names (what compose builds)
 PLATFORM="${IMAGE_PLATFORM:-linux/amd64}"
 SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
-SERVICES=(ingestion preprocessing topic_model trends rag api frontend)
+SERVICES=(ingestion preprocessing topic_model trends rag api frontend embedding_tuner)
 [ -n "$PROJECT" ] || { echo "set GCP_PROJECT in .env (or run gcloud config set project <id>)"; exit 1; }
 REGISTRY="$REGION-docker.pkg.dev/$PROJECT/$REPO"
 
@@ -53,7 +53,8 @@ gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
 
 # 3) build with docker compose (same Dockerfiles as `just run`) for the cloud platform, check the architecture of
 # every built image, then tag + push. GIT_COMMIT is not a build arg here; traceability comes from the :<sha> tag.
-DOCKER_DEFAULT_PLATFORM="$PLATFORM" GIT_COMMIT="$SHA" docker compose build "${SERVICES[@]}"
+# COMPOSE_PROFILES=tuning: embedding_tuner sits behind a profile so `just run` never starts it
+DOCKER_DEFAULT_PLATFORM="$PLATFORM" GIT_COMMIT="$SHA" COMPOSE_PROFILES=tuning docker compose build "${SERVICES[@]}"
 for s in "${SERVICES[@]}"; do
   local_img="researchpulse/$s:$LOCAL_TAG"
   arch="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$local_img")"

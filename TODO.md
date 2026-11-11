@@ -47,6 +47,8 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 - [x] Public access: `--allow-unauthenticated` (allUsers -> run.invoker, 2026-11-04); the watchlist is read-only on the public
       URL (`WATCHLIST_WRITE` unset), the frontend disables the button.
 - [ ] Split the label and the ranking by source (HN growth vs paper growth, two lists in the app)? Adds ~1 day to A and D.
+- [x] Fine-tuning (TF request): `src/embedding-tuner` fine-tunes the MiniLM retrieval encoder on the paper knowledge
+      base (contrastive, time-ordered eval, W&B, Vertex AI custom job). Next: ONNX export + rag/api use the tuned weights.
 - [x] Gemini for real: Vertex AI in Haoyang's project (`GOOGLE_CLOUD_PROJECT` != `GCP_PROJECT`), `gemini-3.5-flash` at
       location `global` (2.x names and regional endpoints 404 in Nov 2026); template answer stays as the fallback.
 
