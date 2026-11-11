@@ -52,22 +52,26 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 
 ### A. Training, evaluation and experiment tracking (~5.5 days)
 
-- [ ] W&B in `trends` and `topic_model`: loss per epoch, precision@5 of every scorer, `pipeline.yaml` params, snapshot ID
+- [x] W&B in `trends` and `topic_model`: loss per epoch, precision@5 of every scorer, `pipeline.yaml` params, snapshot ID
       and git sha; jsonl stays the fallback without `WANDB_API_KEY` (key from Secret Manager / job env, never in git or
       an image). (1.5)
-- [ ] `src/ml-workflow/submit_training.py`: Vertex AI custom job from the Docker Hub image, runs as `trainer-sa`,
+- [x] `src/ml-workflow/submit_training.py`: Vertex AI custom job from the Docker Hub image, runs as `trainer-sa`,
       explicit `SNAPSHOT_ID` so the run is reproducible; CPU only (multi-GPU not applicable: explain in the slides). (1.5)
-- [ ] Save the LSTM weights to `trends/<sid>/` and as a W&B artifact. (0.5)
-- [ ] **Replace the 60/40 split** by time-ordered train / validation / test with a 7-day embargo between periods for
+- [x] Save the LSTM weights to `trends/<sid>/` and as a W&B artifact. (0.5)
+- [~] (done for LSTM tuning: `trends/tune.py`, `just tune <sid>`, W&B sweep of 12 trials, tuned 0.713 vs default 0.728
+      on test, defaults kept, [Experiment 2c](docs/experiments.md#experiment-2c-ms3-lstm-hyperparameter-tuning-with-a-wb-sweep);
+      the served backtest and logreg still use the 60/40 split, logreg with embargo is tracked as an ablation: next step)
+      **Replace the 60/40 split** by time-ordered train / validation / test with a 7-day embargo between periods for
       **both** logreg and the LSTM (logreg has none today); tune the LSTM on validation with a W&B sweep, run test once;
       report val and test in `backtest.json` / W&B. New numbers are not comparable to MS2's 0.676: say so in the slides. (1)
-- [ ] **arXiv / HN ratio**: report precision@5 separately for HN-dominated and paper-dominated topics; compute the
+- [ ] **Next step, not done in MS3:** **arXiv / HN ratio**: report precision@5 separately for HN-dominated and paper-dominated topics; compute the
       `share` feature per source (today scaled by the mostly-arXiv daily total). (0.5)
-- [ ] topic_model: stratified fit sample by source (e.g. >= 10k HN, today ~17 %); strip URLs from HN text before the
+- [ ] **Next step, not done in MS3:** topic_model: stratified fit sample by source (e.g. >= 10k HN, today ~17 %); strip URLs from HN text before the
       c-TF-IDF keywords (labels like "httpswww..."). (0.5)
 - [ ] Stretch (else "next steps"): walk-forward backtest of the LSTM; fit the topic model on the train period only
       (removes the look-ahead leakage).
-- Screenshots: W&B run (loss + precision@5), Vertex AI custom job "Succeeded".
+- Screenshots (done): W&B run (`ms3_wandb_lstm_loss.png`, `ms3_wandb_precision_at_5.csv`), W&B sweep
+      (`ms3_wandb_lstm_sweep.png`), Vertex AI custom job "Succeeded" (`vertex-custom-job.png`).
 
 ### B. Infrastructure, data and pipeline (~5.5 days)
 
