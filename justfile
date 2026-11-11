@@ -193,9 +193,10 @@ deploy-api *tag:
 deploy-frontend *tag:
     bash scripts/deploy_frontend.sh {{tag}}
 
-# smoke test against the DEPLOYED api + frontend (URLs read from Cloud Run); same checks as `just smoke`
+# smoke test against the DEPLOYED api + frontend (URLs read from Cloud Run); same checks as `just smoke`,
+# 120 s per request (cold start + Gemini)
 smoke-cloud:
-    set -a; . ./.env; set +a; \
+    set -a; . ./.env; set +a; SMOKE_TIMEOUT=120 \
     API_URL=$(gcloud run services describe researchpulse-api --project="$GCP_PROJECT" --region="$GCP_REGION" --format='value(status.url)') \
     APP_URL=$(gcloud run services describe researchpulse-frontend --project="$GCP_PROJECT" --region="$GCP_REGION" --format='value(status.url)') \
     bash scripts/smoke_test.sh
