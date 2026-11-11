@@ -65,7 +65,7 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 
 | MS3 requirement | What we built | Code | Evidence |
 |---|---|---|---|
-| Experiment tracking | W&B in `topic_model` and `trends`: params, snapshot id, git sha, LSTM loss per epoch, precision@5 of every scorer, LSTM weights as a model artifact | `src/shared/rp_common/tracking.py` | [W&B loss](docs/evidence/screenshots/ms3_wandb_lstm_loss.png), [precision@5 export](docs/evidence/screenshots/ms3_wandb_precision_at_5.csv) |
+| Experiment tracking | W&B in `topic_model` and `trends`: params, snapshot id, git sha, LSTM loss per epoch, precision@5 of every scorer, LSTM weights as a model artifact | `src/shared/rp_common/tracking.py` | [W&B loss](docs/evidence/screenshots/ms3_wandb_lstm_loss.png), [precision@5 export](docs/evidence/screenshots/ms3_wandb_precision_at_5.csv), [LSTM sweep](docs/evidence/screenshots/ms3_wandb_lstm_sweep.png) |
 | Serverless training on Vertex AI | one training stage as a Vertex AI custom job on a pinned snapshot | `src/ml-workflow/submit_training.py`, `just train-vertex` | [custom job](docs/evidence/screenshots/vertex-custom-job.png) |
 | Multi-GPU / distributed | not applicable, see [§1](#why-no-multi-gpu-training) | – | – |
 | Serverless deployment | the FastAPI api on Cloud Run, public, scale to zero | `scripts/deploy_api.sh`, `just deploy-api` | [deploy](docs/evidence/screenshots/ms3_cloud_run_deploy.png), [console](docs/evidence/screenshots/ms3_cloud_run_console.png), [public](docs/evidence/screenshots/ms3_cloud_run_public.png) |
@@ -83,7 +83,7 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 | Training | **Vertex AI custom job** for one stage on a pinned snapshot, as `trainer-sa`, W&B key read from Secret Manager | `src/ml-workflow/submit_training.py` |
 | Training | LSTM weights saved to `trends/<sid>/lstm.npz` and as a W&B artifact | `src/trend-scoring/` |
 | Training | Two ablations tracked in W&B: logreg with a 7-day embargo, LSTM without the Hugging Face input | `just experiments <sid>` |
-| Training | <!-- TODO: keep this row only if m3/a-lstm-tuning is merged --> LSTM hyperparameter sweep (W&B) on a time-ordered train / validation split with embargo | `just tune <sid>` |
+| Training | **LSTM hyperparameter sweep** (W&B, 12 trials) on a time-ordered train / validation / test split with a 7-day embargo; tuned vs default evaluated once on test, the defaults stay (precision@5 0.728 default vs 0.713 tuned) | `src/trend-scoring/trends/tune.py`, `just tune <sid>`, [Experiment 2c](docs/experiments.md#experiment-2c-ms3-lstm-hyperparameter-tuning-with-a-wb-sweep) |
 | Pipeline | **Vertex AI Pipelines (KFP v2)**: preprocessing → topic_model → trends, same images as docker compose, runs in the project with GPU / CPU quota (`VERTEX_PROJECT`) | `src/ml-workflow/pipeline.py`, `scripts/setup_vertex_project.sh` |
 | Pipeline | Nightly data collection moved from VM cron to **Cloud Scheduler → Workflows → Cloud Run Jobs** (ingestion → preprocessing) | `scripts/deploy_nightly.sh`, `just deploy-nightly` |
 | Deployment | **API on Cloud Run** (public, read-only, scale to zero); same image as docker compose, only the environment differs | `scripts/deploy_api.sh` |
@@ -324,6 +324,7 @@ All screenshots are in [docs/evidence/screenshots/](docs/evidence/screenshots/).
 |---|---|
 | W&B: LSTM training loss per epoch (baseline vs ablations) | [ms3_wandb_lstm_loss.png](docs/evidence/screenshots/ms3_wandb_lstm_loss.png) |
 | W&B: precision@5 of every scorer, exported | [ms3_wandb_precision_at_5.csv](docs/evidence/screenshots/ms3_wandb_precision_at_5.csv) |
+| W&B: LSTM hyperparameter sweep (validation precision@5 per trial, parameter importance) | [ms3_wandb_lstm_sweep.png](docs/evidence/screenshots/ms3_wandb_lstm_sweep.png) |
 | Vertex AI custom job | [vertex-custom-job.png](docs/evidence/screenshots/vertex-custom-job.png) |
 | Vertex AI Pipelines run graph | [pipeline-DAG.png](docs/evidence/screenshots/pipeline-DAG.png) |
 | Cloud Run deploy output | [ms3_cloud_run_deploy.png](docs/evidence/screenshots/ms3_cloud_run_deploy.png) |
@@ -337,7 +338,7 @@ All screenshots are in [docs/evidence/screenshots/](docs/evidence/screenshots/).
 | Cloud Run metrics: request count by status, latency percentiles | [ms3_cloud_run_metrics.png](docs/evidence/screenshots/ms3_cloud_run_metrics.png) |
 | MS2: app, Swagger, VM, bucket, Artifact Registry | `01_…` – `08_…` in the same folder |
 
-<!-- TODO: W&B sweep screenshot if m3/a-lstm-tuning is merged -->
+![W&B sweep: validation precision@5 per trial, parameter importance](docs/evidence/screenshots/ms3_wandb_lstm_sweep.png)
 
 ![W&B: LSTM training loss per epoch](docs/evidence/screenshots/ms3_wandb_lstm_loss.png)
 
@@ -444,6 +445,12 @@ gs://unique-voice-511517-b8-researchpulse-data/data/
 - **Evaluation:** time-ordered backtest with a 7-day embargo; metric precision@5. Latest result (snapshot
   `20261023T064636Z-158194`, tracked in W&B): **LSTM 0.674**, logreg 0.572, engagement 0.222, popularity 0.138, with
   a base rate of 0.195.
+- **Hyperparameter tuning (MS3):** a W&B sweep (12 trials, scored on a separate validation period) did not beat
+  the defaults on the held-out test period (precision@5 0.728 default vs 0.713 tuned), so `configs/pipeline.yaml`
+  keeps the defaults; 40 / 60 epochs overfit. See [Experiment 2c](docs/experiments.md#experiment-2c-ms3-lstm-hyperparameter-tuning-with-a-wb-sweep).
+- **Next steps:** report precision@5 separately for HN-dominated and arXiv-dominated topics (and compute the `share`
+  feature per source); fit the topic model on a sample stratified by source (HN is ~17 % today) and strip URLs from
+  HN text before the c-TF-IDF keywords; walk-forward backtest of the LSTM.
 
 Datasets, hyperparameters, all results, ablations and known limits: [docs/experiments.md](docs/experiments.md).
 
