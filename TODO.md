@@ -144,6 +144,31 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 
 ## Later (MS4+), not in the MS3 blocks
 
+- [ ] **Serve the fine-tuned retrieval encoder** (MS3 result: keyword recall@1 0.689 -> 0.778, `docs/experiments.md`
+      Experiment 4; ~1 day): (1) embedding-tuner exports `models/embedding/<sid>/onnx/` with `optimum`; (2)
+      `rp_common.embeddings.Embedder` gets a "local fastembed model pulled from the bucket" branch, used by rag and api
+      only (topic_model keeps the base model so topic ids stay stable); (3) rag rebuilds the index with the model
+      version in the collection name (~40 min embedding); (4) api image carries the same ONNX model, redeploy; (5)
+      compare `/explain` evidence for a few topics before / after. The index and the query encoder must switch together.
+
+**MS4 candidates (TF meeting 2026-11-11), in suggested order**
+- [ ] **Two rankings instead of one**: "rising in papers" (arXiv volume) and "rising in discussion" (HN + HF articles).
+      Minimal change: a second label and a second LSTM training run on the discussion signal only, `trends.json` gets a
+      `ranked_by: discussion` list, the dashboard a toggle. Fixes the TODO above about single-source topics and the
+      "industry-first" topics (e.g. decision models) that the all-source ranking buries. (A: 1 day, D: 0.5 day)
+- [ ] **Hugging Face articles / blog as a data source** (ingestion: posts with `platform=hf_article`): a discussion
+      signal for the second ranking and a "went mainstream" label; also usable as RAG evidence. (B: 0.5–1 day)
+- [ ] **Related topics by correlation**: today `related_topics` is embedding similarity of the topic centroids; add a
+      model on the topic x day series (correlation of weekly growth, lagged, or a small model predicting a topic's
+      growth from others') so the detail page shows "topics that usually move with this one". (A: 1 day)
+- [ ] **Shorter lag for the count features** (30 -> 7 days): volume, authors, share and per-source counts are final on
+      the posting day, only engagement needs to settle; collect at T-7 and refresh engagement at T-30. Ablation first:
+      lag 7 / 14 / 30 backtests. (A + B: 1.5 days)
+- [ ] **Search over posts, not only papers**: `/api/posts/search?q=` embeds the query, finds the nearest warehouse
+      posts (embeddings are cached by post_id) and returns a weekly mention curve, so a term that is not yet a topic
+      can still be looked up; basis for the MS4 chat / query interaction. (C: 1 day)
+- [ ] Serve the fine-tuned MiniLM (item above), then re-measure `/explain` with the new index.
+
 **Evaluation and modeling**
 - [ ] Prediction horizon as a parameter (7 / 14 / 30 days; split `short_window` from a new `horizon_days`).
 - [ ] Citation counts as long-term validation, never as features (archived in
