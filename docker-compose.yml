@@ -89,6 +89,15 @@ services:
     command: ["-m", "trends.main"]  # arguments for docker-entrypoint.sh -> uv run python -m trends.main
     depends_on: { topic_model: { condition: service_completed_successfully } }
 
+  # MS3 fine-tuning: not part of `just run` (profile), started by `just tune-embedding <sid>` or as a Vertex AI
+  # custom job (just train-vertex --stage embedding). Reads rag/<sid>/papers.parquet, writes models/embedding/<sid>/.
+  embedding_tuner:
+    <<: *pipeline
+    profiles: [tuning]
+    build: { context: ., dockerfile: src/embedding-tuner/Dockerfile }
+    image: researchpulse/embedding_tuner:0.2.0
+    command: ["-m", "embtune.main"]
+
   # Vector DB server (third-party image, nothing to build). Other containers reach it by service name on the
   # compose network as chromadb:8000; the host port is 8001 only because 8000 on the host is taken by the api.
   # Persistent data in ./data/chroma_server; restart: unless-stopped keeps it up across docker / VM restarts.

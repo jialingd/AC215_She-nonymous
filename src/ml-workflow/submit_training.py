@@ -1,7 +1,8 @@
-"""Run ONE training stage (trends or topic_model) as a Vertex AI custom job on a pinned data snapshot.
+"""Run ONE training stage (trends, topic_model or embedding) as a Vertex AI custom job on a pinned data snapshot.
 
     just train-vertex --snapshot-id 20261023T064636Z-158194                 # trends (LSTM + baselines)
     just train-vertex --stage topic_model --snapshot-id <sid> --wait
+    just train-vertex --stage embedding --snapshot-id <rag sid> --wait      # fine-tune the MiniLM retrieval encoder
     just train-vertex --snapshot-id <sid> --env TRENDS_EXPERIMENT=lstm-no-hf --env TRENDS_LSTM_USE_HF=0
 
 (= cd src/ml-workflow && uv run python submit_training.py ...)
@@ -29,6 +30,8 @@ from pipeline import REPO, git_sha, image_exists, read_env_file
 STAGES = {
     "trends": ("trends", "trends.main", "e2-standard-4"),
     "topic_model": ("topic_model", "topic_model.main", "e2-highmem-4"),
+    # fine-tuning of the MiniLM retrieval encoder (src/embedding-tuner): CPU is enough for the default 20k pairs
+    "embedding": ("embedding_tuner", "embtune.main", "e2-standard-8"),
 }
 
 
@@ -45,7 +48,7 @@ def main() -> int:
     ap.add_argument("--repo", default=get("GAR_REPO", "researchpulse"), help="Artifact Registry repository")
     ap.add_argument("--data-bucket", default=get("DATA_BUCKET"))
     ap.add_argument("--service-account", default="", help="default: trainer-sa@<project>.iam.gserviceaccount.com")
-    ap.add_argument("--machine-type", default="", help="default: e2-standard-4 (trends) / e2-highmem-4 (topic_model)")
+    ap.add_argument("--machine-type", default="", help="default: e2-standard-4 (trends) / e2-highmem-4 (topic_model) / e2-standard-8 (embedding)")
     ap.add_argument("--wandb-secret", default="wandb-api-key",
                     help="Secret Manager secret with the W&B API key ('' = no W&B in the job)")
     ap.add_argument("--wandb-project", default=get("WANDB_PROJECT", "researchpulse"))

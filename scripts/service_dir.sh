@@ -7,6 +7,7 @@ case "$1" in
   trends) echo src/trend-scoring ;;
   rag) echo src/rag-indexer ;;
   api) echo src/api-service ;;
+  embedding_tuner) echo src/embedding-tuner ;;
   frontend) echo src/frontend-app ;;
   *) echo "unknown service: $1" >&2; exit 1 ;;
 esac

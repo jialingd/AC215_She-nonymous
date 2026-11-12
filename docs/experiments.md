@@ -294,6 +294,38 @@ probably too low; tune epochs / hidden size on a validation period next (W&B swe
 5. Limits: 12 trials and one seed per trial; the sweep's learning-rate range (3e-4 – 3e-3) did not include a trial
    at exactly the default 0.001, which was only evaluated in the final comparison.
 
+## Experiment 4 (MS3): fine-tuning the retrieval encoder
+
+**Question.** The explanations in `/api/topics/{id}/explain` are only as good as the papers the retriever finds.
+Does fine-tuning the generic `all-MiniLM-L6-v2` encoder on our own NeurIPS / ICML / ICLR papers improve retrieval,
+in particular for keyword-style queries (the api searches the index with a topic's keywords)?
+
+**Method** (`src/embedding-tuner`, `just train-vertex --stage embedding`). Pairs without labels: (title, abstract)
+for every paper, with half of the training queries replaced by a keyword list made from the title. In-batch-negatives
+contrastive loss (MultipleNegativesRankingLoss), batch 32, AdamW 2e-5, linear warm-up / decay, 1 epoch, max 128 tokens.
+Time-ordered split: train = papers up to 2024, held-out = 2025+ papers; 3,000 held-out papers form the retrieval
+corpus and every held-out query must find its own abstract. Metrics recall@1 / @5 / @10 and MRR, computed with the
+base model first, then with the fine-tuned one, on the same set. Seed 42; snapshot id and git sha in the W&B run.
+
+**Result** (rag snapshot `20261023T064636Z-158194`, 31,088 papers → 12,621 training pairs, 3,000 held-out 2025+
+papers; Vertex AI custom job on e2-standard-8, 394 steps in 15.6 min, final loss 0.12; W&B run
+`embedding_tune-20261023T064636Z-158194`, numbers from `models/embedding/<sid>/metrics.json`):
+
+| query style | model | recall@1 | recall@5 | recall@10 | MRR |
+|---|---|---|---|---|---|
+| title | base | 0.789 | 0.914 | 0.943 | 0.847 |
+| title | fine-tuned | **0.862** | **0.951** | **0.970** | **0.903** |
+| keywords | base | 0.689 | 0.843 | 0.885 | 0.760 |
+| keywords | fine-tuned | **0.778** | **0.897** | **0.929** | **0.834** |
+
+One epoch on our own papers lifts recall@1 by 7 points for title queries and by 9 points for keyword queries, the
+style the api actually uses; the base model is weakest exactly there (0.689), so the fine-tuning helps most where
+it matters. The held-out papers are from years the model never saw in training, so the gain is not memorization.
+
+**Decision.** Keep the fine-tuned model as `models/embedding/<sid>/minilm-ft/` in the bucket. Serving still uses the
+base model (fastembed / ONNX); the next step is an ONNX export of the fine-tuned weights, a rebuild of the Chroma
+index with it, and the same before / after comparison on the api's real topic-keyword queries.
+
 ## Experiment 3: Hacker News AI/ML filter (to run)
 
 **Question.** HN stories are kept only if they are about AI/ML (see [src/data-collector/README.md](../src/data-collector/README.md#hacker-news-collection-logic)). How much does each rule add, and where should the semantic threshold be?

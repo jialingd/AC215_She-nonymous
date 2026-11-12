@@ -12,7 +12,7 @@ export GIT_COMMIT := `git rev-parse --short HEAD 2>/dev/null || echo unknown`
 compose := "docker compose"
 pipeline := "ingestion preprocessing topic_model trends rag"
 # `tested` = services whose tests/ folder is copied into their image (all Python services).
-tested := "ingestion preprocessing topic_model rag trends api"
+tested := "ingestion preprocessing topic_model rag trends api embedding_tuner"
 
 # list all recipes
 default:
@@ -59,6 +59,12 @@ train-vertex *args:
 
 # W&B experiments on one snapshot (local docker): baseline vs logreg with embargo vs LSTM without the HF input.
 # Results: W&B group <sid> + data/experiments/trends_runs/; the served trends/<sid>/ is not touched.
+# fine-tune the MiniLM retrieval encoder on the rag snapshot's papers (local docker, CPU, ~20 min; W&B run
+# embedding_tune-<sid>, output models/embedding/<sid>/). Smoke run: EMBTUNE_MAX_TRAIN_PAIRS=2000 just tune-embedding <sid>
+tune-embedding sid: setup
+    COMPOSE_PROFILES=tuning {{compose}} build embedding_tuner
+    COMPOSE_PROFILES=tuning {{compose}} run --rm --no-deps -e EMBTUNE_MAX_TRAIN_PAIRS -e EMBTUNE_MAX_EVAL_PAPERS -e EMBTUNE_EPOCHS embedding_tuner -m embtune.main --snapshot-id {{sid}}
+
 experiments sid: setup
     {{compose}} build trends
     {{compose}} run --rm --no-deps -e TRENDS_EXPERIMENT=baseline trends -m trends.main --snapshot-id {{sid}}
@@ -110,7 +116,7 @@ reset-data:
 
 # refresh uv.lock for every container
 lock:
-    for s in {{pipeline}} api; do (cd $(bash scripts/service_dir.sh $s) && uv lock); done
+    for s in {{pipeline}} api embedding_tuner; do (cd $(bash scripts/service_dir.sh $s) && uv lock); done
 
 # Tests run in the same image and venv as production (`--no-sync` leaves the image's venv untouched, `--with pytest`
 # adds pytest temporarily). --no-deps: no upstream stages, -T: no TTY (works under cron / CI).
@@ -173,7 +179,7 @@ eval-hn-score:
 # ---- GCP: Artifact Registry (container images) + Cloud Storage (data & model artifacts) ----
 # Settings come from .env: GCP_PROJECT, GCP_REGION, GAR_REPO, DATA_BUCKET. See scripts/README.md.
 
-# build all 7 images and push them to Google Artifact Registry
+# build all 8 images and push them to Google Artifact Registry
 push-images:
     bash scripts/push_images.sh
 
