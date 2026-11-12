@@ -166,7 +166,8 @@ index with a topic's keywords, not with a sentence). The loss is the in-batch-ne
 (MultipleNegativesRankingLoss / InfoNCE, batch 32, AdamW 2e-5, 1 epoch, 22M parameters). The split is time-ordered
 like the rest of the project: train on papers up to 2024, evaluate on 2025+ papers, where every held-out query must
 find its own abstract among 3,000 held-out abstracts (recall@1 / @5 / @10, MRR), measured with the base model first
-and with the fine-tuned model after.
+and with the fine-tuned model after. Result on snapshot `20261023T064636Z-158194` (one epoch, 15.6 min on
+e2-standard-8): keyword-query recall@1 **0.689 → 0.778**, recall@5 0.843 → 0.897; title-query recall@1 0.789 → 0.862.
 
 ```bash
 just train-vertex --stage embedding --snapshot-id <rag sid> --wait       # Vertex AI custom job (e2-standard-8, ~25 min)

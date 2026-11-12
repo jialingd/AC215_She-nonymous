@@ -248,14 +248,20 @@ Time-ordered split: train = papers up to 2024, held-out = 2025+ papers; 3,000 he
 corpus and every held-out query must find its own abstract. Metrics recall@1 / @5 / @10 and MRR, computed with the
 base model first, then with the fine-tuned one, on the same set. Seed 42; snapshot id and git sha in the W&B run.
 
-**Result** (rag snapshot `<sid>`, W&B run `embedding_tune-<sid>`): _to fill in from `models/embedding/<sid>/metrics.json`_
+**Result** (rag snapshot `20261023T064636Z-158194`, 31,088 papers → 12,621 training pairs, 3,000 held-out 2025+
+papers; Vertex AI custom job on e2-standard-8, 394 steps in 15.6 min, final loss 0.12; W&B run
+`embedding_tune-20261023T064636Z-158194`, numbers from `models/embedding/<sid>/metrics.json`):
 
 | query style | model | recall@1 | recall@5 | recall@10 | MRR |
 |---|---|---|---|---|---|
-| title | base | – | – | – | – |
-| title | fine-tuned | – | – | – | – |
-| keywords | base | – | – | – | – |
-| keywords | fine-tuned | – | – | – | – |
+| title | base | 0.789 | 0.914 | 0.943 | 0.847 |
+| title | fine-tuned | **0.862** | **0.951** | **0.970** | **0.903** |
+| keywords | base | 0.689 | 0.843 | 0.885 | 0.760 |
+| keywords | fine-tuned | **0.778** | **0.897** | **0.929** | **0.834** |
+
+One epoch on our own papers lifts recall@1 by 7 points for title queries and by 9 points for keyword queries, the
+style the api actually uses; the base model is weakest exactly there (0.689), so the fine-tuning helps most where
+it matters. The held-out papers are from years the model never saw in training, so the gain is not memorization.
 
 **Decision.** Keep the fine-tuned model as `models/embedding/<sid>/minilm-ft/` in the bucket. Serving still uses the
 base model (fastembed / ONNX); the next step is an ONNX export of the fine-tuned weights, a rebuild of the Chroma

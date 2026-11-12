@@ -320,8 +320,9 @@ def main() -> None:
     zip_path = Path(shutil.make_archive(str(out_dir / MODEL_DIR), "zip", root_dir=model_dir))
     tracker.artifact(zip_path, name="minilm-ft", type="model",
                      metadata={"snapshot_id": snapshot_id, "model_version": MODEL_VERSION, "after": after})
+    url = tracker.url                     # read before finish(), which drops the run
     tracker.finish()
-    log.info("done: %s (%s)", out_dir, "W&B " + tracker.url if tracker.url else "W&B off")
+    log.info("done: %s (%s)", out_dir, "W&B " + url if url else "W&B off")
 
 
 if __name__ == "__main__":
