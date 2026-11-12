@@ -166,7 +166,7 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
       "industry-first" topics (e.g. decision models) that the all-source ranking buries. (A: 1 day, D: 0.5 day)
 - [ ] **Hugging Face articles / blog as a data source** (ingestion: posts with `platform=hf_article`): a discussion
       signal for the second ranking and a "went mainstream" label; also usable as RAG evidence. (B: 0.5–1 day)
-- [ ] **Related topics by correlation**: today `related_topics` is embedding similarity of the topic centroids; add a
+- [ ] **Related topics by correlation**: today `related_topics` is keyword overlap of the c-TF-IDF lists; add a
       model on the topic x day series (correlation of weekly growth, lagged, or a small model predicting a topic's
       growth from others') so the detail page shows "topics that usually move with this one". (A: 1 day)
 - [ ] **Shorter lag for the count features** (30 -> 7 days): volume, authors, share and per-source counts are final on

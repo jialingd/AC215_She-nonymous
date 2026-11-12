@@ -1,16 +1,24 @@
-"""ResearchPulse backend API (app skeleton for MS2).
+"""ResearchPulse backend API (FastAPI; docker compose locally, Cloud Run in MS3).
 
 Serves the pipeline outputs to the frontend:
-  GET  /health                       liveness + which data snapshot is loaded
-  GET  /api/meta                     data versions (snapshot ids + manifests summary)
-  GET  /api/trends?limit=10          Screen 1: ranked emerging-topic cards
+  GET  /health                       liveness + which data snapshot is loaded + whether the watchlist is writable
+  GET  /api/meta                     data versions (snapshot ids + manifests summary) + data freshness (monitoring)
+  GET  /api/trends?limit=10          Screen 1: ranked emerging-topic cards (the LSTM's batch predictions)
   GET  /api/topics/{topic_id}        Screen 2: topic detail (growth curve, posts, papers)
-  GET  /api/topics/{topic_id}/explain  evidence-grounded explanation (retrieval + optional LLM)
-  GET  /api/search?q=...&k=5         RAG retrieval from ChromaDB
-  GET/POST/DELETE /api/watchlist     Screen 3: researcher watchlist (in-memory placeholder)
+  GET  /api/topics/{topic_id}/explain  evidence-grounded explanation (RAG retrieval + Gemini, template fallback)
+  GET  /api/search?q=...&k=5         RAG retrieval from the paper knowledge base
+  GET/POST/DELETE /api/watchlist     Screen 3: researcher watchlist (in-memory; writes are off on the public URL)
 
-With DATA_BUCKET set, the api reads the pipeline outputs from the shared GCS bucket: it checks each stage's
-LATEST pointer in the bucket (at most once a minute) and downloads that snapshot's files into its local cache.
+Design points the code below explains in place:
+  * Predictions are batch: the pipeline writes trends.json, the api only serves it. Nothing is trained or scored
+    per request; the only live model call is Gemini in /explain, and the retriever embeds the query (MiniLM).
+  * Data arrives through the shared GCS bucket, never through a redeploy: with DATA_BUCKET set the api re-reads
+    each stage's LATEST pointer at most once a minute (latest()) and lru_cache(maxsize=1) keyed by snapshot id
+    swaps the data in memory (_load / _retriever).
+  * The same image runs everywhere; only the environment differs (CHROMA_HOST, GOOGLE_CLOUD_PROJECT,
+    WATCHLIST_WRITE, DATA_BUCKET). See src/api-service/README.md for the full table.
+  * Failures degrade instead of 500: an unreachable bucket keeps the cached snapshot, a failed Gemini call
+    returns the template with `llm_error`, stale data is flagged in /api/meta and logged as a WARNING.
 """
 
 from __future__ import annotations
@@ -65,7 +73,9 @@ async def log_requests(request: Request, call_next):
             extra["logging.googleapis.com/trace"] = f"projects/{project}/traces/{trace}"
         level = logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
         log.log(level, "%s %s -> %d in %.0f ms", request.method, request.url.path, status, latency * 1000, extra=extra)
-# in-memory placeholder: shared by all users and lost when the container restarts (per-user storage in MS3)
+# In-memory watchlist: shared by all users and lost on restart, and on Cloud Run each instance has its own copy.
+# Good enough for the demo; persistent per-user storage is in TODO.md. On the public URL writes are disabled
+# (WATCHLIST_WRITE, see require_watchlist_write), so anonymous visitors cannot change what the demo shows.
 WATCHLIST: set[int] = set()
 PLATFORMS = ("hn", "arxiv", "hf")  # per-source columns in trends/topic_daily.parquet
 
@@ -271,6 +281,8 @@ def topic_detail(topic_id: int):
     posts = d["posts"][d["posts"]["topic_id"] == topic_id]
     reps = posts.set_index("post_id").reindex(meta["representative_post_ids"]).dropna(subset=["text"]).reset_index()
     recent = posts.sort_values("created_at", ascending=False).head(10)
+    # related topics = keyword overlap of the c-TF-IDF keyword lists (cheap, explainable); a correlation of the
+    # topics' daily series is the MS4 candidate in TODO.md
     kw = set(meta["keywords"])
     related = sorted(
         ({"topic_id": t, "label": m["label"], "overlap": len(kw & set(m["keywords"]))}
@@ -360,7 +372,8 @@ def explain(topic_id: int, k: int = 5):
     #   3. LLM configured + evidence    -> Gemini, or the template with `llm_error` if the call fails
     # The template is built first so that cases 1 and 3b share it.
     backend = llm_backend()
-    # No LLM configured (default in MS2): a template answer from the trend stats, no network call, "llm": None.
+    # No LLM configured (docker compose without GOOGLE_CLOUD_PROJECT / GEMINI_API_KEY): a template answer from
+    # the trend stats, no network call, "llm": None.
     if backend is None:
         return {"topic_id": topic_id, "query": query, "explanation": "[LLM not configured - placeholder] " + template,
                 "llm": None, "evidence": evidence}
