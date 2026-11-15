@@ -316,6 +316,10 @@ def main() -> None:
     snapshot_id = resolve_snapshot("topics")
     remote.pull(*(f"topics/{snapshot_id}/{f}" for f in ("manifest.json", "doc_topics.parquet", "topics.json")),
                 "warehouse/posts.parquet", "experiments/trends.jsonl")
+    try:  # topic-model embeddings -> topic centroids for related topics (trends/related.py)
+        remote.pull(f"topics/{snapshot_id}/embeddings.npy")
+    except Exception as e:  # noqa: BLE001 - related topics then fall back to keyword overlap
+        log.warning("could not pull topics/%s/embeddings.npy: %s", snapshot_id, e)
     out_dir = (stage_dir("experiments/trends_runs", f"{snapshot_id}__{experiment}") if experiment
                else stage_dir("trends", snapshot_id))
     if experiment:
@@ -389,6 +393,12 @@ def main() -> None:
     payload = {"asof": str(t.date()), "snapshot_id": snapshot_id, "model_version": MODEL_VERSION,
                "ranked_by": ranked_by, "platforms": posts["platform"].value_counts().to_dict(), "topics": ranked}
     (out_dir / "trends.json").write_text(json.dumps(payload, indent=2))
+    # related topics: semantic similarity of the topic centroids + correlation / lead-lag of the daily series
+    # (trends/related.py); served by GET /api/topics/{id}
+    from trends.related import write_related_file
+
+    related = write_related_file(out_dir, daily, topics, t, cfg.get("related"), dt["topic_id"].to_numpy(),
+                                 DATA_ROOT / "topics" / snapshot_id / "embeddings.npy", log)
     if seq is not None:  # the refit-on-all-dates LSTM that produced this ranking
         seq.model.save(out_dir / "lstm.npz", snapshot_id=snapshot_id, model_version=MODEL_VERSION,
                        lookback=seq.lookback, input_platforms=list(seq.platforms),
@@ -413,6 +423,8 @@ def main() -> None:
     m.add_file(out_dir / "topic_daily.parquet", rows=len(daily))
     m.add_file(out_dir / "trends.json", rows=len(ranked))
     m.add_file(out_dir / "backtest.json")
+    if related is not None:
+        m.add_file(out_dir / "related.json", rows=len(related["topics"]))
     if seq is not None:
         m.add_file(out_dir / "lstm.npz")
     m.metrics = {"asof": str(t.date()), "n_ranked_topics": len(ranked), "ranked_by": ranked_by, "backtest": bt}

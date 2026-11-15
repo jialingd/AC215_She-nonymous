@@ -113,6 +113,26 @@ const postHtml = (p) => `<div class="post"><div class="meta">${esc(p.platform)} 
 const LIST_SCREENS = { "#/": "all trends", "#/researcher": "researcher view", "#/search": "search evidence" };
 const lastList = () => sessionStorage.getItem("lastList") || "#/";
 
+// Related topics with the reason each one is related (trends/related.py via the api):
+// similar meaning (topic embeddings), moves together / leads / follows (correlation of the daily series).
+const REASON = {
+  similar_meaning: () => "similar meaning",
+  moves_together: () => "rises & falls together",
+  leads: (r) => `this topic moves ~${r.lag_days}d earlier`,
+  follows: (r) => `moves ~${-r.lag_days}d after it`,
+  shared_keywords: () => "shared keywords",
+};
+function relatedHtml(rows) {
+  if (!rows || !rows.length) return "<span class='muted'>–</span>";
+  return rows.map((r) => {
+    const why = (r.reasons || []).map((k) => `<span class="chip">${esc((REASON[k] || (() => k))(r))}</span>`).join("");
+    const nums = [r.semantic != null ? `sim ${r.semantic.toFixed(2)}` : "", r.correlation != null ? `corr ${r.correlation.toFixed(2)}` : ""]
+      .filter(Boolean).join(" · ");
+    return `<div style="margin-bottom:8px"><a href="#/topic/${r.topic_id}">${esc(r.label)}</a>
+      ${nums ? `<span class="muted small"> ${nums}</span>` : ""}<div class="chips">${why}</div></div>`;
+  }).join("");
+}
+
 async function topicDetail(id) {
   const d = await get(`/api/topics/${id}`);
   const t = d.trend || {};
@@ -139,7 +159,7 @@ async function topicDetail(id) {
         <div class="card" style="margin-top:14px"><h2 style="margin-top:0">Communities</h2>
           ${Object.entries(d.topic.communities).map(([c, n]) => `<div>${esc(c)} <span class="muted small">${n}</span></div>`).join("")}</div>
         <div class="card" style="margin-top:14px"><h2 style="margin-top:0">Related topics</h2>
-          ${d.related_topics.map((r) => `<div><a href="#/topic/${r.topic_id}">${esc(r.label)}</a></div>`).join("") || "<span class='muted'>–</span>"}</div>
+          ${relatedHtml(d.related_topics)}</div>
       </div>
     </div>`;
   try {

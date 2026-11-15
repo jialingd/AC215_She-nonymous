@@ -114,8 +114,43 @@ def _load(snapshot_id: str) -> dict:
     daily = pd.read_parquet(DATA_ROOT / "trends" / snapshot_id / "topic_daily.parquet")
     posts = pd.read_parquet(DATA_ROOT / "warehouse" / "posts.parquet").merge(
         pd.read_parquet(DATA_ROOT / "topics" / snapshot_id / "doc_topics.parquet"), on="post_id")
+    related = _read_related(snapshot_id)  # None for snapshots made before related.json
     log.info("loaded snapshot %s: %d topics, %d posts", snapshot_id, len(topics), len(posts))
-    return {"trends": trends, "topics": topics, "daily": daily, "posts": posts}
+    return {"trends": trends, "topics": topics, "daily": daily, "posts": posts, "related": related}
+
+
+def _read_related(snapshot_id: str) -> dict | None:
+    """trends/<sid>/related.json (semantic + time-series related topics), or None if this snapshot has none."""
+    rel = f"trends/{snapshot_id}/related.json"
+    try:
+        remote.pull(rel)
+    except Exception as e:  # noqa: BLE001 - an older snapshot without the file: use the keyword fallback
+        log.warning("could not pull %s (%s) -> related topics fall back to keyword overlap", rel, e)
+    p = DATA_ROOT / rel
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text())
+    except ValueError as e:
+        log.warning("%s is not valid JSON (%s) -> keyword fallback", rel, e)
+        return None
+
+
+def related_topics(d: dict, topic_id: int, meta: dict, k: int = 5) -> list[dict]:
+    """Related topics of one topic.
+
+    Primary: related.json from the trends stage (trends/related.py): centered cosine of the topics' MiniLM
+    centroids + correlation of the daily share series, with lead-lag; every row says why (`reasons`).
+    Fallback (snapshot made before related.json): shared c-TF-IDF keywords, as in MS3."""
+    rel = d.get("related")
+    if rel and str(topic_id) in rel.get("topics", {}):
+        return [{**r, "method": rel.get("version")} for r in rel["topics"][str(topic_id)][:k]]
+    kw = set(meta["keywords"])
+    rows = sorted(({"topic_id": t, "label": m["label"], "overlap": len(kw & set(m["keywords"])),
+                    "reasons": ["shared_keywords"], "method": "keyword_overlap"}
+                   for t, m in d["topics"].items() if t not in (topic_id, -1)),
+                  key=lambda r: -r["overlap"])[:k]
+    return [r for r in rows if r["overlap"] > 0]
 
 
 def data() -> dict:
@@ -281,13 +316,6 @@ def topic_detail(topic_id: int):
     posts = d["posts"][d["posts"]["topic_id"] == topic_id]
     reps = posts.set_index("post_id").reindex(meta["representative_post_ids"]).dropna(subset=["text"]).reset_index()
     recent = posts.sort_values("created_at", ascending=False).head(10)
-    # related topics = keyword overlap of the c-TF-IDF keyword lists (cheap, explainable); a correlation of the
-    # topics' daily series is the MS4 candidate in TODO.md
-    kw = set(meta["keywords"])
-    related = sorted(
-        ({"topic_id": t, "label": m["label"], "overlap": len(kw & set(m["keywords"]))}
-         for t, m in d["topics"].items() if t not in (topic_id, -1)),
-        key=lambda r: -r["overlap"])[:5]
     return {
         "topic": meta,
         "trend": trend,
@@ -295,7 +323,7 @@ def topic_detail(topic_id: int):
                    **{p: int(getattr(r, p, 0)) for p in PLATFORMS}} for r in series.itertuples()],
         "representative_posts": [post_card(r) for r in reps.itertuples()],
         "recent_posts": [post_card(r) for r in recent.itertuples()],
-        "related_topics": [r for r in related if r["overlap"] > 0],
+        "related_topics": related_topics(d, topic_id, meta),
     }
 
 

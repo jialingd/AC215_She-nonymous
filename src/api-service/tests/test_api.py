@@ -377,3 +377,25 @@ def test_user_flow_dashboard_to_detail_to_explain_to_watchlist(client):
     why = client.get(f"/api/topics/{top['topic_id']}/explain").json()
     assert why["topic_id"] == top["topic_id"] and why["explanation"]
     assert client.post(f"/api/watchlist/{top['topic_id']}").json()["topic_ids"] == [top["topic_id"]]
+
+
+# Related topics from the trends stage's related.json (semantic + time-series signals, with reasons). The
+# fixture snapshot has no related.json, so test_topic_detail_series_posts_and_related covers the keyword fallback.
+def test_topic_detail_uses_related_json_when_present(client, snapshot):
+    import json
+
+    from conftest import SID
+
+    (snapshot / "trends" / SID / "related.json").write_text(json.dumps({
+        "version": "related-v1", "semantic_source": "embedding_centroids", "topics": {
+            "1": [{"topic_id": 2, "label": "robot learning", "score": 0.5, "semantic": 0.1, "correlation": 0.62,
+                   "lag_days": 3, "reasons": ["leads"]},
+                  {"topic_id": 0, "label": "diffusion language models", "score": 0.4, "semantic": 0.6,
+                   "correlation": None, "lag_days": 0, "reasons": ["similar_meaning"]}]}}))
+    api_main._load.cache_clear()
+    rel = client.get("/api/topics/1").json()["related_topics"]
+    assert [r["topic_id"] for r in rel] == [2, 0]  # the stage's order, not keyword overlap
+    assert rel[0]["reasons"] == ["leads"] and rel[0]["lag_days"] == 3 and rel[0]["method"] == "related-v1"
+    # a topic missing from related.json falls back to shared keywords instead of an empty list
+    rel0 = client.get("/api/topics/0").json()["related_topics"]
+    assert [r["topic_id"] for r in rel0] == [1] and rel0[0]["reasons"] == ["shared_keywords"]

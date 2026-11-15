@@ -158,6 +158,18 @@ trends:
     seed: 42
     use_hf: true                # false: LSTM without the Hugging Face input column (ablation)
     min_train_sequences: 200   # below this the LSTM is skipped (and backtest.json says so)
+  related:                   # related topics shown on the topic page (src/trend-scoring/trends/related.py)
+    enabled: true
+    k: 5                     # related topics kept per topic
+    window_days: 120         # history used for the correlation
+    smooth_days: 7           # rolling sum before the share (removes the weekday cycle)
+    max_lag_days: 14         # lead-lag search range
+    lag_margin: 0.05         # a lagged correlation must beat the same-day one by this to report a lead
+    min_window_posts: 20     # fewer posts in the window -> no correlation for that topic
+    weight_semantic: 0.6     # score = 0.6 * semantic + 0.4 * correlation (both clipped at 0)
+    weight_correlation: 0.4
+    min_semantic: 0.35       # "similar meaning" (centered cosine of the topic centroids)
+    min_correlation: 0.3     # "moves together" / "leads" / "follows"
 
 rag:
   # Knowledge base for evidence-grounded explanations = research PAPERS (not the daily trend data):
