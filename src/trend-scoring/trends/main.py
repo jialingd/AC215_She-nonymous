@@ -393,6 +393,19 @@ def main() -> None:
     payload = {"asof": str(t.date()), "snapshot_id": snapshot_id, "model_version": MODEL_VERSION,
                "ranked_by": ranked_by, "platforms": posts["platform"].value_counts().to_dict(), "topics": ranked}
     (out_dir / "trends.json").write_text(json.dumps(payload, indent=2))
+    # model monitoring (trends/monitoring.py): input drift vs the training period, prediction drift vs the previous
+    # run, realized precision@k of earlier rankings whose 7-day outcome is now known. Alerts are WARNING lines
+    # "model monitoring: ..." (Cloud Monitoring alert, scripts/setup_alerts.sh). Not for experiment runs.
+    monitoring = None
+    if not experiment:
+        from trends.monitoring import run_monitoring
+
+        monitoring = run_monitoring(
+            out_dir, DATA_ROOT / "monitoring", snapshot_id, t, f, ranked, ranked_by, posts, bt, cfg, FEATURES,
+            features_at=lambda d: features_at(daily, core_posts(posts), d, cfg["short_window"], cfg["long_window"]),
+            label_at=lambda d: future_label(daily, d, cfg["short_window"], cfg["growth_label_ratio"],
+                                            cfg["min_topic_posts"]),
+            log=log, tracker=tracker, pull=remote.pull, push=remote.push)
     # related topics: semantic similarity of the topic centroids + correlation / lead-lag of the daily series
     # (trends/related.py); served by GET /api/topics/{id}
     from trends.related import write_related_file
@@ -423,11 +436,18 @@ def main() -> None:
     m.add_file(out_dir / "topic_daily.parquet", rows=len(daily))
     m.add_file(out_dir / "trends.json", rows=len(ranked))
     m.add_file(out_dir / "backtest.json")
+    if monitoring is not None:
+        m.add_file(out_dir / "monitoring.json")
     if related is not None:
         m.add_file(out_dir / "related.json", rows=len(related["topics"]))
     if seq is not None:
         m.add_file(out_dir / "lstm.npz")
     m.metrics = {"asof": str(t.date()), "n_ranked_topics": len(ranked), "ranked_by": ranked_by, "backtest": bt}
+    if monitoring is not None:
+        m.metrics["monitoring"] = {"status": monitoring["status"], "alerts": monitoring["alerts"],
+                                   "max_feature_psi": monitoring["feature_drift"]["max_psi"],
+                                   "score_psi": monitoring["prediction_drift"]["psi"],
+                                   "realized": monitoring["realized"]}
     write_manifest(m)
     set_latest("trends", snapshot_id)
     remote.push(f"trends/{snapshot_id}", "experiments/trends.jsonl", "trends/LATEST")

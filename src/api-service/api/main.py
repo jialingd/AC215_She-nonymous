@@ -253,9 +253,30 @@ def meta():
         except HTTPException:
             out[stage] = None
     out["freshness"] = freshness(out)
+    out["model_monitoring"] = model_monitoring(out)
     return out
 
 
+def model_monitoring(stages: dict) -> dict | None:
+    """trends/<sid>/monitoring.json of the served snapshot (trends/monitoring.py): input drift, prediction drift,
+    realized precision@k. Never raises. Each alert is logged again as a WARNING "model monitoring: ..." so the
+    Cloud Monitoring policy also fires from the api (scripts/setup_alerts.sh)."""
+    tr = stages.get("trends")
+    if not tr:
+        return None
+    rel = f"trends/{tr['snapshot_id']}/monitoring.json"
+    try:
+        remote.pull(rel)
+        m = json.loads((DATA_ROOT / rel).read_text())
+    except Exception:  # noqa: BLE001 - snapshot from before monitoring, or unreadable: no section, no error
+        return None
+    for alert in m.get("alerts", []):
+        log.warning("model monitoring: %s (snapshot %s)", alert, tr["snapshot_id"])
+    fd, pd_ = m.get("feature_drift") or {}, m.get("prediction_drift") or {}
+    return {"status": m.get("status"), "alerts": m.get("alerts", []), "thresholds": m.get("thresholds"),
+            "feature_psi": fd.get("psi"), "max_feature_psi": fd.get("max_psi"), "drifted_features": fd.get("alert"),
+            "score_psi": pd_.get("psi"), "realized": m.get("realized"),
+            "realized_history": m.get("realized_history", [])}
 STALE_AFTER_HOURS = float(os.environ.get("STALE_AFTER_HOURS", "36"))  # nightly run + slack
 
 

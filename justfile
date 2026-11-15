@@ -217,6 +217,11 @@ smoke-cloud:
 cloud-logs *args:
     set -a; . ./.env; set +a; gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="researchpulse-api" AND jsonPayload.stage="api"' --project="$GCP_PROJECT" --limit=20 --format='value(timestamp,severity,jsonPayload.message)' {{args}}
 
+# Cloud Monitoring alerts (MS4): e-mail on api errors, stale data, model monitoring warnings and
+# failing uptime checks; ALERT_EMAIL in .env (scripts/setup_alerts.sh, safe to re-run)
+setup-alerts:
+    bash scripts/setup_alerts.sh
+
 # ---- Nightly data run (MS3): Cloud Scheduler -> Workflows -> Cloud Run Jobs ingestion, then preprocessing ----
 # Training stays on demand (just pipeline-vertex). Details and required IAM: scripts/deploy_nightly.sh
 

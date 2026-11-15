@@ -399,3 +399,27 @@ def test_topic_detail_uses_related_json_when_present(client, snapshot):
     # a topic missing from related.json falls back to shared keywords instead of an empty list
     rel0 = client.get("/api/topics/0").json()["related_topics"]
     assert [r["topic_id"] for r in rel0] == [1] and rel0[0]["reasons"] == ["shared_keywords"]
+
+
+# /api/meta model_monitoring: read from trends/<sid>/monitoring.json (written by the trends stage); every alert is
+# logged again as a WARNING "model monitoring: ..." so the Cloud Monitoring policy can fire from the api.
+def test_meta_reports_model_monitoring_and_logs_alerts(client, snapshot, caplog):
+    import json
+    import logging
+
+    from conftest import SID
+
+    body = client.get("/api/meta").json()
+    assert body["model_monitoring"] is None  # snapshot without monitoring.json: no section, no error
+    (snapshot / "trends" / SID / "monitoring.json").write_text(json.dumps({
+        "status": "warning", "alerts": ["input drift: feature log_growth PSI 0.41 > 0.25"],
+        "thresholds": {"psi_alert": 0.25},
+        "feature_drift": {"psi": {"log_growth": 0.41}, "max_psi": 0.41, "alert": ["log_growth"]},
+        "prediction_drift": {"psi": 0.05},
+        "realized": {"prediction_asof": "2026-10-10", "precision_at_k": 0.6, "base_rate": 0.2},
+        "realized_history": [{"prediction_asof": "2026-10-10", "precision_at_k": 0.6}]}))
+    with caplog.at_level(logging.WARNING):
+        mm = client.get("/api/meta").json()["model_monitoring"]
+    assert mm["status"] == "warning" and mm["drifted_features"] == ["log_growth"] and mm["score_psi"] == 0.05
+    assert mm["realized"]["precision_at_k"] == 0.6
+    assert any("model monitoring: input drift" in r.getMessage() for r in caplog.records)

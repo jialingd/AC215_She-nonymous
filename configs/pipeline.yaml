@@ -158,6 +158,13 @@ trends:
     seed: 42
     use_hf: true                # false: LSTM without the Hugging Face input column (ablation)
     min_train_sequences: 200   # below this the LSTM is skipped (and backtest.json says so)
+  monitoring:                     # model monitoring (src/trend-scoring/trends/monitoring.py), served in /api/meta
+    enabled: true
+    psi_alert: 0.25               # PSI above this = large shift -> alert (input features, prediction scores)
+    psi_watch: 0.10               # moderate shift: reported, no alert
+    min_realized_precision: 0.30  # realized precision@k of a served ranking below this -> alert (base rate ~0.2)
+    min_mapped_topics: 3          # fewer of its top-k topics found again today -> no verdict
+    min_mapped_share: 0.5         # share of an old topic's posts that must sit in one current topic to match it
   related:                   # related topics shown on the topic page (src/trend-scoring/trends/related.py)
     enabled: true
     k: 5                     # related topics kept per topic

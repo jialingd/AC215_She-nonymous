@@ -79,3 +79,28 @@ just cloud-logs                 # last 20 api log lines
 
 No alerting policy (Cloud Monitoring could notify on `severity>=ERROR` or on the freshness WARNING); no
 uptime check; no per-user watchlist persistence (the watchlist is read-only on the public URL). See `TODO.md`.
+
+
+## Model monitoring and alerts (MS4)
+
+**Model monitoring** (`src/trend-scoring/trends/monitoring.py`, runs at the end of every trends stage, output
+`trends/<sid>/monitoring.json`, served by `GET /api/meta` as `model_monitoring`, W&B summary `monitoring/*`):
+
+| Check | What | Alert when |
+|---|---|---|
+| Input drift | PSI of each LSTM / logreg feature: training period (backtest train dates, weekly) vs the latest day | any feature PSI > 0.25 |
+| Prediction drift | PSI of this run's trend scores vs the previous run's (`monitoring/predictions.jsonl`) | PSI > 0.25 |
+| Realized precision@5 | every run stores its top-5 topics; once 7 days of data exist after that as-of date, the real label (grew >= 1.3x) is computed. Topic ids change between topic-model runs, so each stored topic is matched to the current topic holding most of its member posts | precision@5 < 0.30 with >= 3 topics matched (base rate ~0.2) |
+
+Thresholds: `configs/pipeline.yaml` -> `trends.monitoring`. Each alert is a WARNING line starting with
+`model monitoring:` (from the Vertex AI job, and again from the api whenever `/api/meta` is read).
+
+**Alerts** (`just setup-alerts`, `scripts/setup_alerts.sh`, e-mail to `ALERT_EMAIL`):
+
+| Policy | Source |
+|---|---|
+| ResearchPulse: api errors | log metric `researchpulse_api_errors`: api severity >= ERROR |
+| ResearchPulse: data freshness | log metric `researchpulse_data_freshness`: api WARNING "data is stale" / "warehouse ... is newer" |
+| ResearchPulse: model monitoring | log metric `researchpulse_model_monitoring`: WARNING "model monitoring:" (Vertex AI jobs + api) |
+| ResearchPulse: researchpulse-api-health failing | uptime check `GET /health` every 15 min from 3 regions |
+| ResearchPulse: researchpulse-frontend failing | uptime check `GET /` every 15 min |
