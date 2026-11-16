@@ -105,8 +105,25 @@ async function dashboard() {
 }
 
 // ---------------------------------------------------------------- Screen 2
-const postHtml = (p) => `<div class="post"><div class="meta">${esc(p.platform)} · ${esc(p.community)} · ${esc((p.created_at || p.day || "").slice(0, 10))}
-  ${p.score != null ? `· ▲${p.score}` : ""} ${p.similarity != null ? `· sim ${p.similarity}` : ""} ${p.url ? `· <a href="${esc(p.url)}" target="_blank">source</a>` : ""}</div>${esc(p.text)}</div>`;
+// Evidence papers (rag chunks) carry a title. Conference papers only have a year: the rag stage stores
+// <year>-01-01 as the day, so that placeholder date is hidden (the community already says e.g. "ICML 2026").
+// Social posts (created_at) render as before.
+const isPaper = (p) => Boolean(p.title) && p.created_at == null && (p.platform === "conference" || p.platform === "arxiv");
+const yearOnly = (p) => isPaper(p) && /^\d{4}-01-01$/.test(p.day || "");
+const postDate = (p) => (yearOnly(p) ? "" : (p.created_at || p.day || "").slice(0, 10));
+function postText(p) {
+  let t = String(p.text ?? "");
+  // chunk 0 is "<title>. <abstract>": drop the title there, it is shown above; later chunks start mid-abstract
+  if (isPaper(p) && t.startsWith(p.title + ". ")) t = t.slice(p.title.length + 2);
+  return (isPaper(p) && p.chunk_index > 0 ? "… " : "") + t;
+}
+const postHtml = (p) => {
+  const link = (inner) => (p.url ? `<a href="${esc(p.url)}" target="_blank">${inner}</a>` : inner);
+  const title = isPaper(p) ? `<div style="margin-bottom:4px"><b>${link(esc(p.title))}</b></div>` : "";
+  const meta = [esc(p.platform), esc(p.community), esc(postDate(p))].filter((x) => x).join(" · ");
+  return `<div class="post">${title}<div class="meta">${meta}
+${p.score == null || isPaper(p) ? "" : `· ▲${p.score}`} ${p.similarity == null ? "" : `· sim ${p.similarity}`} ${p.url ? `· <a href="${esc(p.url)}" target="_blank">source</a>` : ""}</div>${esc(postText(p))}</div>`;
+};
 
 // the list screen the topic was opened from (dashboard, researcher view or search): the back link returns there
 // and the nav keeps that tab highlighted. Kept in sessionStorage so a reload of the topic page remembers it.
@@ -166,7 +183,7 @@ async function topicDetail(id) {
     // fetched after the page is rendered: /explain may wait on retrieval and Gemini, so it must not block the page
     const e = await get(`/api/topics/${id}/explain?k=4`);
     document.getElementById("explain").outerHTML =
-      `<div class="explain">${esc(e.explanation)}</div><div class="small muted" style="margin:8px 0">retrieval query: “${esc(e.query)}” · LLM: ${esc(e.llm || "not configured")}</div>${e.evidence.map(postHtml).join("")}`;
+      `<div class="explain">${esc(e.explanation)}</div><div class="small muted" style="margin:8px 0">retrieval query: “${esc(e.query)}” · LLM: ${e.llm ? esc(e.llm) : e.llm_error ? `unavailable (${esc(e.llm_error)})` : "not configured"}</div>${e.evidence.map(postHtml).join("")}`;
   } catch (err) {
     document.getElementById("explain").innerHTML = `<span class="err">explanation unavailable: ${esc(err.message)}</span>`;
   }
