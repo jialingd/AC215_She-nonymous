@@ -11,5 +11,5 @@ select = ["E4", "E7", "E9", "F"]
 ignore = ["E731", "E741"]
 
 [lint.per-file-ignores]
-# pytest fixtures are imported by name and look unused / redefined
-"**/tests/**" = ["F401", "F811"]
+# pytest fixtures are imported by name and look unused / redefined; short setup lines use `;`
+"**/tests/**" = ["F401", "F811", "E701", "E702"]
