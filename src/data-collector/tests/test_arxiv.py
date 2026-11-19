@@ -96,7 +96,7 @@ def test_collect_needs_imported_history(tmp_path):
 # A failed day is not marked done (an empty day is), so the next run fetches only that day.
 def test_collect_incremental_and_stops_on_failure(tmp_path):
     arxiv.mark_done([d.isoformat() for d in arxiv.day_range(date(2023, 9, 1), date(2026, 9, 1))], tmp_path)
-    d2, d3, d4 = date(2026, 9, 2), date(2026, 9, 3), date(2026, 9, 4)
+    d2, _d3, d4 = date(2026, 9, 2), date(2026, 9, 3), date(2026, 9, 4)
     client = FakeClient({d2: [entry("2609.00002", "2026-09-02T08:00:00Z")], d4: [entry("2609.00004", "2026-09-04T08:00:00Z")]},
                         fail={d4})
     cfg = {"start_date": "2023-09-01", "window_end_days_ago": 30}
