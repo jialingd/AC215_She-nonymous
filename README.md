@@ -1,6 +1,8 @@
 # ResearchPulse: Early Detection of Emerging AI/ML Research Trends
 
-**AC215 Milestone 3: Integration and Deployment** · Haoyang Yu, Esther Li, Bernice Yuan, Jialing Deng
+**AC215 Milestone 4: Design & Development** · Haoyang Yu, Esther Li, Bernice Yuan, Jialing Deng
+
+[![CI](https://github.com/jialingd/AC215_She-nonymous/actions/workflows/ci.yml/badge.svg?branch=milestone4)](https://github.com/jialingd/AC215_She-nonymous/actions/workflows/ci.yml)
 
 ResearchPulse collects public AI/ML activity from Hacker News, arXiv and Hugging Face. It groups the documents into
 semantic topics and ranks the topics that are small now but likely to grow, using an LSTM trained on every topic's
@@ -53,6 +55,7 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 
 ## Contents
 
+- [Milestone 4: CI, lint, tests](#milestone-4)
 - [MS3 at a glance: requirement → where](#ms3-at-a-glance-requirement--where)
 - [Changes from Milestone 2](#changes-from-milestone-2)
 - [1. Reproduce training: W&B + Vertex AI custom job](#1-reproduce-training-wb--vertex-ai-custom-job)
@@ -65,6 +68,106 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 - [8. Repository layout](#8-repository-layout) · [9. Local quick start](#9-local-quick-start-docker-compose) ·
   [10. Data versioning](#10-data-versioning) · [11. Models](#11-models-and-experiments) · [12. RAG](#12-rag-pipeline-llm-track) ·
   [13. Responsible data use](#13-responsible-data-use)
+
+## Milestone 4
+
+MS4 makes the project deployment-ready: the whole application runs locally with one command, and every push and pull request is built, linted and tested automatically by GitHub Actions. Continuous deployment (deploy-on-merge) is part of MS5, so the CI pipeline has no deploy job.
+
+### MS4 at a glance: requirement → where
+
+| MS4 requirement | What we built | Where |
+|---|---|---|
+| App design document | wireframes + user flows, solution and technical architecture, data flow, sequence diagram, API contract, code organization | `docs/architecture.md` (TODO: wireframes, data flow diagram, sequence diagram) |
+| APIs | FastAPI, 7 endpoints, Swagger at `/docs` | `src/api-service/`, [§4](#4-use-the-api-endpoints-and-example-calls) |
+| Frontend connected to the API | dashboard → topic detail (P(grow), growth curve, Gemini explanation with cited papers) → researcher view, evidence search; error and empty states (TODO: loading indicators) | `src/frontend-app/` |
+| Frontend ↔ API end to end | screenshot / demo | TODO: `docs/evidence/screenshots/ms4_*.png` |
+| Containerized, one command | `just run` (= `docker compose up --build`): pipeline + chromadb + api + frontend | `docker-compose.yml`, [MS4 local quick start](#ms4-local-quick-start) |
+| CI: build | every image is built with `docker compose build` on every push / PR | `.github/workflows/ci.yml` (job `build`) |
+| CI: lint | ruff (Python, whole repo) + ESLint (frontend) | `ruff.toml`, `src/frontend-app/eslint.config.mjs`, job `lint` |
+| CI: tests | unit + integration + system tests of every container, KFP compile test | job `test`, `test-ml-workflow` |
+| Coverage ≥ 50 % | pytest-cov on every container; the api job fails below 50 % | `.coveragerc`, job `test` (summary table on each run) |
+| Test documentation | tools, test types, how to run them locally | [MS4 tests](#ms4-tests-and-coverage) |
+
+### Changes from Milestone 3
+
+| Area | Change | Where |
+|---|---|---|
+| CI | GitHub Actions workflow on every push and pull request: lint → build images + run tests, coverage report per container, test and coverage reports uploaded as run artifacts | `.github/workflows/ci.yml` |
+| Lint | ruff for all Python code (pyflakes, pycodestyle errors, import order), ESLint 9 for `app.js` | `ruff.toml`, `src/frontend-app/{package.json,eslint.config.mjs}` |
+| Coverage | pytest-cov with a shared config; 50 % gate on the api | `.coveragerc`, `just cov` |
+| justfile | `just lint`, `just lint-fix`, `just cov` | `justfile` |
+
+### CI pipeline
+
+```
+push / pull request
+      │
+      ▼
+    lint ─────────┬──► build   (7 jobs in parallel: ingestion, preprocessing, topic_model, trends, rag, api, frontend)
+ (ruff, ESLint)   │
+                  ├──► test    (7 jobs in parallel, one per container: pytest + coverage; api must reach 50 %)
+                  │
+                  └──► test-ml-workflow (the Vertex AI pipeline compiles)
+```
+
+| Job | What it runs | Fails when |
+|---|---|---|
+| `lint` | `ruff check .` (rules in `ruff.toml`), `eslint .` in `src/frontend-app` | any ruff finding, any ESLint error (unused variables are warnings only) |
+| `build` | `docker compose build <service>` with `.env` copied from `.env.example` | a Dockerfile or `uv sync --locked` fails |
+| `test` | `uv run --locked --with pytest --with pytest-cov pytest tests --cov=<package>` in each container's folder, same venv as `just test-local` | a test fails, or the api's coverage is below 50 % |
+| `test-ml-workflow` | `pytest` in `src/ml-workflow` | the KFP pipeline does not compile |
+
+Results: the **Actions** tab of the repository. Each run's summary page shows one coverage table per container; `coverage.xml` and `junit.xml` are attached to the run as artifacts. The badge at the top shows the state of the `milestone4` branch.
+
+CI needs no secrets: the tests never reach the GCS bucket or Gemini (they build a tiny snapshot in a temporary folder and use a stand-in for the bucket and the LLM), and the images are built from `.env.example`.
+
+TODO (screenshot): `docs/evidence/screenshots/ms4_ci_run.png` (a green run with all jobs) and `ms4_ci_coverage.png` (the coverage summary).
+
+### MS4 tests and coverage
+
+Tools: **pytest** (all Python containers), **pytest-cov / coverage.py** (coverage), FastAPI's **TestClient** (api integration and system tests), **ruff** and **ESLint** (lint), `scripts/smoke_test.sh` (curl checks against a running stack).
+
+| Type | What | Example |
+|---|---|---|
+| unit | one function on in-memory inputs, in every container | label construction, confidence scaling, text cleaning, author hashing |
+| integration | several parts together: files on disk, a bucket stand-in, the embedded Chroma index | rag export → api opens the embedded index |
+| system | the REST API over a full tiny snapshot, following the user flow | dashboard → topic detail → explain → watchlist |
+| pipeline | the KFP pipeline compiles | `src/ml-workflow` |
+| smoke | every endpoint of the running stack + the app + the app→api proxy | `just smoke`, `just smoke-cloud` |
+
+Coverage (api, from the latest CI run): TODO `xx %` (gate: 50 %).
+
+Run them yourself:
+
+```bash
+just lint            # ruff + ESLint (needs uv and Node 20)
+just lint-fix        # let ruff / ESLint fix what they can
+just test-local      # all unit / integration / system tests, each container in its own uv venv
+just test            # the same tests inside the Docker images
+just cov             # api tests with the coverage report (fails below 50 %)
+just test -m system  # only the system tests
+just smoke           # smoke test against the stack started by `just run`
+
+# one container by hand, with coverage
+cd src/api-service
+uv run --locked --with pytest --with pytest-cov pytest tests --cov=api --cov-config=../../.coveragerc --cov-report=term-missing
+```
+
+### MS4 local quick start
+
+```bash
+git clone <repo> researchpulse && cd researchpulse && git checkout milestone4
+just setup     # creates .env from .env.example and secrets/
+just run       # ONE command: builds all images, runs the pipeline, starts chromadb + api + frontend
+```
+
+| Component | Local URL |
+|---|---|
+| Web app | http://localhost:8080 |
+| API (Swagger) | http://localhost:8000/docs |
+| ChromaDB | http://localhost:8001/api/v2/heartbeat |
+
+`just app` starts only chromadb + api + frontend on data that is already there; `just stop` stops everything.
 
 ## MS3 at a glance: requirement → where
 

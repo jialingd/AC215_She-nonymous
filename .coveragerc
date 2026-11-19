@@ -1,0 +1,14 @@
+# Coverage settings shared by every container's tests (pytest --cov-config=<repo>/.coveragerc).
+# The package to measure is chosen per container with --cov=<package> (see ci.yml and `just cov`).
+[run]
+branch = true
+omit =
+    */tests/*
+    */__main__.py
+
+[report]
+show_missing = true
+skip_empty = true
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:

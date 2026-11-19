@@ -26,3 +26,10 @@ src/ml-workflow/researchpulse_pipeline.yaml
 # local archives / patches (never commit)
 *.zip
 *.patch
+
+# MS4: lint / test tooling output
+**/node_modules/
+.ruff_cache/
+.coverage
+coverage.xml
+junit.xml

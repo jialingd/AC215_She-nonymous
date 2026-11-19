@@ -249,3 +249,19 @@ gcs-pull:
 # open the EDA notebook (notebooks/eda.ipynb) in Jupyter; run the pipeline first (it reads data/)
 notebook:
     cd notebooks && uv run --with jupyterlab --with pandas --with pyarrow --with matplotlib --with scikit-learn --with pyyaml jupyter lab eda.ipynb
+
+# ---- MS4: lint + coverage (same commands as .github/workflows/ci.yml) ----
+
+# lint Python (ruff, rules in ruff.toml) and the frontend JS (ESLint, rules in src/frontend-app/eslint.config.mjs)
+lint:
+    uvx ruff@0.8.4 check .
+    cd src/frontend-app && npm install --no-audit --no-fund --silent && npx eslint .
+
+# fix what ruff / ESLint can fix automatically, then run `just lint` again
+lint-fix:
+    uvx ruff@0.8.4 check . --fix
+    cd src/frontend-app && npm install --no-audit --no-fund --silent && npx eslint . --fix
+
+# api tests with a coverage report; fails below 50 % (the CI gate)
+cov *args:
+    cd src/api-service && uv run --locked --with pytest --with pytest-cov pytest -q tests --cov=api --cov-config=../../.coveragerc --cov-report=term-missing --cov-fail-under=50 {{args}}
