@@ -265,3 +265,7 @@ lint-fix:
 # api tests with a coverage report; fails below 50 % (the CI gate)
 cov *args:
     cd src/api-service && uv run --locked --with pytest --with pytest-cov pytest -q tests --cov=api --cov-config=../../.coveragerc --cov-report=term-missing --cov-fail-under=50 {{args}}
+
+# frontend end-to-end tests (Playwright) on the tiny test snapshot: api + frontend container + Chromium (scripts/e2e.sh)
+e2e *args:
+    bash scripts/e2e.sh {{args}}

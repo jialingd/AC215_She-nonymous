@@ -1,13 +1,15 @@
 {
   "name": "researchpulse-frontend",
   "private": true,
-  "description": "Dev tooling for the static frontend (linting only; nginx serves the files as they are).",
+  "description": "Dev tooling for the static frontend: ESLint and the Playwright end-to-end tests (nginx serves the files as they are).",
   "scripts": {
     "lint": "eslint .",
-    "lint:fix": "eslint . --fix"
+    "lint:fix": "eslint . --fix",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "9.17.0",
+    "@playwright/test": "1.49.1",
     "eslint": "9.17.0",
     "globals": "15.14.0"
   }
