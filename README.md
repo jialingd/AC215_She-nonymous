@@ -135,7 +135,7 @@ Tools: **pytest** (all Python containers), **pytest-cov / coverage.py** (coverag
 | pipeline | the KFP pipeline compiles | `src/ml-workflow` |
 | smoke | every endpoint of the running stack + the app + the app→api proxy | `just smoke`, `just smoke-cloud` |
 
-Coverage (api, from the latest CI run): TODO `xx %` (gate: 50 %).
+Coverage from the CI run on 2026-11-19 (gate: 50 % on the api): **api 92 %** (`api/main.py`: 267 statements, 20 missed), ingestion 54 %, preprocessing 44 %. The full table for every container is on each CI run's summary page.
 
 Run them yourself:
 
