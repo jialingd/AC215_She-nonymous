@@ -79,12 +79,12 @@ MS4 makes the project deployment-ready: the whole application runs locally with 
 |---|---|---|
 | App design document | wireframes + user flows, solution and technical architecture, data flow, sequence diagram, API contract, code organization | `docs/architecture.md` (TODO: wireframes, data flow diagram, sequence diagram) |
 | APIs | FastAPI, 7 endpoints, Swagger at `/docs` | `src/api-service/`, [§4](#4-use-the-api-endpoints-and-example-calls) |
-| Frontend connected to the API | dashboard → topic detail (P(grow), growth curve, Gemini explanation with cited papers) → researcher view, evidence search; error and empty states (TODO: loading indicators) | `src/frontend-app/` |
+| Frontend connected to the API | dashboard → topic detail (P(grow), growth curve, Gemini explanation with cited papers) → researcher view, evidence search; loading, error and empty states (covered by the `e2e` browser tests) | `src/frontend-app/` |
 | Frontend ↔ API end to end | screenshot / demo | TODO: `docs/evidence/screenshots/ms4_*.png` |
 | Containerized, one command | `just run` (= `docker compose up --build`): pipeline + chromadb + api + frontend | `docker-compose.yml`, [MS4 local quick start](#ms4-local-quick-start) |
 | CI: build | every image is built with `docker compose build` on every push / PR | `.github/workflows/ci.yml` (job `build`) |
 | CI: lint | ruff (Python, whole repo) + ESLint (frontend) | `ruff.toml`, `src/frontend-app/eslint.config.mjs`, job `lint` |
-| CI: tests | unit + integration + system tests of every container, KFP compile test | job `test`, `test-ml-workflow` |
+| CI: tests | unit + integration + system tests of every container, KFP compile test, frontend end-to-end tests in a real browser (Playwright) | job `test`, `test-ml-workflow`, `e2e` |
 | Coverage ≥ 50 % | pytest-cov on every container; the api job fails below 50 % | `.coveragerc`, job `test` (summary table on each run) |
 | Test documentation | tools, test types, how to run them locally | [MS4 tests](#ms4-tests-and-coverage) |
 
@@ -95,7 +95,8 @@ MS4 makes the project deployment-ready: the whole application runs locally with 
 | CI | GitHub Actions workflow on every push and pull request: lint → build images + run tests, coverage report per container, test and coverage reports uploaded as run artifacts | `.github/workflows/ci.yml` |
 | Lint | ruff for all Python code (pyflakes, pycodestyle errors, import order), ESLint 9 for `app.js` | `ruff.toml`, `src/frontend-app/{package.json,eslint.config.mjs}` |
 | Coverage | pytest-cov with a shared config; 50 % gate on the api | `.coveragerc`, `just cov` |
-| justfile | `just lint`, `just lint-fix`, `just cov` | `justfile` |
+| Frontend E2E | 7 Playwright tests in Chromium against the real api (on the test snapshot) behind the real frontend image: dashboard, user flow dashboard → topic → explanation → back, navigation and search, loading / error / empty states | `src/frontend-app/e2e/`, `scripts/e2e.sh`, `just e2e` |
+| justfile | `just lint`, `just lint-fix`, `just cov`, `just e2e` | `justfile` |
 
 ### CI pipeline
 
@@ -107,7 +108,9 @@ push / pull request
  (ruff, ESLint)   │
                   ├──► test    (7 jobs in parallel, one per container: pytest + coverage; api must reach 50 %)
                   │
-                  └──► test-ml-workflow (the Vertex AI pipeline compiles)
+                  ├──► test-ml-workflow (the Vertex AI pipeline compiles)
+                  │
+                  └──► e2e     (api + frontend image on the test snapshot, Playwright in Chromium)
 ```
 
 | Job | What it runs | Fails when |
@@ -116,6 +119,7 @@ push / pull request
 | `build` | `docker compose build <service>` with `.env` copied from `.env.example` | a Dockerfile or `uv sync --locked` fails |
 | `test` | `uv run --locked --with pytest --with pytest-cov pytest tests --cov=<package>` in each container's folder, same venv as `just test-local` | a test fails, or the api's coverage is below 50 % |
 | `test-ml-workflow` | `pytest` in `src/ml-workflow` | the KFP pipeline does not compile |
+| `e2e` | `scripts/e2e.sh`: test snapshot → api (uvicorn) → frontend image (nginx) → Playwright in Chromium; HTML report attached to the run | a browser test fails, or the api / frontend does not start |
 
 Results: the **Actions** tab of the repository. Each run's summary page shows one coverage table per container; `coverage.xml` and `junit.xml` are attached to the run as artifacts. The badge at the top shows the state of the `milestone4` branch.
 
@@ -125,7 +129,7 @@ TODO (screenshot): `docs/evidence/screenshots/ms4_ci_run.png` (a green run with 
 
 ### MS4 tests and coverage
 
-Tools: **pytest** (all Python containers), **pytest-cov / coverage.py** (coverage), FastAPI's **TestClient** (api integration and system tests), **ruff** and **ESLint** (lint), `scripts/smoke_test.sh` (curl checks against a running stack).
+Tools: **pytest** (all Python containers), **pytest-cov / coverage.py** (coverage), FastAPI's **TestClient** (api integration and system tests), **Playwright** (frontend end-to-end tests in Chromium), **ruff** and **ESLint** (lint), `scripts/smoke_test.sh` (curl checks against a running stack).
 
 | Type | What | Example |
 |---|---|---|
@@ -134,6 +138,7 @@ Tools: **pytest** (all Python containers), **pytest-cov / coverage.py** (coverag
 | system | the REST API over a full tiny snapshot, following the user flow | dashboard → topic detail → explain → watchlist |
 | pipeline | the KFP pipeline compiles | `src/ml-workflow` |
 | smoke | every endpoint of the running stack + the app + the app→api proxy | `just smoke`, `just smoke-cloud` |
+| e2e (frontend) | a real browser through the frontend container and the real api on the test snapshot: dashboard, dashboard → topic → explanation → back, researcher view and search, loading / error / empty states (error and empty answers are injected in the browser) | `just e2e` (`src/frontend-app/e2e/app.spec.mjs`) |
 
 Coverage from the CI run on 2026-11-19 (gate: 50 % on the api): **api 92 %** (`api/main.py`: 267 statements, 20 missed), ingestion 54 %, preprocessing 44 %. The full table for every container is on each CI run's summary page.
 
@@ -147,6 +152,7 @@ just test            # the same tests inside the Docker images
 just cov             # api tests with the coverage report (fails below 50 %)
 just test -m system  # only the system tests
 just smoke           # smoke test against the stack started by `just run`
+just e2e             # frontend end-to-end tests: api + frontend container on the test snapshot + Playwright (docker, Node 20)
 
 # one container by hand, with coverage
 cd src/api-service
