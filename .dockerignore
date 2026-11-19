@@ -30,3 +30,10 @@ docs/
 notebooks/
 *.md
 !src/**/README.md
+
+# MS4: lint / test tooling output
+**/node_modules/
+.ruff_cache/
+.coverage
+coverage.xml
+junit.xml

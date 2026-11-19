@@ -14,7 +14,10 @@ Run (pandas + pyarrow; e.g. inside the rag image):
   docker compose run --rm --no-deps -v $PWD:/repo -w /repo --entrypoint python rag \\
       scripts/clean_conference_papers.py path/to/conference_papers.csv
 """
-import argparse, html, json, re
+import argparse
+import html
+import json
+import re
 from pathlib import Path
 import pandas as pd
 

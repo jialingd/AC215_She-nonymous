@@ -1,0 +1,15 @@
+# Ruff (Python linter) for the whole repo: `just lint` locally, the lint job in .github/workflows/ci.yml in CI.
+# Rules: pyflakes (F: unused imports / variables, undefined names) + pycodestyle errors (E4, E7, E9).
+# `just lint-fix` fixes most findings automatically.
+line-length = 120
+target-version = "py310"
+extend-exclude = ["notebooks", "data", "**/node_modules"]
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+# lambda assignments and short names like `l` are common in our data code
+ignore = ["E731", "E741"]
+
+[lint.per-file-ignores]
+# pytest fixtures are imported by name and look unused / redefined; short setup lines use `;`
+"**/tests/**" = ["F401", "F811", "E701", "E702"]

@@ -1,0 +1,140 @@
+# ResearchPulse CI (MS4): on every push and pull request
+#
+#   lint ──┬── build (one job per image, docker compose build)
+#          └── test  (one job per container: unit + integration + system tests, coverage report)
+#
+# No deploy job: continuous deployment (Pulumi / deploy-on-merge) is MS5.
+# The tests never reach the GCS bucket or Gemini, so CI needs no secrets.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# a new push to the same branch cancels the run that is still going
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------- lint
+  lint:
+    name: Lint (ruff + ESLint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+
+      # Python: rules and excludes in ruff.toml at the repo root
+      - name: ruff
+        run: uvx ruff@0.8.4 check . --output-format=github
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # Frontend: rules in src/frontend-app/eslint.config.mjs
+      - name: ESLint
+        working-directory: src/frontend-app
+        run: |
+          npm install --no-audit --no-fund
+          npx eslint .
+
+  # ---------------------------------------------------------------- build
+  build:
+    name: Build image (${{ matrix.service }})
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [ingestion, preprocessing, topic_model, trends, rag, api, frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      # docker-compose.yml reads env_file .env; the template has no secrets
+      - name: Create .env from the template
+        run: cp .env.example .env && mkdir -p data/logs secrets
+
+      - name: docker compose build
+        env:
+          GIT_COMMIT: ${{ github.sha }}
+        run: docker compose build ${{ matrix.service }}
+
+  # ---------------------------------------------------------------- test
+  test:
+    name: Test (${{ matrix.service }})
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # api: the coverage gate (>= 50 %) applies here
+          - { service: api,             dir: src/api-service,     cov: api,          min: 50 }
+          - { service: ingestion,       dir: src/data-collector,  cov: ingestion,    min: 0 }
+          - { service: preprocessing,   dir: src/data-processor,  cov: preprocessing, min: 0 }
+          - { service: topic_model,     dir: src/model-training,  cov: topic_model,  min: 0 }
+          - { service: trends,          dir: src/trend-scoring,   cov: trends,       min: 0 }
+          - { service: rag,             dir: src/rag-indexer,     cov: rag,          min: 0 }
+          - { service: embedding_tuner, dir: src/embedding-tuner, cov: embtune,      min: 0 }
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "src/**/uv.lock"
+
+      # same command as `just test-local`, plus pytest-cov; unit + integration + system tests all run
+      - name: pytest with coverage
+        run: >
+          uv run --locked --with pytest --with pytest-cov
+          pytest -q tests
+          --cov=${{ matrix.cov }}
+          --cov-config=${{ github.workspace }}/.coveragerc
+          --cov-report=term-missing
+          --cov-report=xml:coverage.xml
+          --junitxml=junit.xml
+          --cov-fail-under=${{ matrix.min }}
+
+      # coverage table on the run's summary page
+      - name: Coverage summary
+        if: always()
+        run: |
+          echo "### Coverage: ${{ matrix.service }}" >> "$GITHUB_STEP_SUMMARY"
+          uv run --locked --with pytest-cov coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-${{ matrix.service }}
+          path: |
+            ${{ matrix.dir }}/coverage.xml
+            ${{ matrix.dir }}/junit.xml
+          if-no-files-found: ignore
+
+  # KFP pipeline compiles (no GCP call)
+  test-ml-workflow:
+    name: Test (ml-workflow)
+    needs: lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/ml-workflow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv run --with pytest pytest -q
