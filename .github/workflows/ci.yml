@@ -1,7 +1,8 @@
 # ResearchPulse CI (MS4): on every push and pull request
 #
 #   lint ──┬── build (one job per image, docker compose build)
-#          └── test  (one job per container: unit + integration + system tests, coverage report)
+#          ├── test  (one job per container: unit + integration + system tests, coverage report)
+#          └── e2e   (api + frontend container on the test snapshot, Playwright in Chromium)
 #
 # No deploy job: continuous deployment (Pulumi / deploy-on-merge) is MS5.
 # The tests never reach the GCS bucket or Gemini, so CI needs no secrets.
@@ -138,3 +139,34 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv run --with pytest pytest -q
+
+  # ---------------------------------------------------------------- e2e
+  # Frontend end-to-end: the real api serves the tiny test snapshot, the real frontend image proxies to it, and
+  # Playwright clicks through the screens (scripts/e2e.sh, the same as `just e2e` locally).
+  e2e:
+    name: E2E (frontend + api, Playwright)
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "src/**/uv.lock"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: api + frontend + Playwright
+        run: bash scripts/e2e.sh
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: src/frontend-app/playwright-report
+          if-no-files-found: ignore
