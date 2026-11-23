@@ -47,7 +47,7 @@ gcloud run deploy researchpulse-api \
   --project="$GCP_PROJECT" --region="$GCP_REGION" \
   --image="$IMAGE" \
   --service-account="$API_SA" \
-  $AUTH_FLAG --min-instances=0 --max-instances=2 \
+  $AUTH_FLAG --min-instances="${API_MIN_INSTANCES:-0}" --cpu-boost --max-instances=2 \
   --cpu=2 --memory="${API_MEMORY:-4Gi}" --concurrency=4 --timeout=300 \
   --set-env-vars="DATA_BUCKET=${DATA_BUCKET},GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-$GCP_PROJECT},GOOGLE_CLOUD_LOCATION=${GOOGLE_CLOUD_LOCATION:-global},GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash}"
 

@@ -33,6 +33,7 @@ notebooks/
 
 # MS4: lint / test tooling output
 **/node_modules/
+**/dist/
 .ruff_cache/
 .coverage
 coverage.xml

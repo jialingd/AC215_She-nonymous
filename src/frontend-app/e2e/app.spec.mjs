@@ -12,6 +12,7 @@ async function rankedTopics(request) {
   return topics;
 }
 
+// ---------------------------------------------------------------- dashboard, topic, researcher, evidence search
 test("dashboard shows the ranked topics served by the api", async ({ page, request }) => {
   const topics = await rankedTopics(request);
   await page.goto("/");
@@ -84,4 +85,139 @@ test("empty state: no topics to show", async ({ page }) => {
   );
   await page.goto("/");
   await expect(page.getByText("No topics in this area.")).toBeVisible();
+});
+
+// ---------------------------------------------------------------- explore a term (/api/posts/search)
+// The test snapshot has no embeddings.npy, so the api matches the exact phrase only: "VLM" is in two HN posts
+// ("Show HN: tiny VLM on a phone", "VLMs at the edge"), both in the topic "small vision language models".
+test("user flow: explore a term -> weekly curve -> the topic it belongs to", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Explore a term" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Explore a term");
+
+  await page.locator("#pq").fill("VLM");
+  await page.locator("#pgo").click();
+  await expect(page).toHaveURL(/#\/explore\?q=VLM$/);
+  await expect(page.locator(".lead")).toContainText("2 matching posts", { timeout: 30_000 });
+  await expect(page.getByTestId("post-trend-chart").locator("svg").first()).toBeVisible();
+  await expect(page.locator("#pres .post")).toHaveCount(2);
+
+  // switch the chart to raw counts: the legend names the sources
+  await page.locator("#pmetric").selectOption("mentions");
+  await expect(page.getByTestId("post-trend-chart")).toContainText("Hacker News");
+
+  await page.getByRole("link", { name: "small vision language models" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("small vision language models");
+  await page.getByRole("link", { name: /^←/ }).click();
+  await expect(page).toHaveURL(/#\/explore$/);
+});
+
+test("explore: example chip and a term nobody mentions (empty state)", async ({ page }) => {
+  await page.goto("/#/explore");
+  await page.getByRole("button", { name: "decision models" }).click();
+  await expect(page).toHaveURL(/q=decision\+models/);
+  await expect(page.locator(".lead")).toHaveText("No posts mention “decision models”.", { timeout: 30_000 });
+  await expect(page.getByTestId("post-trend-chart")).toHaveCount(0);
+});
+
+test("explore: loading and error states", async ({ page }) => {
+  let fail = false;
+  await page.route("**/api/posts/search**", async (route) => {
+    if (fail) return route.fulfill({ status: 500, body: "index not loaded" });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return route.continue();
+  });
+  await page.goto("/#/explore?q=robots");
+  await expect(page.locator("#pres")).toContainText("Searching posts…");
+  await expect(page.locator(".lead")).toBeVisible({ timeout: 30_000 });
+
+  fail = true;
+  await page.locator("#pq").fill("policy learning");
+  await page.locator("#pgo").click();
+  await expect(page.locator("#pres .err")).toContainText("Search failed: 500");
+});
+
+test("explore: a query shorter than 3 characters is not sent", async ({ page }) => {
+  await page.goto("/#/explore");
+  await page.locator("#pq").fill("ab");
+  await expect(page.locator("#pgo")).toBeDisabled();
+  await expect(page.getByText("Type at least 3 characters.")).toBeVisible();
+});
+
+// ---------------------------------------------------------------- assistant (chat widget, POST /api/chat)
+// The e2e api has no LLM configured, so the assistant answers in its rule-based mode: it still calls the same
+// tools and streams the same events, which is what these tests check end to end through nginx.
+test("assistant: open, ask about a term, see the curve card, open it in Explore", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#chat-toggle").click();
+  const panel = page.locator("#chat-panel");
+  await expect(panel).toBeVisible();
+
+  await page.locator("#chat-input").fill("How is VLM trending?");
+  await page.locator("#chat-input").press("Enter");
+  await expect(panel.locator(".chat-msg.user")).toHaveText("How is VLM trending?");
+  await expect(panel.locator(".chat-tool")).toContainText("Searching all posts for “VLM”");
+  await expect(panel.getByTestId("chat-card-post-trend").locator("svg").first()).toBeVisible({ timeout: 30_000 });
+  await expect(panel.locator(".chat-text")).toContainText("2 posts mention “VLM”");
+  await expect(panel).toContainText("basic mode (no LLM)");
+
+  await panel.getByRole("link", { name: "Open in Explore →" }).click();
+  await expect(page).toHaveURL(/#\/explore\?q=VLM$/);
+  await expect(page.locator(".lead")).toContainText("2 matching posts");
+  await expect(panel).toBeVisible(); // the conversation stays open across pages
+});
+
+test("assistant: suggestion on the dashboard -> topic links in the answer", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  await page.goto("/");
+  await page.locator("#chat-toggle").click();
+  await page.getByRole("button", { name: "What is trending this week?" }).click();
+  const card = page.getByTestId("chat-card-topics");
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await card.getByRole("link", { name: top.label }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(top.label);
+});
+
+test("assistant: on a topic page, 'why is this topic rising?' uses that topic", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  await page.goto(`/#/topic/${top.topic_id}`);
+  await page.locator("#chat-toggle").click();
+  await page.getByRole("button", { name: "Why is this topic rising?" }).click();
+  await expect(page.getByTestId("chat-card-topic")).toContainText(top.label, { timeout: 30_000 });
+  await expect(page.locator("#chat-panel .chat-text")).toContainText(top.label);
+});
+
+test("assistant: error state with retry, and new chat clears the conversation", async ({ page }) => {
+  let fail = true;
+  await page.route("**/api/chat", (route) =>
+    fail ? route.fulfill({ status: 503, body: "No 'trends' data yet" }) : route.continue());
+  await page.goto("/");
+  await page.locator("#chat-toggle").click();
+  await page.locator("#chat-input").fill("How is VLM trending?");
+  await page.locator("#chat-send").click();
+  await expect(page.locator(".chat-error")).toContainText("Something went wrong: 503");
+
+  fail = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.locator("#chat-panel .chat-text")).toContainText("2 posts mention", { timeout: 30_000 });
+  await expect(page.locator("#chat-panel .chat-msg.user")).toHaveCount(1);
+
+  await page.getByRole("button", { name: "New chat" }).click();
+  await expect(page.locator("#chat-panel .chat-msg")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "What is trending this week?" })).toBeVisible();
+});
+
+test("assistant: the answer streams in (typing indicator while waiting)", async ({ page }) => {
+  await page.route("**/api/chat", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await route.continue();
+  });
+  await page.goto("/");
+  await page.locator("#chat-toggle").click();
+  await page.locator("#chat-input").fill("What is trending this week?");
+  await page.locator("#chat-input").press("Enter");
+  await expect(page.locator(".chat-typing")).toBeVisible();
+  await expect(page.locator("#chat-stop")).toBeVisible();
+  await expect(page.getByTestId("chat-card-topics")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("#chat-send")).toBeVisible();
 });

@@ -487,6 +487,21 @@ def remove_watch(topic_id: int):
     return get_watchlist()
 
 
+# --------------------------------------------------------------------------- MS4: post search, assistant, warm-up
+# Routers of the MS4 modules. Included at the end: they read latest() / _load() / post_card() / retrieve() from
+# this module at call time.
+from api.post_search import router as post_search_router  # noqa: E402
+
+app.include_router(post_search_router)
+from api import warmup  # noqa: E402
+from api.chat import router as chat_router  # noqa: E402
+
+app.include_router(chat_router)  # POST /api/chat: the assistant (api/chat.py)
+app.include_router(warmup.router)  # GET /api/warmup: warm-up progress
+# the first request starts the warm-up; requests wait for the data they need instead of loading it twice
+app.middleware("http")(warmup.wait_until_ready)
+
+
 def main() -> None:
     import uvicorn
 

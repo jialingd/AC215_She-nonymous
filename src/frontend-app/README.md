@@ -1,45 +1,53 @@
-# frontend: web app
+# frontend – ResearchPulse web app (React)
 
-Static single-page app (HTML + vanilla JS + CSS) served by **nginx**. It implements the three screens from
-the MS1 mock-up against the real backend, plus an evidence-search page.
+Single-page app in **React 18 + React Router (hash routes) + Recharts**, built with **Vite** into static files that
+**nginx** serves (`Dockerfile`, multi-stage). nginx also proxies `/api`, `/health`, `/docs`, `/openapi.json` to the
+FastAPI service, so the browser talks to one origin and the api needs no CORS (`nginx.conf.template`).
 
-| Screen | What it shows | API calls |
+| Route | Screen | API calls |
 |---|---|---|
-| 1. Emerging trends dashboard | topic cards ranked by the LSTM: P(grow) (LSTM probability that the topic grows ≥ 1.3× next week), rule score, 7-day volume, week-over-week change, sources, 28-day sparkline; which model ranked the list; research-area filter | `/api/trends` |
-| 2. Topic detail | P(grow), growth curve by source (community activity: Hacker News / Hugging Face vs arXiv papers), *why is it rising* (papers retrieved from the knowledge base + optional LLM), representative posts, arXiv papers, communities, related topics | `/api/topics/{id}`, `/api/topics/{id}/explain` |
-| 3. Researcher view | the same ranking with the persona's research area first, watchlist | `/api/trends`, `/api/watchlist` |
-| Search evidence | raw RAG retrieval for any query | `/api/search` |
+| `#/` | Emerging trends: ranked topic cards, research-area filter | `/api/trends?limit=50` |
+| `#/topic/:id` | Topic detail: growth curve, "why is it rising?" (RAG + Gemini), posts, related topics | `/api/topics/{id}`, `/api/topics/{id}/explain` |
+| `#/explore?q=…` | **Explore a term (MS4)**: any phrase → weekly mention curve over every warehouse post, example posts, which topics the matches sit in | `/api/posts/search` |
+| `#/researcher` | Persona re-ranking + watchlist | `/api/trends`, `/api/watchlist`, `/health` |
+| `#/search` | Evidence search in the conference-paper knowledge base | `/api/search` |
 
-## Files
+On every page, the round button in the bottom-right corner opens the **assistant** (MS4): a chat that answers with
+the trend data and the paper base and shows charts / topic links / papers as cards (`POST /api/chat`, streamed;
+see `docs/assistant.md`).
 
-| File | Role |
-|---|---|
-| `index.html` | page shell and navigation |
-| `app.js` | routing between screens, fetch calls, rendering |
-| `styles.css` | styling |
-| `nginx.conf.template` | serves the files and proxies `/api/`, `/docs`, `/openapi.json`, `/health` to `$API_UPSTREAM` (default `http://api:8000`, on Cloud Run the api service URL); listens on `$PORT` (80 locally, 8080 on Cloud Run). The nginx image renders the template at start-up |
-| `Dockerfile` | `nginx:1.27-alpine` + the files above |
+Every screen has a loading state (after 4 s it explains that the server may be waking up), an error state (`Could not load data: <status>`) and an empty state.
 
-Because nginx proxies `/api`, the browser only talks to one origin (no CORS setup needed).
+## Code layout
+
+```
+index.html              Vite entry, mounts #root
+vite.config.mjs         build (dist/), dev server + proxy to the api, Vitest settings
+src/main.jsx            React root + HashRouter
+src/App.jsx             header / nav (defined once), routes, footer
+src/api.js              get() / qs() / useApi(): every backend call
+src/lib/format.js       pure helpers (formatting, binning, area filter, trend sentence) + format.test.js, chat.test.js (Vitest)
+src/lib/session.js      sessionStorage helpers (filter, persona, last query, back link)
+src/components/         TrendCard, Charts (SVG sparkline + growth bars), PostTrendChart (Recharts), Common, LoadError
+src/pages/              Dashboard, TopicDetail, Explore, Researcher, SearchEvidence
+src/chat/               ChatWidget (button + panel), useChat (conversation + streaming), ChatCards
+src/lib/sse.js          Server-Sent Events parser for fetch streams; src/lib/markdown.js  safe Markdown subset
+e2e/app.spec.mjs        Playwright end-to-end tests (real api on the test snapshot behind the real nginx image)
+```
 
 ## Run
 
 ```bash
-docker compose up -d frontend     # http://localhost:8080 (FRONTEND_PORT to change)
+just run                      # whole stack in docker compose -> http://localhost:8080
+# or, while developing the UI (hot reload), against an api on :8000 (e.g. `just app`):
+cd src/frontend-app && npm install && npm run dev      # http://localhost:5173
+API_UPSTREAM=https://researchpulse-api-....run.app npm run dev   # against the deployed api
 ```
 
-On the GCP VM, open port 8080 to your IP or use an SSH tunnel (see [`docs/setup_vm.md`](../../docs/setup_vm.md)).
-
-## Cloud Run (MS3)
+## Test and lint
 
 ```bash
-just push-images            # builds linux/amd64 images and pushes them to Artifact Registry (tag = git sha)
-just deploy-frontend        # Cloud Run service researchpulse-frontend, API_UPSTREAM = the deployed api's URL
+npm run lint         # ESLint 9 + react + react-hooks rules (CI: lint job)
+npm run test:unit    # Vitest, src/**/*.test.js (CI: lint job)
+just e2e             # Playwright in Chromium: 16 tests incl. Explore and the assistant (CI: e2e job)
 ```
-
-Settings and the reasoning are in [`scripts/deploy_frontend.sh`](../../scripts/deploy_frontend.sh). The only
-difference from the local container is the environment: Cloud Run sets `PORT=8080` and the script sets
-`API_UPSTREAM=https://researchpulse-api-....run.app`, which nginx proxies with SNI (`proxy_ssl_server_name on`).
-On the public URL the watchlist is read-only (`WATCHLIST_WRITE` unset on the api), so the add/remove buttons are
-disabled. Check a deployment with `just smoke-cloud` (the smoke test against both public URLs).
-

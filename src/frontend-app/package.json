@@ -1,16 +1,32 @@
 {
   "name": "researchpulse-frontend",
   "private": true,
-  "description": "Dev tooling for the static frontend: ESLint and the Playwright end-to-end tests (nginx serves the files as they are).",
+  "type": "module",
+  "description": "ResearchPulse web app: React (Vite) single-page app, built to static files that nginx serves (Dockerfile).",
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "test:unit": "vitest run",
     "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-router-dom": "6.28.0",
+    "recharts": "2.13.3"
   },
   "devDependencies": {
     "@eslint/js": "9.17.0",
     "@playwright/test": "1.49.1",
+    "@vitejs/plugin-react": "4.3.4",
     "eslint": "9.17.0",
-    "globals": "15.14.0"
+    "eslint-plugin-react": "7.37.2",
+    "eslint-plugin-react-hooks": "5.1.0",
+    "globals": "15.14.0",
+    "vite": "5.4.11",
+    "vitest": "2.1.8"
   }
 }
