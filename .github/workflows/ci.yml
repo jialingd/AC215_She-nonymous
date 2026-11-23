@@ -45,6 +45,7 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx eslint .
+          npm run test:unit   # Vitest: frontend unit tests (src/**/*.test.js)
 
   # ---------------------------------------------------------------- build
   build:
