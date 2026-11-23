@@ -130,7 +130,9 @@ def client(monkeypatch, snapshot):
     c = _make_client(monkeypatch, snapshot)
     yield c
     api_main._load.cache_clear()
-    api_main._retriever.cache_clear()
+    # a test may monkeypatch _retriever with a plain function (no lru_cache)
+    if hasattr(api_main._retriever, "cache_clear"):
+        api_main._retriever.cache_clear()
     api_main.WATCHLIST.clear()
 
 
