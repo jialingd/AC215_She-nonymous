@@ -14,7 +14,7 @@ ResearchPulse answers one question for researchers: *which AI/ML topics are stil
 and why?* To answer it the app needs to:
 
 1. collect public AI/ML activity every day: **Hacker News** discussion (AI/ML stories), **arXiv** papers,
-   and **Hugging Face** (Daily Papers as an attention signal; models and datasets are implemented but switched off for MS2 and to be turned on in MS3),
+   and **Hugging Face** (Daily Papers as an attention signal; models and datasets are implemented but stay switched off: the API can only page newest-first and they were noisy in the EDA, see TODO.md),
 2. clean it and group the documents into topics,
 3. predict which topics are about to grow, with an **LSTM** trained on every topic's daily history
    (compared against simpler baselines in a backtest),

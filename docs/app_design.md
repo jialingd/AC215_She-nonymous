@@ -91,7 +91,7 @@ Layout: desktop browsers are the target; the pages use a responsive grid, so the
 
 ### 1.4 Screenshots of the running app (MS4)
 
-Taken from the stack started with `just run` (http://localhost:8080), in `evidence/screenshots/`:
+Taken on 2026-11-30 from the deployed app on Cloud Run (researchpulse-frontend), in `evidence/screenshots/`:
 
 | Shows | File |
 |---|---|
