@@ -388,6 +388,9 @@ other scorers do not depend on the seed and are identical in every repeat):
    nearly all their points in the first day or two, so this should be rare; measure it once the refresh runs, by
    comparing the T-7 and T-30 points of the same stories in `hackernews_engagement.jsonl`.
 
+Raw outputs of all nine runs (`backtest.json`, logs, `summary.csv`):
+[evidence/lag_ablation_20261116T033031Z-81340a/](evidence/lag_ablation_20261116T033031Z-81340a/).
+
 **Decision.** Count lag 7 days with the engagement refresh at 30 days (`configs/pipeline.yaml`: every source
 `window_end_days_ago: 7`, `hackernews.engagement_refresh_days_ago: 30`), `MODEL_VERSION` `trends-lstm-v0.6`. The
 first nightly run after the switch catches up the 23 days between the two lags (`max_days_per_run` caps arXiv and

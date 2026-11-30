@@ -74,8 +74,11 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 MS4 makes the project **deployment-ready**: the whole application runs locally with one command, and every push and
 pull request is built, linted and tested automatically by GitHub Actions. On the product side the frontend moved to
 **React**, and the app gained an **assistant** (a chat that uses the api as tools), **post search** for any term, and a
-**warm-up** for Cloud Run cold starts. Continuous deployment (deploy-on-merge) is part of MS5, so the CI pipeline has
-no deploy job.
+**warm-up** for Cloud Run cold starts. On the data side, every source is now collected **7 days after posting
+instead of 30** (HN points / comments are fetched again at 30 days), so the ranking is 23 days fresher at no cost in
+precision ([Experiment 5](docs/experiments.md#experiment-5-ms5-count-lag-7--14--30-days)). Continuous deployment (deploy-on-merge) is part of MS5, so the CI
+pipeline has no deploy job, and the nightly jobs keep running the currently deployed images (30-day lag) until the
+next deploy.
 
 ### MS4 at a glance: requirement → where
 
@@ -104,8 +107,9 @@ no deploy job.
 | Post search | any term → weekly mention curve over every warehouse post, reusing the topic model's embeddings (semantic + exact-phrase match) | `src/api-service/api/post_search.py`, screen `#/explore`, [docs/post_search.md](docs/post_search.md) |
 | Cold starts | the first request starts a background warm-up (parallel, chunked downloads); requests wait for the step they need instead of loading it twice; `--cpu-boost` | `src/api-service/api/warmup.py`, [docs/cold_start.md](docs/cold_start.md) |
 | Frontend tests | Vitest unit tests (`src/lib/*.test.js`) and 16 Playwright tests in Chromium against the real api (on the test snapshot) behind the real frontend image: main flow, navigation, explore, assistant, loading / error / empty states | `src/frontend-app/e2e/`, `scripts/e2e.sh`, `just e2e` |
+| Data lag | every source is collected **7 days** after posting instead of 30: which stories exist, and so every count (volume, authors, share, per-source counts), is final on the posting day. Only HN points / comments keep growing, so a second pass fetches them again at 30 days and updates the stories already in the warehouse (`hackernews_engagement.jsonl`); the models read engagement only once it is final (the last 23 days are masked). Backtest over 3 seeds: LSTM precision@5 0.705 (lag 30) vs **0.709** (lag 7), logreg 0.583 → 0.605. Code is in; the nightly jobs switch with the next image deploy | `configs/pipeline.yaml`, `src/data-collector/ingestion/sources/hackernews.py` (`refresh_engagement`), `src/data-processor/preprocessing/main.py`, `src/trend-scoring/trends/main.py`, [Experiment 5](docs/experiments.md#experiment-5-ms5-count-lag-7--14--30-days), [evidence](docs/evidence/lag_ablation_20261116T033031Z-81340a/) |
 | Design document | MS4 application design document | [docs/app_design.md](docs/app_design.md) |
-| justfile | `just lint`, `just lint-fix`, `just cov`, `just e2e` | `justfile` |
+| justfile | `just lint`, `just lint-fix`, `just cov`, `just e2e`, `just lag-ablation <sid>` | `justfile` |
 
 ### CI pipeline
 
@@ -558,6 +562,9 @@ All screenshots are in [docs/evidence/screenshots/](docs/evidence/screenshots/).
 | Cloud Run metrics: instances, billable time, CPU, memory | [ms3_cloud_run_metrics_resources.png](docs/evidence/screenshots/ms3_cloud_run_metrics_resources.png) |
 | MS2: app, Swagger, VM, bucket, Artifact Registry | `01_…` – `08_…` in the same folder |
 
+Other evidence: the raw backtests of the count-lag comparison (lag 30 / 14 / 7 × 3 LSTM seeds: `backtest.json`, logs,
+`summary.csv`) are in [docs/evidence/lag_ablation_20261116T033031Z-81340a/](docs/evidence/lag_ablation_20261116T033031Z-81340a/) ([Experiment 5](docs/experiments.md#experiment-5-ms5-count-lag-7--14--30-days)).
+
 ![W&B sweep: validation precision@5 per trial, parameter importance](docs/evidence/screenshots/ms3_wandb_lstm_sweep.png)
 
 ![W&B: LSTM training loss per epoch](docs/evidence/screenshots/ms3_wandb_lstm_loss.png)
@@ -669,6 +676,10 @@ gs://unique-voice-511517-b8-researchpulse-data/data/
 - **Evaluation:** time-ordered backtest with a 7-day embargo; metric precision@5. Latest result (snapshot
   `20261023T064636Z-158194`, tracked in W&B): **LSTM 0.674**, logreg 0.572, engagement 0.222, popularity 0.138, with
   a base rate of 0.195.
+- **Count lag 7 vs 30 days (MS5):** collecting 7 days after posting, with HN engagement refreshed at 30 days and read
+  only once final, keeps LSTM precision@5 the same (0.709 ± 0.014 vs 0.705 ± 0.014 over 3 seeds, snapshot
+  `20261116T033031Z-81340a`) and lifts logreg from 0.583 to 0.605, while the ranking is 23 days fresher. See
+  [Experiment 5](docs/experiments.md#experiment-5-ms5-count-lag-7--14--30-days).
 - **Hyperparameter tuning (MS3):** a W&B sweep (12 trials, scored on a separate validation period) did not beat
   the defaults on the held-out test period (precision@5 0.728 default vs 0.713 tuned), so `configs/pipeline.yaml`
   keeps the defaults; 40 / 60 epochs overfit. See [Experiment 2c](docs/experiments.md#experiment-2c-ms3-lstm-hyperparameter-tuning-with-a-wb-sweep).
