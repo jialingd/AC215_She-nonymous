@@ -35,15 +35,15 @@ One collector module per source in `ingestion/sources/`; each yields records in 
 
 | Source | Status | What |
 |---|---|---|
-| Hacker News | ✅ implemented | **stories only** (no comment texts) from **2023-09-01 (`start_date`) up to 30 days ago**, kept if they pass the AI/ML filter (link to an AI venue / lab or any `*.ai` site, link to an AI/ML arXiv paper, AI/ML keyword in title or URL, or semantically close to AI/ML); **day-relative popularity tiers** (top 5 % and 75–95th percentile all kept, lower 75 % sampled at 20 % with weight 5); fetched nightly and incrementally (`just deploy-nightly`) |
-| arXiv | ✅ implemented | every cs.AI or cs.LG paper by the day of its first version; history 2023-09-01 → 2026-09-01 imported once from a CSV (`just import-arxiv`), then nightly the day that has just turned 30 days old (`data/state/arxiv_days.json`) |
-| Hugging Face | ✅ implemented for MS2: Daily Papers only (`kinds: [paper]`); history 2023-09-01 → the 30-day lag boundary imported once from the backfill (`just import-huggingface`), then nightly the day that has just turned 30 days old (`data/state/huggingface_days.json`). Models / datasets are implemented but off until MS3 | one request per day to `/api/daily_papers` (+ a few keyword searches). An **attention signal, not topic volume**: the papers are already arXiv papers, so `trends` counts them only in the `hf` / `hf_upvotes` columns and `topic_model` leaves them out of its fit |
+| Hacker News | ✅ implemented | **stories only** (no comment texts) from **2023-09-01 (`start_date`) up to 7 days ago** (points / comments fetched again at 30 days), kept if they pass the AI/ML filter (link to an AI venue / lab or any `*.ai` site, link to an AI/ML arXiv paper, AI/ML keyword in title or URL, or semantically close to AI/ML); **day-relative popularity tiers** (top 5 % and 75–95th percentile all kept, lower 75 % sampled at 20 % with weight 5); fetched nightly and incrementally (`just deploy-nightly`) |
+| arXiv | ✅ implemented | every cs.AI or cs.LG paper by the day of its first version; history 2023-09-01 → 2026-09-01 imported once from a CSV (`just import-arxiv`), then nightly the day that has just turned 7 days old (`data/state/arxiv_days.json`) |
+| Hugging Face | ✅ implemented for MS2: Daily Papers only (`kinds: [paper]`); history 2023-09-01 → the lag boundary imported once from the backfill (`just import-huggingface`), then nightly the day that has just turned 7 days old (`data/state/huggingface_days.json`). Models / datasets are implemented but off until MS3 | one request per day to `/api/daily_papers` (+ a few keyword searches). An **attention signal, not topic volume**: the papers are already arXiv papers, so `trends` counts them only in the `hf` / `hf_upvotes` columns and `topic_model` leaves them out of its fit |
 
 - **Modes** (`INGESTION_MODE` or `ingestion.mode`):
   - `auto`: run every enabled source; a collector that is not written yet, or that fails, is logged and skipped
   - `api`: same, but stop with an error on the first failing source
 - Rows are deduplicated by ID within a snapshot. The days already collected are stored per source in
-  `data/state/{hackernews,arxiv,huggingface}_days.json`, so a nightly run only fetches the day that has just turned 30 days old.
+  `data/state/{hackernews,arxiv,huggingface}_days.json`, so a nightly run only fetches the day that has just turned 7 days old (MS5; 30 days until MS4), plus the HN engagement refresh of the day that has just turned 30 days old.
 
 ### 2. preprocessing (`src/data-processor`)
 

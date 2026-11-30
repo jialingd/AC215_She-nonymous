@@ -4,7 +4,10 @@
 """Unit tests for the trends container (run inside it: `just test`)."""
 import pandas as pd
 
-from trends.main import FEATURES, core_posts, daily_table, features_at, future_label, precision_at_k
+import pytest
+
+from trends.main import (FEATURES, apply_env_overrides, core_posts, daily_table, features_at, future_label,
+                         precision_at_k, unsettled_engagement_days)
 
 
 # A topic whose next-week volume triples is labelled 1, a flat one 0; precision@1 of the right ranking is 1.
@@ -68,3 +71,45 @@ def test_features_ignore_hf_rows_and_core_posts_drops_them():
     f_base = features_at(daily_table(_posts(base)), _posts(base), t, 7, 14)
     pd.testing.assert_frame_equal(f_hf[FEATURES], f_base[FEATURES])
     assert f_hf.loc[0, "cross_platform"] == 0.0  # hf + arxiv is not "cross-platform"
+
+
+# Engagement that is not final yet (the last eng_lag days) never reaches the engagement features, while every
+# count (volume, authors, communities) still uses the data up to the as-of date.
+def test_engagement_features_use_only_final_days():
+    days = [f"2026-10-{d:02d}" for d in range(1, 31)]
+    rows = [(f"h{i}", "hn", 0, d, f"u{i}", 10) for i, d in enumerate(days)]
+    t = pd.Timestamp("2026-10-30", tz="UTC")
+    base = _posts(rows)
+    spiked = _posts(rows[:-3] + [(f"x{i}", "hn", 0, d, f"v{i}", 10_000) for i, d in enumerate(days[-3:])])
+    f0 = features_at(daily_table(base), base, t, 7, 14, eng_lag=3)
+    f1 = features_at(daily_table(spiked), spiked, t, 7, 14, eng_lag=3)
+    for col in ("log_engagement", "engagement_growth"):
+        assert f0.loc[0, col] == f1.loc[0, col]  # the spike in the last 3 days is invisible
+    assert f0.loc[0, "volume"] == f1.loc[0, "volume"] == 7  # counts still end at t
+    assert f0.loc[0, "authors"] == f1.loc[0, "authors"]
+    no_lag = features_at(daily_table(spiked), spiked, t, 7, 14)  # eng_lag=0: the old behaviour sees the spike
+    assert no_lag.loc[0, "log_engagement"] > f1.loc[0, "log_engagement"]
+    # the final-engagement window is the 7 days ending at t - 3: 7 posts with 10 points
+    assert f1.loc[0, "engagement"] == 70
+
+
+# Days of not-yet-final engagement = refresh age - collection lag, from the HN collector config.
+@pytest.mark.parametrize("hn, override, expected", [
+    ({"window_end_days_ago": 7, "engagement_refresh_days_ago": 30}, None, (7, 23)),
+    ({"window_end_days_ago": 7, "engagement_refresh_days_ago": 30}, 14, (14, 16)),
+    ({"window_end_days_ago": 7, "engagement_refresh_days_ago": 30}, 30, (30, 0)),
+    ({"window_end_days_ago": 30}, None, (30, 0)),  # old config: one pass at 30 days, engagement final
+    ({}, None, (30, 0)),
+])
+def test_unsettled_engagement_days(hn, override, expected):
+    assert unsettled_engagement_days({"hackernews": hn}, override) == expected
+
+
+# TRENDS_COUNT_LAG_DAYS simulates another count lag on the same data (the lag 7 / 14 / 30 ablation).
+def test_count_lag_override(monkeypatch):
+    ing = {"hackernews": {"window_end_days_ago": 7, "engagement_refresh_days_ago": 30}}
+    monkeypatch.delenv("TRENDS_COUNT_LAG_DAYS", raising=False)
+    assert apply_env_overrides({}, ing)["engagement_unsettled_days"] == 23
+    monkeypatch.setenv("TRENDS_COUNT_LAG_DAYS", "14")
+    cfg = apply_env_overrides({}, ing)
+    assert (cfg["count_lag_days"], cfg["engagement_unsettled_days"]) == (14, 16)

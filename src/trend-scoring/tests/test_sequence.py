@@ -35,6 +35,31 @@ def test_windows_shape_and_padding():
     assert w[3, :, 0].tolist() == [7, 8, 9]  # topic 1, days 2..4
 
 
+# Engagement masking zeroes only the engagement feature (index 1) of the last eng_mask_days positions of every
+# window; the other features and the earlier positions are untouched.
+def test_windows_mask_recent_engagement_only():
+    from trends.sequence import ENGAGEMENT
+
+    X = np.ones((2, 6, 3), dtype=np.float32)
+    w = windows(X, [5], lookback=4, eng_mask_days=2)
+    assert w[:, :2, ENGAGEMENT].tolist() == [[1, 1], [1, 1]] and (w[:, 2:, ENGAGEMENT] == 0).all()
+    assert (w[:, :, [0, 2]] == 1).all()
+    assert (windows(X, [5], lookback=4, eng_mask_days=10)[:, :, ENGAGEMENT] == 0).all()  # mask >= lookback
+    assert (windows(X, [5], lookback=4)[:, :, ENGAGEMENT] == 1).all()  # default: no mask
+
+
+# With the mask, changing the engagement of the last days does not change the LSTM's input for that as-of date.
+def test_scorer_ignores_unsettled_engagement(daily):
+    last = daily["day"].max()
+    changed = daily.copy()
+    changed.loc[changed["day"] > last - pd.Timedelta(days=3), "engagement"] = 1_000
+    a = SequenceScorer(daily, {"lookback": 14}, 7, 1.3, 3, eng_mask_days=3)
+    b = SequenceScorer(changed, {"lookback": 14}, 7, 1.3, 3, eng_mask_days=3)
+    i = a.day_pos[last]
+    np.testing.assert_array_equal(windows(a.X, [i], 14, 3), windows(b.X, [i], 14, 3))
+    assert not np.array_equal(windows(a.X, [i], 14), windows(b.X, [i], 14))
+
+
 # Embargo: a training date is kept only if its label window ends before the test period (no leakage).
 # The last kept date is split - (horizon + 1) days, so a longer horizon pushes it further back.
 @pytest.mark.parametrize("horizon, last_kept", [(7, 12), (3, 16), (14, 5)])

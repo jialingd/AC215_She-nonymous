@@ -122,7 +122,10 @@ def main() -> None:
         raise SystemExit("tuning needs W&B: set WANDB_API_KEY in .env")
     import wandb
 
-    cfg = load_config()["trends"]
+    from trends.main import apply_env_overrides
+
+    full_cfg = load_config()  # same engagement mask (engagement_unsettled_days) as the served model
+    cfg = apply_env_overrides(full_cfg["trends"], full_cfg.get("ingestion"))
     sw, k = cfg["short_window"], cfg["top_k"]
     default_params = {key: (cfg["sequence_model"] or {}).get(key) for key in TUNED_KEYS}
     remote.pull_latest("topics")
@@ -133,7 +136,7 @@ def main() -> None:
                           freq="D", tz="UTC")
     train, val, test = time_split(dates, sw)
     scorer = SequenceScorer(daily, dict(cfg["sequence_model"] or {}), sw, cfg["growth_label_ratio"],
-                            cfg["min_topic_posts"])
+                            cfg["min_topic_posts"], eng_mask_days=cfg["engagement_unsettled_days"])
     split_info = {
         "train": [str(train[0].date()), str(train[-1].date()), len(train)],
         "val": [str(val[0].date()), str(val[-1].date()), len(val)],

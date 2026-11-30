@@ -71,6 +71,13 @@ experiments sid: setup
     {{compose}} run --rm --no-deps -e TRENDS_EXPERIMENT=logreg-embargo -e TRENDS_LOGREG_EMBARGO=1 trends -m trends.main --snapshot-id {{sid}}
     {{compose}} run --rm --no-deps -e TRENDS_EXPERIMENT=lstm-no-hf -e TRENDS_LSTM_USE_HF=0 trends -m trends.main --snapshot-id {{sid}}
 
+# Count lag 7 / 14 / 30 days on one snapshot (docs/experiments.md, Experiment 5): the same data, with the engagement
+# of the last 30 - L days hidden from every model (what a count lag of L days with the T-30 engagement refresh sees).
+# Results: data/experiments/trends_runs/<sid>__lag<L>/backtest.json (+ W&B); the served trends/<sid>/ is not touched.
+lag-ablation sid: setup
+    {{compose}} build trends
+    for L in 30 14 7; do {{compose}} run --rm --no-deps -e TRENDS_EXPERIMENT=lag$L -e TRENDS_COUNT_LAG_DAYS=$L trends -m trends.main --snapshot-id {{sid}}; done
+
 # LSTM hyperparameter tuning: W&B sweep on train / validation (count trials), then tuned vs default evaluated ONCE on
 # the test period. Results: W&B group tune-<sid> + data/experiments/lstm_tuning/<sid>/best.json. e.g. just tune <sid> 20
 tune sid count="20": setup

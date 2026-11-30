@@ -26,7 +26,7 @@ python3 enrich_arxiv_citations.py --input arxiv_ai_lg_2023-09-01_2026-09-01.csv
   citation columns; the plain CSV also works). `just import-arxiv` imports it as one raw snapshot **without the
   citation columns** (listed as `ignored_columns` in the manifest) and marks
   2023-09-01 … 2026-09-01 done in `state/arxiv_days.json`; the nightly collector continues from 2026-09-02 with the
-  same 30-day lag as Hacker News.
+  same 7-day lag as Hacker News (30 days until MS4).
 - **Citation counts are NOT trend features.** They were retrieved in October 2026, so for any earlier backtest
   date they are future information. Use them only for after-the-fact evaluation (e.g. did the topics flagged
   early get more cited papers?) or display.

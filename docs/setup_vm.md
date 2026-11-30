@@ -113,7 +113,7 @@ crontab -l               # check it
 tail -f data/logs/cron.log
 ```
 
-The HN collector is incremental: the first run backfills the past 3 years (up to 30 days ago), and each night only the day that has just turned 30 days old is added (weekends included). Change the time with `CRON_TIME="0 4 * * *" just schedule`; remove the job with `crontab -e`. The VM must be running at that time for the job to fire.
+The HN collector is incremental: the first run backfills the past 3 years (up to 7 days ago; 30 days until MS4), and each night only the day that has just turned 7 days old is added (weekends included), plus a second fetch of the points / comments of the day that has just turned 30 days old. Change the time with `CRON_TIME="0 4 * * *" just schedule`; remove the job with `crontab -e`. The VM must be running at that time for the job to fire.
 
 ## 6. Cost control
 

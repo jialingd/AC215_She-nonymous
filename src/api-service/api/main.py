@@ -238,8 +238,8 @@ def meta():
     """Data versions per stage plus a freshness summary (rules-based data monitoring, also logged as WARNING).
 
     `freshness`: age of the newest trends snapshot in hours and whether it is stale (older than STALE_AFTER_HOURS,
-    i.e. the nightly run did not happen), `data_until` = last day in the warehouse (the 30-day lag means this is
-    ~30 days before today by design). `warehouse_vs_snapshot`: the api joins the *current* warehouse/posts.parquet
+    i.e. the nightly run did not happen), `data_until` = last day in the warehouse (the 7-day collection lag means
+    this is ~7 days before today by design). `warehouse_vs_snapshot`: the api joins the *current* warehouse/posts.parquet
     with the topics of the trends snapshot (the warehouse is not versioned per snapshot), so when the nightly run
     fails after preprocessing the warehouse is newer than the topics; both times are shown so this is visible."""
     out = {}

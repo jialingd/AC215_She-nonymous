@@ -637,7 +637,7 @@ just stop
 | `api` | latest snapshots | REST API (:8000 locally, Cloud Run in MS3) | FastAPI, uvicorn |
 | `frontend` | `/api/*` | web app (:8080 locally, Cloud Run in MS3) | nginx, vanilla JS |
 
-Data sources and how each one is collected (30-day lag, the HN AI/ML filter, Hugging Face as an attention signal):
+Data sources and how each one is collected (7-day lag with an HN engagement refresh at 30 days, the HN AI/ML filter, Hugging Face as an attention signal):
 [src/data-collector/README.md](src/data-collector/README.md).
 
 ## 10. Data versioning

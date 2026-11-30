@@ -46,7 +46,7 @@ MAX_STEPS = int(os.environ.get("CHAT_MAX_STEPS", "4"))  # tool rounds before the
 MAX_HISTORY = 12  # most recent messages sent to the model
 
 SYSTEM_PROMPT = """You are the ResearchPulse assistant. ResearchPulse tracks public AI/ML activity (Hacker News \
-stories, arXiv papers, Hugging Face daily papers, collected since 2023-09 with a 30-day lag), groups it into \
+stories, arXiv papers, Hugging Face daily papers, collected since 2023-09 with a 7-day lag), groups it into \
 topics, ranks the topics an LSTM expects to grow, and keeps a knowledge base of NeurIPS / ICML / ICLR papers.
 
 Rules:

@@ -14,6 +14,9 @@ Same label, time split and metric as the baseline scorers in main.py (precision@
 LSTM is directly comparable with popularity / growth / z-score / rule_score / logreg. Training dates also
 stop `short_window` days before the split so no training label looks into the test period (embargo).
 
+Engagement that is not final yet (the last `eng_mask_days` days, see main.py "ENGAGEMENT IS READ ONLY ONCE IT IS
+FINAL") is zeroed in every window: always the same positions, in training and scoring alike.
+
 Implemented with JAX + optax (CPU wheels from PyPI) instead of PyTorch to keep the image small.
 Hyperparameters are fixed defaults from configs/pipeline.yaml (trends.sequence_model); they are not tuned yet.
 """
@@ -29,6 +32,7 @@ import numpy as np
 import pandas as pd
 
 PLATFORMS = ("hn", "arxiv", "hf")
+ENGAGEMENT = 1  # index of log engagement in the feature axis of topic_tensor()
 
 
 # --------------------------------------------------------------------------- data (numpy, unit-tested)
@@ -70,16 +74,20 @@ def future_labels(volume: np.ndarray, sw: int, ratio: float, min_posts: int) -> 
     return y
 
 
-def windows(X: np.ndarray, day_idx: list[int], lookback: int) -> np.ndarray:
+def windows(X: np.ndarray, day_idx: list[int], lookback: int, eng_mask_days: int = 0) -> np.ndarray:
     """Windows of the last `lookback` days ending at each day index (zero-padded before the first day).
 
     Returns [len(day_idx) * T, lookback, F], ordered day-major (all topics of day_idx[0], then day_idx[1], ...).
+    `eng_mask_days` > 0 zeroes the engagement feature of the last that many days of every window (not final yet).
     """
     T, D, F = X.shape
     # The window for day i covers days i-lookback+1 .. i (inclusive), i.e. only data up to the as-of date.
     # Shape per as-of date: [T topics, lookback=28, F=7]; stacked over dates -> [dates * T, 28, 7].
     pad = np.concatenate([np.zeros((T, lookback - 1, F), X.dtype), X], axis=1)
-    return np.concatenate([pad[:, i:i + lookback, :] for i in day_idx], axis=0)
+    w = np.concatenate([pad[:, i:i + lookback, :] for i in day_idx], axis=0)
+    if eng_mask_days > 0:
+        w[:, max(0, lookback - eng_mask_days):, ENGAGEMENT] = 0.0
+    return w
 
 
 # --------------------------------------------------------------------------- model (JAX)
@@ -199,8 +207,9 @@ class LSTMClassifier:
 class SequenceScorer:
     """Builds the windows from the topic x day table, trains the shared LSTM, scores any as-of date."""
 
-    def __init__(self, daily: pd.DataFrame, cfg: dict, sw: int, ratio: float, min_posts: int):
-        self.cfg, self.sw = cfg, sw
+    def __init__(self, daily: pd.DataFrame, cfg: dict, sw: int, ratio: float, min_posts: int,
+                 eng_mask_days: int = 0):
+        self.cfg, self.sw, self.eng_mask_days = cfg, sw, int(eng_mask_days)
         self.lookback = int(cfg.get("lookback", 28))
         # ablation switch (configs/pipeline.yaml trends.sequence_model.use_hf): false drops the "hf" input column
         self.platforms = PLATFORMS if cfg.get("use_hf", True) else tuple(p for p in PLATFORMS if p != "hf")
@@ -211,7 +220,7 @@ class SequenceScorer:
 
     def _xy(self, dates) -> tuple[np.ndarray, np.ndarray]:
         idx = [self.day_pos[d] for d in dates if d in self.day_pos]
-        Xw = windows(self.X, idx, self.lookback)
+        Xw = windows(self.X, idx, self.lookback, self.eng_mask_days)
         y = np.concatenate([self.y[:, i] for i in idx]) if idx else np.zeros(0)
         # drop (topic, date) pairs whose label is unknown (future window not fully observed)
         keep = ~np.isnan(y)
@@ -232,7 +241,7 @@ class SequenceScorer:
         return {"train_windows": int(len(y)), "positive_rate": round(float(y.mean()), 4),
                 "loss_by_epoch": self.model.history, "fit_seconds": round(time.time() - t0, 1),
                 "lookback": self.lookback, "hidden": self.model.hidden, "epochs": self.model.epochs,
-                "input_platforms": list(self.platforms)}
+                "input_platforms": list(self.platforms), "engagement_mask_days": self.eng_mask_days}
 
     def scores(self, dates) -> pd.DataFrame:
         """DataFrame(topic_id, asof, lstm) for the given as-of dates."""
@@ -240,7 +249,8 @@ class SequenceScorer:
         if self.model is None or not dates:
             return pd.DataFrame(columns=["topic_id", "asof", "lstm"])
         # windows() is day-major, so tile(topics) / repeat(dates) below line up with the rows of p
-        p = self.model.predict_proba(windows(self.X, [self.day_pos[d] for d in dates], self.lookback))
+        p = self.model.predict_proba(windows(self.X, [self.day_pos[d] for d in dates], self.lookback,
+                                             self.eng_mask_days))
         return pd.DataFrame({"topic_id": np.tile(self.topics, len(dates)),
                              "asof": pd.DatetimeIndex(dates).repeat(len(self.topics)), "lstm": p})
 

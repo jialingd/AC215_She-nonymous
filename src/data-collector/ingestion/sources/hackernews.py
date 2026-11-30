@@ -29,12 +29,23 @@ STORIES ONLY, no comment text: popularity = `points`, `num_comments`, `points_pc
    Everything else is dropped, e.g. arXiv / IEEE papers from other fields.
 
 WHEN: a lagged window from the fixed `start_date` (2023-09-01, the same first day as arXiv and Hugging Face)
-up to `window_end_days_ago` (30) days ago. Posts younger than 30 days are not collected yet, so their points /
-comment counts have settled. Collected days are remembered in data/state/hackernews_days.json: the first run
-backfills from start_date (queried in `chunk_days` blocks), every nightly run fetches the day that just turned
-30 days old, and days missing in between (e.g. 2023-09-01..2023-10-16, before the old rolling 1095-day window
-started) are caught up by the next run. Without `start_date` the legacy rolling window `window_start_days_ago`
-(today - N days) is used; it moves forward every day, so its first days were never collected -> avoid it.
+up to `window_end_days_ago` (7) days ago. Collected days are remembered in data/state/hackernews_days.json: the
+first run backfills from start_date (queried in `chunk_days` blocks), every nightly run fetches the day that just
+turned 7 days old, and days missing in between (e.g. 2023-09-01..2023-10-16, before the old rolling 1095-day
+window started) are caught up by the next run. Without `start_date` the legacy rolling window
+`window_start_days_ago` (today - N days) is used; it moves forward every day, so its first days were never
+collected -> avoid it.
+
+TWO PASSES (MS5, was a single pass at 30 days): which stories exist, and so every COUNT (volume, authors, share,
+per-source counts), is final on the posting day; only the ENGAGEMENT (points, num_comments) keeps growing for a
+while. So a day is collected at T-7 (counts, tiers, sample weights are fixed then) and its engagement is fetched
+once more at T-`engagement_refresh_days_ago` (30) by refresh_engagement(): days collected while younger than that
+are listed in data/state/hackernews_refresh_pending.json, and once they are 30 days old the day's stories are
+queried again and their current points / num_comments are written to hackernews_engagement.jsonl.
+Preprocessing applies these rows to stories already in the warehouse only, so the refresh never adds or drops a
+story (counts do not move after T-7). Tiers and day_rank stay as computed at T-7 (HN stories get nearly all
+their points in the first day or two on the front page, so the tiers barely depend on the collection age).
+Trends reads engagement only once it is final (trends.engagement_unsettled_days).
 HN posts every day, weekends included. HN has no topic tags (only story / ask_hn / show_hn / job / poll);
 only stories are queried, so job ads and polls are excluded and Ask/Show HN are kept (`hn_type`).
 
@@ -170,6 +181,25 @@ def window(cfg: dict, today: date) -> tuple[date, date]:
         # YAML may already parse 2023-09-01 into a date; str() makes both forms work
         return date.fromisoformat(str(cfg["start_date"])), last
     return today - timedelta(days=int(cfg.get("window_start_days_ago", 1095))), last
+
+
+def needs_refresh(day: date, today: date, refresh_days: int) -> bool:
+    """True if a day collected today is still younger than `refresh_days`, i.e. its engagement is not final yet
+    and must be fetched again later (0 = no refresh pass, the old single collection at the lag)."""
+    return refresh_days > 0 and (today - day).days < refresh_days
+
+
+def refresh_due(pending: Iterable[str], today: date, refresh_days: int) -> list[date]:
+    """Pending days that are now at least `refresh_days` old, oldest first."""
+    cutoff = today - timedelta(days=refresh_days)
+    return sorted(d for d in (date.fromisoformat(s) for s in pending) if d <= cutoff)
+
+
+def engagement_rows(hits: list[dict], refreshed_on: date) -> list[dict]:
+    """Refresh records: only the id and the current engagement (the schema of hackernews_engagement.jsonl)."""
+    return [{"id": h["objectID"], "points": h.get("points") or 0, "num_comments": h.get("num_comments") or 0,
+             "collected_day": datetime.fromtimestamp(h["created_at_i"], tz=timezone.utc).date().isoformat(),
+             "refreshed_on": refreshed_on.isoformat()} for h in hits]
 
 
 def target_days(first: date, last: date, done: set[str]) -> list[date]:
@@ -355,6 +385,30 @@ def mark_done(days: Iterable[str]) -> None:
     p.write_text(json.dumps(sorted(load_done() | set(days)), indent=0))
 
 
+def _pending_path() -> Path:
+    return DATA_ROOT / "state" / "hackernews_refresh_pending.json"
+
+
+def load_pending() -> set[str]:
+    """Days collected before their engagement was final, waiting for the refresh pass."""
+    p = _pending_path()
+    return set(json.loads(p.read_text())) if p.exists() else set()
+
+
+def _save_pending(days: set[str]) -> None:
+    p = _pending_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(sorted(days), indent=0))
+
+
+def add_pending(days: Iterable[str]) -> None:
+    _save_pending(load_pending() | set(days))
+
+
+def remove_pending(days: Iterable[str]) -> None:
+    _save_pending(load_pending() - set(days))
+
+
 # --------------------------------------------------------------------------- external lookups
 def arxiv_categories(ids: list[str]) -> dict[str, list[str]]:
     """{arxiv_id: [categories]} via the arXiv API, 100 ids per request (1 request / 3 s policy)."""
@@ -467,14 +521,15 @@ def _record(h: dict, ai_domains: list[str]) -> dict:
     }
 
 
-def collect(cfg: dict) -> Iterable[dict]:
+def collect(cfg: dict, today: date | None = None) -> Iterable[dict]:
     ai_domains = cfg.get("ai_domains") or DEFAULT_AI_DOMAINS
     pattern = compile_terms(cfg.get("ai_terms") or DEFAULT_AI_TERMS)
     min_points = int(cfg.get("min_points", 2))
     tiers = cfg.get("tiers") or {}
     high_q, mid_q = float(tiers.get("high_quantile", 0.95)), float(tiers.get("mid_quantile", 0.75))
     rate = float(tiers.get("low_sample_rate", 0.2))
-    today = datetime.now(timezone.utc).date()
+    refresh_days = int(cfg.get("engagement_refresh_days_ago", 0))
+    today = today or datetime.now(timezone.utc).date()
     first, last = window(cfg, today)
     days = target_days(first, last, set() if os.environ.get("HN_FORCE_REFETCH") == "1" else load_done())
     days = days[: cfg.get("max_days_per_run", 1100)]
@@ -499,8 +554,40 @@ def collect(cfg: dict) -> Iterable[dict]:
             continue
         yield from records
         mark_done(d.isoformat() for d in block)
+        # days whose engagement is not final yet get a second fetch at engagement_refresh_days_ago
+        young = [d.isoformat() for d in block if needs_refresh(d, today, refresh_days)]
+        if young:
+            add_pending(young)
         by_rule: dict[str, int] = {}
         for h in kept:
             by_rule[h["_ai_check"]] = by_rule.get(h["_ai_check"], 0) + 1
         log.info("HN %s..%s: %d stories >= %d points, %d after tier sampling, %d AI/ML kept %s", block[0],
                  block[-1], len(hits), min_points, len(candidates), len(kept), by_rule)
+
+
+def refresh_engagement(cfg: dict, today: date | None = None) -> Iterable[dict]:
+    """Second pass (written to hackernews_engagement.jsonl by ingestion/main.py): for every pending day that is now
+    `engagement_refresh_days_ago` (30) days old, query the day's stories again and yield their current points /
+    num_comments. No tiers, no AI/ML check: preprocessing only updates stories that are already in the warehouse,
+    so the stories kept at T-7 (and with them every count) stay the same."""
+    refresh_days = int(cfg.get("engagement_refresh_days_ago", 0))
+    if refresh_days <= 0:
+        return
+    today = today or datetime.now(timezone.utc).date()
+    due = refresh_due(load_pending(), today, refresh_days)
+    if not due:
+        log.info("HN refresh: no collected day has turned %d days old yet -> nothing to do", refresh_days)
+        return
+    min_points = int(cfg.get("min_points", 2))
+    log.info("HN refresh: engagement of %d day(s) %s .. %s", len(due), due[0], due[-1])
+    for block in day_blocks(due, cfg.get("chunk_days", 7)):
+        start = int(datetime(block[0].year, block[0].month, block[0].day, tzinfo=timezone.utc).timestamp())
+        end = int(datetime(block[-1].year, block[-1].month, block[-1].day, tzinfo=timezone.utc).timestamp()) + 86400
+        try:
+            rows = engagement_rows(_fetch_range(start, end, min_points), today)
+        except Exception as e:  # noqa: BLE001 - keep the days pending, retried next run
+            log.error("HN refresh %s..%s failed (%s: %s) -> still pending", block[0], block[-1], type(e).__name__, e)
+            continue
+        yield from rows
+        remove_pending(d.isoformat() for d in block)
+        log.info("HN refresh %s..%s: %d stories", block[0], block[-1], len(rows))

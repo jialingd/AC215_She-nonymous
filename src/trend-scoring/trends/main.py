@@ -31,6 +31,14 @@ therefore left out of `posts` (volume, label), `engagement`, `unique_authors`, `
 cross-platform feature (`CORE_PLATFORMS`); they only appear as the per-day `hf` count and `hf_upvotes` columns
 of topic_daily.parquet, and the LSTM reads `log1p(hf)` as an input feature.
 
+ENGAGEMENT IS READ ONLY ONCE IT IS FINAL (MS5): ingestion collects every day at T-7 (`window_end_days_ago`), when
+all counts are final, and fetches the HN points / comments once more at T-30 (`engagement_refresh_days_ago`). So
+the engagement of the last 30 - 7 = 23 days of the data (`engagement_unsettled_days`, derived from the ingestion
+config) is still growing. The models never read it: the two engagement features of features_at() use the last
+`short_window` days that are final, and the LSTM's engagement input is zero for the last 23 days of every window
+(in training, the backtest and the live ranking alike). 0 = the old single collection at T-30.
+`TRENDS_COUNT_LAG_DAYS=<L>` simulates a count lag of L days on the same data (the lag 7 / 14 / 30 ablation).
+
 Volumes are SAMPLE-WEIGHTED: the HN collector keeps every high / mid-popularity story but only a random
 share of low-popularity ones, each with sample_weight = 1 / sampling rate, so weighted counts estimate the
 true number of posts. Sources without a weight count 1 per post.
@@ -60,7 +68,7 @@ from rp_common.tracking import Tracker
 log = get_logger("trends")
 # Bumped by hand when features / label / model change; written to trends.json (shown in the app), the manifest
 # and experiments/trends.jsonl so every result can be traced to the code version that produced it.
-MODEL_VERSION = "trends-lstm-v0.5"
+MODEL_VERSION = "trends-lstm-v0.6"  # v0.6: engagement only once final (7-day count lag)
 # the 10 hand-made features of the logreg baseline (computed by features_at); the LSTM reads raw daily series instead
 FEATURES = ["log_volume", "log_growth", "acceleration", "ma_zscore", "author_growth",
             "n_communities", "cross_platform", "share", "log_engagement", "engagement_growth"]
@@ -114,9 +122,13 @@ def daily_table(posts: pd.DataFrame) -> pd.DataFrame:
     return daily.set_index(["topic_id", "day"]).reindex(idx, fill_value=0).reset_index()
 
 
-def features_at(daily: pd.DataFrame, posts: pd.DataFrame, t: pd.Timestamp, sw: int, lw: int) -> pd.DataFrame:
+def features_at(daily: pd.DataFrame, posts: pd.DataFrame, t: pd.Timestamp, sw: int, lw: int,
+                eng_lag: int = 0) -> pd.DataFrame:
     """Features for every topic using only data with day <= t. `posts` must already be core_posts()
-    (no Hugging Face rows); `daily` has no hf volume by construction."""
+    (no Hugging Face rows); `daily` has no hf volume by construction.
+
+    `eng_lag` = days at the end whose engagement is not final yet (engagement_unsettled_days): the engagement
+    features then use the last `sw` final days, i.e. windows ending at t - eng_lag. Counts always end at t."""
     recent = daily[(daily["day"] > t - pd.Timedelta(days=sw)) & (daily["day"] <= t)]
     prev = daily[(daily["day"] > t - pd.Timedelta(days=2 * sw)) & (daily["day"] <= t - pd.Timedelta(days=sw))]
     base = daily[(daily["day"] > t - pd.Timedelta(days=sw + lw)) & (daily["day"] <= t - pd.Timedelta(days=sw))]
@@ -135,8 +147,11 @@ def features_at(daily: pd.DataFrame, posts: pd.DataFrame, t: pd.Timestamp, sw: i
     f["base_mean"] = base.groupby("topic_id")["posts"].mean()
     f["base_std"] = base.groupby("topic_id")["posts"].std()
     f["recent_mean"] = recent.groupby("topic_id")["posts"].mean()
-    f["engagement"] = recent.groupby("topic_id")["engagement"].sum()  # points + comments
-    f["prev_engagement"] = prev.groupby("topic_id")["engagement"].sum()
+    te = t - pd.Timedelta(days=eng_lag)  # last day whose engagement is final
+    recent_e = daily[(daily["day"] > te - pd.Timedelta(days=sw)) & (daily["day"] <= te)]
+    prev_e = daily[(daily["day"] > te - pd.Timedelta(days=2 * sw)) & (daily["day"] <= te - pd.Timedelta(days=sw))]
+    f["engagement"] = recent_e.groupby("topic_id")["engagement"].sum()  # points + comments
+    f["prev_engagement"] = prev_e.groupby("topic_id")["engagement"].sum()
     f["authors"] = p.groupby("topic_id")["author_hash"].nunique()
     f["prev_authors"] = pp.groupby("topic_id")["author_hash"].nunique()
     f["n_communities"] = p.groupby("topic_id")["community"].nunique()
@@ -189,16 +204,30 @@ def sequence_model(daily: pd.DataFrame, cfg: dict):
     try:
         from trends.sequence import SequenceScorer
 
-        return SequenceScorer(daily, scfg, cfg["short_window"], cfg["growth_label_ratio"], cfg["min_topic_posts"])
+        return SequenceScorer(daily, scfg, cfg["short_window"], cfg["growth_label_ratio"], cfg["min_topic_posts"],
+                              eng_mask_days=int(cfg.get("engagement_unsettled_days", 0)))
     except ImportError as e:
         log.warning("sequence model unavailable (%s) -> skipped", e)
         return None
 
 
-def apply_env_overrides(cfg: dict) -> dict:
-    """Experiment switches without editing pipeline.yaml (just experiments / submit_training.py --env).
-    The values end up in backtest.json, experiments/trends.jsonl and the W&B config."""
+def unsettled_engagement_days(ingestion: dict | None, count_lag: int | None = None) -> tuple[int, int]:
+    """(count lag, days of not-yet-final engagement) from the HN collector config: days are collected at
+    `window_end_days_ago` and their engagement is final at `engagement_refresh_days_ago` (no refresh pass =
+    collected once, final at the lag). `count_lag` overrides the collection lag (lag ablation)."""
+    hn = (ingestion or {}).get("hackernews") or {}
+    lag = int(count_lag if count_lag is not None else hn.get("window_end_days_ago", 30))
+    final_at = int(hn.get("engagement_refresh_days_ago") or lag)
+    return lag, max(0, final_at - lag)
+
+
+def apply_env_overrides(cfg: dict, ingestion: dict | None = None) -> dict:
+    """Experiment switches without editing pipeline.yaml (just experiments / just lag-ablation /
+    submit_training.py --env). The values end up in backtest.json, experiments/trends.jsonl and the W&B config."""
     cfg = {**cfg, "sequence_model": dict(cfg.get("sequence_model") or {})}
+    lag_env = os.environ.get("TRENDS_COUNT_LAG_DAYS")
+    cfg["count_lag_days"], cfg["engagement_unsettled_days"] = unsettled_engagement_days(
+        ingestion, int(lag_env) if lag_env else None)
     if os.environ.get("TRENDS_LOGREG_EMBARGO"):
         cfg["logreg_embargo"] = os.environ["TRENDS_LOGREG_EMBARGO"] == "1"
     if os.environ.get("TRENDS_LSTM_USE_HF"):
@@ -224,8 +253,9 @@ def backtest(daily, posts, cfg, tracker=None) -> tuple[dict, object | None, obje
         return {"n_asof_dates": len(dates), "note": "not enough history for backtest"}, None, None
 
     rows = []
+    eng_lag = int(cfg.get("engagement_unsettled_days", 0))
     for t in dates:
-        f = features_at(daily, posts, t, sw, lw)
+        f = features_at(daily, posts, t, sw, lw, eng_lag)
         f["label"] = future_label(daily, t, sw, cfg["growth_label_ratio"], cfg["min_topic_posts"])
         f["rule_score"] = rule_score(f)
         f["asof"] = t
@@ -297,6 +327,8 @@ def backtest(daily, posts, cfg, tracker=None) -> tuple[dict, object | None, obje
         f"precision_at_{k}": res,
         "lstm": seq_info,
         "logreg_embargo": bool(cfg.get("logreg_embargo", False)),
+        "count_lag_days": cfg.get("count_lag_days"),
+        "engagement_unsettled_days": eng_lag,
     }
     if model is not None:
         coefs = model[-1].coef_[0]
@@ -308,7 +340,8 @@ def main() -> None:
     from rp_common.cli import apply_cli_args
 
     apply_cli_args()  # --snapshot-id <sid> (Vertex pipeline) = SNAPSHOT_ID=<sid> (docker compose)
-    cfg = apply_env_overrides(load_config()["trends"])
+    full_cfg = load_config()
+    cfg = apply_env_overrides(full_cfg["trends"], full_cfg.get("ingestion"))
     # TRENDS_EXPERIMENT=<name>: a W&B comparison run; writes experiments/trends_runs/<sid>__<name>/ and leaves the
     # served trends/<sid>/ and trends/LATEST untouched (just experiments)
     experiment = os.environ.get("TRENDS_EXPERIMENT", "").strip()
@@ -348,7 +381,8 @@ def main() -> None:
     # ---- rank topics as of the latest day: LSTM probability first, rule_score only as a fallback
     # the latest day has no label yet (its next 7 days are in the future): this is the live forecast
     t = daily["day"].max()
-    f = features_at(daily, core_posts(posts), t, cfg["short_window"], cfg["long_window"])
+    eng_lag = cfg["engagement_unsettled_days"]
+    f = features_at(daily, core_posts(posts), t, cfg["short_window"], cfg["long_window"], eng_lag)
     f["rule_score"] = rule_score(f)
     f["logreg"] = model.predict_proba(f[FEATURES])[:, 1] if model is not None else np.nan
     if seq is not None:
@@ -382,6 +416,7 @@ def main() -> None:
             "volume_7d": int(round(r["volume"])),
             "growth_wow": round(float(np.expm1(r["log_growth"])), 3),
             "unique_authors_7d": int(r["authors"]),
+            # engagement of the last 7 days whose engagement is final (ending at engagement_final_until)
             "engagement_7d": int(round(r["engagement"])),
             "engagement_growth_wow": round(float(np.expm1(r["engagement_growth"])), 3),
             "communities_7d": int(r["n_communities"]),
@@ -391,6 +426,8 @@ def main() -> None:
             "arxiv_ids": meta.get("arxiv_ids", {}),
         })
     payload = {"asof": str(t.date()), "snapshot_id": snapshot_id, "model_version": MODEL_VERSION,
+               "count_lag_days": cfg["count_lag_days"],
+               "engagement_final_until": str((t - pd.Timedelta(days=eng_lag)).date()),
                "ranked_by": ranked_by, "platforms": posts["platform"].value_counts().to_dict(), "topics": ranked}
     (out_dir / "trends.json").write_text(json.dumps(payload, indent=2))
     # model monitoring (trends/monitoring.py): input drift vs the training period, prediction drift vs the previous
@@ -402,7 +439,8 @@ def main() -> None:
 
         monitoring = run_monitoring(
             out_dir, DATA_ROOT / "monitoring", snapshot_id, t, f, ranked, ranked_by, posts, bt, cfg, FEATURES,
-            features_at=lambda d: features_at(daily, core_posts(posts), d, cfg["short_window"], cfg["long_window"]),
+            features_at=lambda d: features_at(daily, core_posts(posts), d, cfg["short_window"], cfg["long_window"],
+                                              eng_lag),
             label_at=lambda d: future_label(daily, d, cfg["short_window"], cfg["growth_label_ratio"],
                                             cfg["min_topic_posts"]),
             log=log, tracker=tracker, pull=remote.pull, push=remote.push)
@@ -415,6 +453,7 @@ def main() -> None:
     if seq is not None:  # the refit-on-all-dates LSTM that produced this ranking
         seq.model.save(out_dir / "lstm.npz", snapshot_id=snapshot_id, model_version=MODEL_VERSION,
                        lookback=seq.lookback, input_platforms=list(seq.platforms),
+                       engagement_mask_days=seq.eng_mask_days,
                        topic_ids=[int(x) for x in seq.topics])
 
     exp_dir = DATA_ROOT / "experiments"

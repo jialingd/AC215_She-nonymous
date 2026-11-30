@@ -52,6 +52,39 @@ def test_unimplemented_and_failing_sources_are_skipped(tmp_path, monkeypatch):
         ing.collect_real(cfg, "api", tmp_path, ing.Manifest(snapshot_id="t", stage="raw"))
 
 
+# A source with a second engagement pass (HN) writes <name>_engagement.jsonl next to <name>.jsonl; a failing
+# refresh is skipped in auto mode (the posts are still written) and re-raised in api mode.
+def test_engagement_refresh_is_written_to_its_own_file(tmp_path, monkeypatch):
+    class WithRefresh:
+        @staticmethod
+        def collect(cfg):
+            yield {"id": "new"}
+
+        @staticmethod
+        def refresh_engagement(cfg):
+            yield {"id": "old", "points": 50, "num_comments": 4}
+
+    class BrokenRefresh(WithRefresh):
+        @staticmethod
+        def refresh_engagement(cfg):
+            raise RuntimeError("API down")
+
+    monkeypatch.setattr(ing, "SOURCES", {"hn": WithRefresh})
+    m = ing.Manifest(snapshot_id="t", stage="raw")
+    sources, total = ing.collect_real({"hn": {"enabled": True}}, "auto", tmp_path, m)
+    assert total == 1 and sources == {"hn_engagement": "api", "hn": "api"}
+    assert json.loads((tmp_path / "hn_engagement.jsonl").read_text())["points"] == 50
+    assert {f["name"] for f in m.files} == {"hn.jsonl", "hn_engagement.jsonl"}
+
+    monkeypatch.setattr(ing, "SOURCES", {"hn": BrokenRefresh})
+    out = tmp_path / "broken"
+    out.mkdir()
+    sources, total = ing.collect_real({"hn": {"enabled": True}}, "auto", out, ing.Manifest(snapshot_id="t", stage="raw"))
+    assert total == 1 and sources == {"hn_engagement": "failed", "hn": "api"}
+    with pytest.raises(RuntimeError):
+        ing.collect_real({"hn": {"enabled": True}}, "api", out, ing.Manifest(snapshot_id="t", stage="raw"))
+
+
 # Rows yielded before a collector crashes stay in the snapshot and the source is reported as 'partial'.
 def test_rows_written_before_a_failure_are_kept(tmp_path):
     class Flaky:

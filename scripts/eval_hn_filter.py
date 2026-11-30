@@ -42,7 +42,7 @@ def sample(args) -> None:
     scorer = hn.SemanticScorer(cfg.get("semantic_anchors") or hn.DEFAULT_ANCHORS,
                                cfg.get("embedding_model", "sentence-transformers/all-MiniLM-L6-v2"))
     rows = []
-    # Same lag as ingestion: sample days just older than window_end_days_ago, whose points have settled.
+    # Same lag as ingestion: sample days just older than window_end_days_ago (stories of a day are final by then).
     day0 = datetime.now(timezone.utc).date() - timedelta(days=cfg.get("window_end_days_ago", 30) + args.days)
     for i in range(args.days):
         d = day0 + timedelta(days=i)

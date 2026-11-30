@@ -16,9 +16,9 @@ One module per source in `ingestion/sources/`, so each teammate owns one file.
 
 | Source (`raw/<sid>/…`) | Module | Status | Needs (in `.env`, never in git) | What is collected (`configs/pipeline.yaml → ingestion.<source>`) |
 |---|---|---|---|---|
-| `hackernews.jsonl` | `hackernews.py` | ✅ implemented | nothing | AI/ML **stories** (no comment texts) from **2023-09-01 (`start_date`) up to 30 days ago**, any link type, kept by the AI/ML filter, with day-relative popularity tiers; fetched nightly and incrementally (`just schedule`). Details below. |
-| `arxiv.jsonl` | `arxiv.py` | ✅ implemented | nothing | every **cs.AI or cs.LG** paper (cross-lists count) by the UTC day of its first version; history imported once from a CSV (`just import-arxiv`), then the same 30-day lag as HN. Details below. |
-| `huggingface.jsonl` | `huggingface.py` | ✅ implemented | `HF_TOKEN` (optional) | Daily Papers feed (+ keyword search): history imported once (`just import-huggingface`), then the same 30-day-lag, state-tracked nightly catch-up as arXiv / HN. New models/datasets from the last `window_days` days exist but are off in MS2 (`kinds: [paper]`). Spaces are not collected. Details below. |
+| `hackernews.jsonl` | `hackernews.py` | ✅ implemented | nothing | AI/ML **stories** (no comment texts) from **2023-09-01 (`start_date`) up to 7 days ago**, any link type, kept by the AI/ML filter, with day-relative popularity tiers; fetched nightly and incrementally; points / comments of each day fetched once more when it turns 30 days old (`hackernews_engagement.jsonl`). Details below. |
+| `arxiv.jsonl` | `arxiv.py` | ✅ implemented | nothing | every **cs.AI or cs.LG** paper (cross-lists count) by the UTC day of its first version; history imported once from a CSV (`just import-arxiv`), then the same 7-day lag as HN. Details below. |
+| `huggingface.jsonl` | `huggingface.py` | ✅ implemented | `HF_TOKEN` (optional) | Daily Papers feed (+ keyword search): history imported once (`just import-huggingface`), then the same 7-day-lag, state-tracked nightly catch-up as arXiv / HN. New models/datasets from the last `window_days` days exist but are off in MS2 (`kinds: [paper]`). Spaces are not collected. Details below. |
 
 A collector that is not written yet raises `NotImplementedError`: ingestion logs
 `collector not implemented yet -> skipped` and carries on. All three sources (Hacker News, arXiv, Hugging Face) are implemented now; only Google Trends was dropped (see decisions in researchpulse-context.md).
@@ -40,7 +40,8 @@ To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it i
 
 ## Hacker News collection logic
 
-1. **Which days.** A lagged window: stories created between the fixed `start_date` (2023-09-01, the same first day as arXiv and Hugging Face) and 30 days ago (`window_end_days_ago: 30`). Posts younger than 30 days are skipped because their points and comment counts are still growing. Collected days are stored in `data/state/hackernews_days.json`: the first run backfills from `start_date` (queried in 7-day blocks, `chunk_days`), each nightly run only fetches the day that has just turned 30 days old, and any day missing since `start_date` is caught up automatically. (Before MS3 the window was a rolling `window_start_days_ago: 1095`; its start moved forward every day, so 2023-09-01 … 2023-10-16 was never collected. The first run with `start_date` backfills that gap, ~1,700 stories, without touching the days already done.) Weekends are collected like weekdays. `just reset-data` clears the state so the next `just pipeline` re-collects everything with new rules.
+1. **Which days.** A lagged window: stories created between the fixed `start_date` (2023-09-01, the same first day as arXiv and Hugging Face) and 7 days ago (`window_end_days_ago: 7`). Collected days are stored in `data/state/hackernews_days.json`: the first run backfills from `start_date` (queried in 7-day blocks, `chunk_days`), each nightly run only fetches the day that has just turned 7 days old, and any day missing since `start_date` is caught up automatically.
+   **Two passes (MS5; until MS4 one pass at 30 days).** Which stories exist, and so every count (volume, authors, share, per-source counts), is final on the posting day; only points and comment counts keep growing. So a day is collected at T-7 and its engagement is fetched once more at T-30 (`engagement_refresh_days_ago: 30`): days collected while younger than 30 days are listed in `data/state/hackernews_refresh_pending.json`; once a pending day is 30 days old, its stories are queried again and their current points / comments are written to `raw/<sid>/hackernews_engagement.jsonl` (`id, points, num_comments, collected_day, refreshed_on`). Preprocessing applies them only to stories already in the warehouse, so the refresh never adds or drops a story and the counts do not move after T-7; tiers and `day_rank` stay as computed at T-7. `trends` reads engagement only once it is final (the last 23 days are masked). The lag 7 / 14 / 30 comparison is in [docs/experiments.md](../../docs/experiments.md#experiment-5-ms5-count-lag-7--14--30-days). (Before MS3 the window was a rolling `window_start_days_ago: 1095`; its start moved forward every day, so 2023-09-01 … 2023-10-16 was never collected. The first run with `start_date` backfills that gap, ~1,700 stories, without touching the days already done.) Weekends are collected like weekdays. `just reset-data` clears the state so the next `just pipeline` re-collects everything with new rules.
 2. **Popularity tiers, relative to the same day.** HN points are extremely skewed (one sample day: median 3 points, 90th percentile ~35, 95th ~100, 99th ~350; the few-hundred-point stories on the front page are the top ~3 %). So there is no fixed points cut-off. Among the day's stories with ≥ 2 points (1 point = only the submitter's vote), `points_pct` is the percentile of a story's points; stories at or above the 95th percentile are **high**, 75th to 95th **mid**, the rest **low**. High and mid stories are all kept; low ones are sampled at 20 % (deterministic hash of the id) with `sample_weight = 5`, so weighted counts still estimate the real volume and the first low-traction posts of a new topic are not lost.
 3. **Signals.** Stories only; comment texts are not collected. Popularity = `points`, `num_comments`, `points_pct`, `day_rank` (rank by points among that day's kept AI/ML stories). HN's historical front-page position is not available from any public API.
 4. **Any link.** Papers, blogs, news, GitHub, social posts or Ask/Show HN text are all allowed; `link_type` records which (research / github / ai_org / social / web / text).
@@ -65,9 +66,9 @@ To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it i
    one raw snapshot (`raw/<sid>/arxiv.jsonl`, manifest with the CSV's SHA-256), marks every day
    2023-09-01 … 2026-09-01 done in `data/state/arxiv_days.json`, and preprocessing then adds it to the warehouse.
    It refuses to run twice (`--force` to re-import).
-3. **Nightly.** Collects the days from `start_date` up to `window_end_days_ago` (30) days ago that are not done
-   yet: normally the one day that has just turned 30 days old, the same lag as Hacker News, so both sources end
-   on the same day. The first run after the import catches up the gap since 2026-09-01 (`max_days_per_run`
+3. **Nightly.** Collects the days from `start_date` up to `window_end_days_ago` (7) days ago that are not done
+   yet: normally the one day that has just turned 7 days old, the same lag as Hacker News, so both sources end
+   on the same day. arXiv has no engagement, so there is no second pass. The first run after the import catches up the gap since 2026-09-01 (`max_days_per_run`
    caps it). With an empty state (history not imported) it logs a warning and collects nothing, so a nightly
    run never starts a multi-hour backfill.
 4. **API use.** One query per day, paged by 100, at least 5 s between requests (arXiv asks for ≥ 3 s), retries
@@ -83,8 +84,8 @@ To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it i
    `daily_papers.start_date` (2023-09-01) to the lag boundary is imported once with `just import-huggingface`
    (`ingestion/import_huggingface_history.py`, reading the `scripts/huggingface/backfill.py` output), which marks
    those days done in `state/huggingface_days.json`. Each nightly run then collects the days from `start_date` up
-   to `window_end_days_ago` (30) days ago that are not done yet, normally the one day that has just turned 30 days
-   old (capped at `max_days_per_run`); a day that fails is not marked done and is retried next run. With an empty
+   to `window_end_days_ago` (7) days ago that are not done yet, normally the one day that has just turned 7 days
+   old (capped at `max_days_per_run`); HF upvotes are not a model input, so there is no second pass; a day that fails is not marked done and is retried next run. With an empty
    state (history not imported) a warning is logged and nothing is collected. `created_at` = the day the paper hit
    the HF feed (`submittedOnDailyAt`), not its arXiv date. Optional keyword search (`search_queries`,
    `/api/papers/search`) picks up long-tail papers the daily feed misses; it has no date range, so the same lag is
@@ -92,7 +93,7 @@ To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it i
 2. **Artifacts (off in MS2: `kinds: [paper]`).** New models and datasets created in the last `artifacts.window_days`
    days, paged newest-first per search term (`search_queries`) and per Hub tag (`tags`) until an item falls outside
    the window; a query that hits `max_pages_per_query` first is logged and its count is then a lower bound. They are
-   disabled for MS2 because they can only be paged newest-first (many pages to reach a 30-day-old lag) and the EDA
+   disabled for MS2 because they can only be paged newest-first (many pages to reach a lagged day) and the EDA
    found them noisy. Spaces are intentionally not collected (noisy, little text, see `researchpulse-context.md`).
 3. **Client.** Stdlib `urllib` only (no new dependency): retries with backoff on 429 / 5xx, `Link` header
    pagination, optional `HF_TOKEN` for a higher rate limit. Records from both collectors share one `id`

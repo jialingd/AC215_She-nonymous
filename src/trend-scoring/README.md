@@ -57,6 +57,16 @@ Hand-made features (per topic, as of date t): 7-day volume (log) · week-over-we
 (last 3 days vs previous 3) · moving-average z-score · unique-author growth · number of communities ·
 cross-platform flag · share of all posts · 7-day engagement (log) · engagement growth.
 
+**Engagement only once it is final (MS5).** Ingestion collects every day at T-7, when all counts are final, and
+fetches the HN points / comments once more at T-30. The engagement of the last 30 − 7 = 23 days
+(`engagement_unsettled_days`, derived from `ingestion.hackernews.window_end_days_ago` and
+`engagement_refresh_days_ago`) is therefore still growing, and no model reads it: the two engagement features
+use the last 7 days whose engagement is final (the 7 days ending at t − 23), and the LSTM's engagement input is
+zero for the last 23 days of every window, in training, the backtest and the live ranking alike. Volume, authors,
+share and the per-source counts still end at t. `trends.json` records `count_lag_days` and
+`engagement_final_until`. `TRENDS_COUNT_LAG_DAYS=<L>` simulates another lag on the same data:
+`just lag-ablation <sid>` runs L = 30 / 14 / 7 ([Experiment 5](../../docs/experiments.md#experiment-5-ms5-count-lag-7--14--30-days)).
+
 Results and caveats: [`docs/experiments.md`](../../docs/experiments.md).
 
 ## Output (`data/trends/<sid>/`)

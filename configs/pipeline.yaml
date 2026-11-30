@@ -32,14 +32,21 @@ ingestion:
     semantic_threshold: 0.45
     semantic_threshold_research: 0.35
     embedding_model: sentence-transformers/all-MiniLM-L6-v2
-    # Lagged window: from the fixed start_date (same first day as arXiv / Hugging Face) up to 30 days ago
-    # (points / comments have settled by then). First run backfills in chunk_days blocks; each nightly run adds
-    # the day that just turned 30 days old, and any missing day since start_date is caught up (done days:
-    # data/state/hackernews_days.json; `just reset-data` clears it to re-collect with new rules).
+    # Lagged window: from the fixed start_date (same first day as arXiv / Hugging Face) up to 7 days ago. First run
+    # backfills in chunk_days blocks; each nightly run adds the day that just turned 7 days old, and any missing
+    # day since start_date is caught up (done days: data/state/hackernews_days.json; `just reset-data` clears it
+    # to re-collect with new rules).
+    # Two passes (MS5; was one pass at 30 days): the stories of a day, and so every count, are final at T-7; only
+    # points / comments keep growing. A day collected younger than engagement_refresh_days_ago is fetched again at
+    # that age and only its points / comments are updated (hackernews_engagement.jsonl -> preprocessing); pending
+    # days: data/state/hackernews_refresh_pending.json. trends then reads engagement only for days >= 30 days old
+    # (engagement_unsettled_days = 30 - 7 = 23, derived from these two values). Lag 7 / 14 / 30 ablation:
+    # docs/experiments.md "Experiment 5". 0 = no second pass.
     # start_date replaces the old rolling `window_start_days_ago: 1095`, whose start moved forward every day and
     # left 2023-09-01..2023-10-16 empty (HN topics jumped from 0 in Oct 2023 -> fake growth labels).
     start_date: 2023-09-01
-    window_end_days_ago: 30
+    window_end_days_ago: 7
+    engagement_refresh_days_ago: 30
     chunk_days: 7
     max_days_per_run: 1100
   arxiv:         # arXiv API, free, no key (IMPLEMENTED; history imported once with `just import-arxiv`, then nightly)
@@ -47,12 +54,13 @@ ingestion:
     # Same scope as the history CSV (scripts/arxiv/download_arxiv_history.py): every paper whose categories
     # include one of these (cross-lists count), by the UTC day of its first version.
     categories: [cs.AI, cs.LG]
-    # Same lagged window as Hacker News: the days from start_date up to 30 days ago that are not in
+    # Same lagged window as Hacker News: the days from start_date up to 7 days ago that are not in
     # data/state/arxiv_days.json yet. The import marks 2023-09-01..2026-09-01 done, so each nightly run
-    # fetches the day that has just turned 30 days old (the first run after the import catches up the gap).
-    # With an empty state (history not imported) nothing is collected.
+    # fetches the day that has just turned 7 days old (the first run after the import catches up the gap).
+    # arXiv has no engagement, so there is no second pass. With an empty state (history not imported) nothing
+    # is collected.
     start_date: 2023-09-01
-    window_end_days_ago: 30
+    window_end_days_ago: 7
     max_days_per_run: 60       # cap for a catch-up
     page_size: 100
     delay_seconds: 5           # arXiv asks for >= 3 s between requests
@@ -61,16 +69,17 @@ ingestion:
   huggingface:   # Hugging Face Hub API, HF_TOKEN optional (IMPLEMENTED 2026-10-18)
     enabled: true
     kinds: [paper]   # models/datasets disabled for MS2: can only page newest-first (many pages to
-                     # reach a 30-day-old lag), and Bernice's EDA found them noisy. See TODO.md.
+                     # reach a lagged day), and Bernice's EDA found them noisy. See TODO.md.
     daily_papers:
       # Same incremental, state-tracked catch-up as arxiv/hackernews (changed 2026-10-19: used to be a
       # fixed trailing 14-day window re-fetched every run, which stalled once the history was imported).
       # History 2023-09-01..(lag boundary at import time) is imported once (`just import-huggingface`,
       # marks data/state/huggingface_days.json). Each nightly run then fetches the day that just turned
-      # window_end_days_ago days old -- not "today", otherwise the last 30 days of the warehouse would be
-      # HF-only. Empty state (history not imported): nothing is collected.
+      # window_end_days_ago days old -- the same lag as arXiv / HN, otherwise the most recent days of the
+      # warehouse would be HF-only. HF upvotes are not a model input, so there is no second pass.
+      # Empty state (history not imported): nothing is collected.
       start_date: 2023-09-01
-      window_end_days_ago: 30
+      window_end_days_ago: 7
       max_days_per_run: 60     # cap for a catch-up
       page_size: 100           # API max; a day is paged with p=0,1,... until a short page
       max_pages_per_day: 5
@@ -146,6 +155,10 @@ trends:
   long_window: 14           # days in baseline window (before the recent window)
   min_topic_posts: 5
   growth_label_ratio: 1.3   # label: next-7-day volume >= 1.3x current 7-day volume
+  # Engagement is read only once it is final: engagement_unsettled_days = ingestion.hackernews.
+  # engagement_refresh_days_ago - window_end_days_ago (30 - 7 = 23) is derived, not set here. features_at() then
+  # takes the engagement features from the last 7 final days, and the LSTM's engagement input is zero for the
+  # last 23 days of every window. TRENDS_COUNT_LAG_DAYS=<L> simulates another count lag (just lag-ablation <sid>).
   top_k: 5
   logreg_embargo: false        # true: logreg training dates also stop 7 days before the test period (like the LSTM)
   sequence_model:           # PRIMARY MODEL: global LSTM shared by all topics (src/trend-scoring/trends/sequence.py)

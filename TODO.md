@@ -169,9 +169,15 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 - [ ] **Related topics by correlation**: today `related_topics` is keyword overlap of the c-TF-IDF lists; add a
       model on the topic x day series (correlation of weekly growth, lagged, or a small model predicting a topic's
       growth from others') so the detail page shows "topics that usually move with this one". (A: 1 day)
-- [ ] **Shorter lag for the count features** (30 -> 7 days): volume, authors, share and per-source counts are final on
+- [x] **Shorter lag for the count features** (30 -> 7 days): volume, authors, share and per-source counts are final on
       the posting day, only engagement needs to settle; collect at T-7 and refresh engagement at T-30. Ablation first:
       lag 7 / 14 / 30 backtests. (A + B: 1.5 days)
+      Done (2026-11-30, branch `ms5/lag-7-days`): HN second pass `refresh_engagement()` ->
+      `hackernews_engagement.jsonl`, applied by preprocessing to stories already in the warehouse; trends reads
+      engagement only once final (`engagement_unsettled_days` = 23); `just lag-ablation <sid>`. Result
+      ([Experiment 5](docs/experiments.md#experiment-5-ms5-count-lag-7--14--30-days)): LSTM precision@5 0.705 ± 0.014
+      (lag 30) vs 0.709 ± 0.014 (lag 7) over 3 seeds, logreg 0.583 -> 0.605. Still open: deploy the new images
+      (nightly jobs + trends), then check how often the T-7 tiers differ from the T-30 points.
 - [ ] **Search over posts, not only papers**: `/api/posts/search?q=` embeds the query, finds the nearest warehouse
       posts (embeddings are cached by post_id) and returns a weekly mention curve, so a term that is not yet a topic
       can still be looked up; basis for the MS4 chat / query interaction. (C: 1 day)

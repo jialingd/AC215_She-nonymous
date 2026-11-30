@@ -4,9 +4,10 @@ Output: data/raw/<snapshot_id>/<source>.jsonl  (one file per source that returne
 
 Sources (one module each in `ingestion/sources/`, so every teammate owns one file):
 
-    hackernews      HN Algolia API: AI/ML stories, 2023-09-01 (start_date) up to 30 days ago (implemented)
-    arxiv           arXiv API: new papers in AI/ML categories (collector in progress)
-    huggingface     Hugging Face Hub: models / datasets / daily papers (collector in progress)
+    hackernews      HN Algolia API: AI/ML stories, 2023-09-01 (start_date) up to 7 days ago; a second pass
+                    re-fetches the engagement of days that turned 30 days old -> hackernews_engagement.jsonl
+    arxiv           arXiv API: every cs.AI / cs.LG paper, same 7-day lag
+    huggingface     Hugging Face Hub: daily papers, same 7-day lag
 
 The record format each collector must yield is documented in its module and in
 src/data-collector/README.md. Modes (INGESTION_MODE or configs/pipeline.yaml):
@@ -78,6 +79,8 @@ def collect_real(cfg: dict, mode: str, out_dir: Path, m: Manifest) -> tuple[dict
         if not scfg.get("enabled", False):
             log.info("%s: disabled in configs/pipeline.yaml -> skipped", name)
             continue
+        if hasattr(module, "refresh_engagement"):
+            refresh_engagement(name, module, scfg, mode, out_dir, m, sources)
         try:
             n = write_jsonl(module.collect(scfg), out_dir / f"{name}.jsonl")
         except NotImplementedError as e:
@@ -105,6 +108,26 @@ def collect_real(cfg: dict, mode: str, out_dir: Path, m: Manifest) -> tuple[dict
         total += n
         log.info("%s: wrote %d rows", name, n)
     return sources, total
+
+
+def refresh_engagement(name: str, module, scfg: dict, mode: str, out_dir: Path, m: Manifest, sources: dict) -> None:
+    """Second pass of a source with engagement (HN): current points / comments of days that are now final,
+    written to <name>_engagement.jsonl (applied to the warehouse by preprocessing). Same failure rules as the
+    main collection: logged and skipped in auto mode, re-raised in api mode; pending days stay pending."""
+    path = out_dir / f"{name}_engagement.jsonl"
+    try:
+        n = write_jsonl(module.refresh_engagement(scfg), path)
+        status = "api" if n else "empty"
+    except Exception as e:  # noqa: BLE001 - a failed refresh must not kill the run
+        log.error("%s engagement refresh failed: %s", name, e)
+        if mode == "api":
+            raise
+        n = _count_lines(path)
+        status = "partial" if n else "failed"
+    if n:
+        m.add_file(path, rows=n)
+        log.info("%s: refreshed engagement of %d stories", name, n)
+    sources[f"{name}_engagement"] = status
 
 
 def push_snapshot_then_state(snapshot_id: str) -> None:

@@ -8,6 +8,8 @@ Output: data/processed/<snapshot_id>/posts.parquet       (this snapshot only)
 Steps: normalize schema -> validate -> clean text -> filter (length, language)
        -> exact + near-duplicate removal -> hash author ids -> extract arXiv / GitHub links
        -> merge into warehouse (dedup on post_id, keep latest engagement numbers)
+       -> apply the HN engagement refresh (hackernews_engagement.jsonl: points / comments of days that turned 30
+          days old) to stories already in the warehouse
 """
 
 from __future__ import annotations
@@ -85,6 +87,37 @@ def normalize_hn(rows: list[dict]) -> pd.DataFrame:
         "sample_weight": pd.to_numeric(df["sample_weight"], errors="coerce").fillna(1.0) if "sample_weight" in df else 1.0,
         "url": df["permalink"],
     })
+
+
+def normalize_hn_engagement(rows: list[dict]) -> pd.DataFrame:
+    """hackernews_engagement.jsonl (the collector's T-30 refresh) -> post_id, score, num_comments."""
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return pd.DataFrame(columns=["post_id", "score", "num_comments"])
+    return pd.DataFrame({
+        "post_id": "hn:" + df["id"].astype(str),
+        "score": pd.to_numeric(df["points"], errors="coerce").fillna(0).astype(int),
+        "num_comments": pd.to_numeric(df["num_comments"], errors="coerce").fillna(0).astype(int),
+    })
+
+
+def apply_engagement_updates(wh: pd.DataFrame, upd: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """Overwrite score / num_comments of warehouse rows with the refreshed values. Returns (warehouse, rows updated).
+
+    Only rows that are already in the warehouse change: a refreshed story that was not kept at T-7 (low-tier sample,
+    AI/ML filter, text filters) is ignored, so the refresh never adds a post and every count stays as collected.
+    """
+    if upd.empty or wh.empty:
+        return wh, 0
+    new = upd.drop_duplicates("post_id", keep="last").set_index("post_id")
+    hit = wh["post_id"].isin(new.index)
+    if not hit.any():
+        return wh, 0
+    wh = wh.copy()
+    ids = wh.loc[hit, "post_id"]
+    wh.loc[hit, "score"] = ids.map(new["score"]).to_numpy()
+    wh.loc[hit, "num_comments"] = ids.map(new["num_comments"]).to_numpy()
+    return wh, int(hit.sum())
 
 
 def _strip_html(t: str) -> str:
@@ -200,19 +233,29 @@ def main() -> None:
         normalize_huggingface(read_jsonl(raw_dir / "huggingface.jsonl")),
     ]
     frames = [f for f in frames if not f.empty]
+    # HN engagement refresh (points / comments of days that just turned 30 days old), applied to the warehouse below
+    refreshed = normalize_hn_engagement(read_jsonl(raw_dir / "hackernews_engagement.jsonl"))
+    wh_path = DATA_ROOT / "warehouse" / "posts.parquet"
     if not frames:
         # e.g. a nightly run where no source had anything new: keep the warehouse, record an empty snapshot
-        log.info("raw snapshot %s has no new rows -> warehouse unchanged", snapshot_id)
+        log.info("raw snapshot %s has no new rows -> no posts added to the warehouse", snapshot_id)
         pd.DataFrame(columns=SCHEMA).to_parquet(out_dir / "posts.parquet", index=False)
         m = Manifest(snapshot_id=snapshot_id, stage="processed", params=cfg)
         m.add_parent("raw", snapshot_id)
         m.add_file(out_dir / "posts.parquet", rows=0)
         m.metrics = {"rows_in": 0, "rows_out": 0}
+        to_push = [f"processed/{snapshot_id}", "processed/LATEST"]
+        if not refreshed.empty and wh_path.exists():
+            wh, n_refreshed = apply_engagement_updates(pd.read_parquet(wh_path), refreshed)
+            wh.to_parquet(wh_path, index=False)
+            m.metrics["engagement_refreshed"] = n_refreshed
+            to_push.insert(1, "warehouse/posts.parquet")
+            log.info("engagement refresh: %d of %d stories updated in the warehouse", n_refreshed, len(refreshed))
         write_manifest(m)
         set_latest("processed", snapshot_id)
         # An empty snapshot still gets a manifest and moves LATEST, so the next stages run normally (they re-score
         # the existing warehouse) and the lineage chain raw -> processed has no gap.
-        remote.push(f"processed/{snapshot_id}", "processed/LATEST")
+        remote.push(*to_push)
         return
     df = pd.concat(frames, ignore_index=True)
     n_in = len(df)
@@ -279,9 +322,7 @@ def main() -> None:
     rej[["post_id", "platform", "text", "reject_reason"]].to_parquet(rej_path, index=False)
 
     # ---- incremental warehouse: accumulate every snapshot for time-series analysis
-    wh_dir = DATA_ROOT / "warehouse"
-    wh_dir.mkdir(parents=True, exist_ok=True)
-    wh_path = wh_dir / "posts.parquet"
+    wh_path.parent.mkdir(parents=True, exist_ok=True)
     if wh_path.exists() and os.environ.get("RESET_WAREHOUSE") != "1":
         # Dedup across snapshots is by post_id only (text / near-duplicate checks run within this snapshot).
         wh = pd.concat([pd.read_parquet(wh_path), df], ignore_index=True)
@@ -293,6 +334,10 @@ def main() -> None:
     if "synthetic" in wh:
         wh = wh[~wh["synthetic"].fillna(False).astype(bool)]
     wh = wh[wh["platform"] != "kaggle"].reindex(columns=SCHEMA)
+    # after the merge, so the refreshed T-30 numbers win over anything older
+    wh, n_refreshed = apply_engagement_updates(wh, refreshed)
+    if len(refreshed):
+        log.info("engagement refresh: %d of %d stories updated in the warehouse", n_refreshed, len(refreshed))
     wh = wh.sort_values("created_at").reset_index(drop=True)
     # Failure handling: this only rewrites the local cache copy. The bucket warehouse and processed/LATEST change
     # only in the final push below, so a crash before it leaves the shared store at the previous consistent state.
@@ -311,6 +356,7 @@ def main() -> None:
         "reject_reasons": rej["reject_reason"].value_counts().to_dict() if len(rej) else {},
         "by_platform": df["platform"].value_counts().to_dict(),
         "warehouse_rows": len(wh),
+        "engagement_refreshed": n_refreshed,
         "date_range": [str(df["created_at"].min()), str(df["created_at"].max())],
     }
     write_manifest(m)

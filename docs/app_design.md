@@ -166,7 +166,7 @@ flowchart LR
     AX["arXiv API<br/>cs.AI · cs.LG"]
     HF["Hugging Face<br/>Daily Papers"]
   end
-  ING["ingestion<br/>30-day lag · AI/ML filter · state per day"]
+  ING["ingestion<br/>7-day lag · engagement refresh at 30 days · AI/ML filter · state per day"]
   RAW[("raw/&lt;sid&gt;<br/>*.jsonl")]
   PRE["preprocessing<br/>one schema · clean · dedup · hash authors"]
   WH[("warehouse/posts.parquet<br/>+ processed/&lt;sid&gt;")]

@@ -326,6 +326,73 @@ it matters. The held-out papers are from years the model never saw in training, 
 base model (fastembed / ONNX); the next step is an ONNX export of the fine-tuned weights, a rebuild of the Chroma
 index with it, and the same before / after comparison on the api's real topic-keyword queries.
 
+## Experiment 5 (MS5): count lag 7 / 14 / 30 days
+
+**Question.** Until MS4 every source was collected 30 days after posting, so that HN points and comment counts had
+settled, and the dashboard ranked the week that ended a month ago. But which stories exist, and so every count the
+models read (volume, unique authors, share, per-source counts), is final on the posting day; only the engagement
+(points + comments, HN only) keeps growing. Can we collect at T-7 and fetch the engagement again at T-30
+(TODO.md, MS4 candidates) without losing precision?
+
+**What changes for the models.** With a count lag of L days and the engagement refresh at 30 days, the engagement of
+the last 30 − L days of the data is not final. The models never read it (`trends.engagement_unsettled_days`,
+derived from the ingestion config): the logreg / rule_score engagement features take the last 7 final days (the 7
+days ending at t − (30 − L)), the `engagement` baseline ranks by the same, and the LSTM's engagement input is zero
+for the last 30 − L days of every 28-day window, in training and scoring alike. Volume, authors, share, per-source
+counts and the label are unchanged. The backtest replays exactly what production sees with that lag, so it
+measures the cost (or gain) of not using the most recent engagement; the benefit, a ranking 30 − L days fresher,
+is not in the metric.
+
+**Data.** Snapshot `20261116T033031Z-81340a` (the topic model served since 2026-11-16): 297,037 posts with a topic,
+416 topics, 1,115 as-of dates, train 2023-09-22 → 2025-07-21, test 2025-07-22 → 2026-10-10, base rate (test) 0.200.
+
+**Reproduce.** `just lag-ablation 20261116T033031Z-81340a` (`TRENDS_COUNT_LAG_DAYS` = 30 / 14 / 7, results in
+`experiments/trends_runs/<sid>__lag<L>/`; the served `trends/<sid>/` is not touched). Local run without the bucket:
+`DATA_ROOT=<folder with warehouse/ and topics/<sid>/> SNAPSHOT_ID=<sid> TRENDS_EXPERIMENT=lag7 TRENDS_COUNT_LAG_DAYS=7
+uv run --locked python -m trends.main` in `src/trend-scoring` (about 5 minutes per run on a laptop).
+
+precision@5 on the test dates (LSTM seed 42 = the configured seed):
+
+| count lag | engagement not final | **lstm** | logreg | engagement | rule_score | popularity | wow_growth | ma_zscore |
+|---|---|---|---|---|---|---|---|---|
+| 30 days (MS4) | 0 days | **0.6951** | 0.5830 | 0.2359 | 0.0888 | 0.1256 | 0.0874 | 0.0507 |
+| 14 days | 16 days | **0.7157** | 0.5973 | 0.2646 | 0.0874 | 0.1256 | 0.0874 | 0.0507 |
+| **7 days (MS5)** | 23 days | **0.7117** | 0.6054 | 0.2816 | 0.0830 | 0.1256 | 0.0874 | 0.0507 |
+
+The LSTM moves between seeds, so the same three runs were repeated with `trends.sequence_model.seed` 1 and 2 (the
+other scorers do not depend on the seed and are identical in every repeat):
+
+| count lag | LSTM seed 42 | seed 1 | seed 2 | **mean ± sd** | logreg (all seeds) |
+|---|---|---|---|---|---|
+| 30 days (MS4) | 0.6951 | 0.7206 | 0.6987 | **0.705 ± 0.014** | 0.5830 |
+| 14 days | 0.7157 | 0.6749 | 0.7099 | **0.700 ± 0.022** | 0.5973 |
+| **7 days (MS5)** | 0.7117 | 0.7215 | 0.6937 | **0.709 ± 0.014** | 0.6054 |
+
+**Takeaways:**
+
+1. **The LSTM does not lose anything: 0.705 (lag 30) vs 0.709 (lag 7).** The gap is far inside the seed spread
+   (sd 0.014 – 0.022), so the LSTM ranks as well without the last 23 days of engagement. Engagement is one of its 7
+   inputs; the counts carry the signal.
+2. **logreg and the engagement baseline get slightly better: logreg 0.583 → 0.605 (+0.022), engagement
+   0.236 → 0.282.** Both are deterministic, so this is not seed noise. A plausible reason: a burst of HN points in
+   the last week is often the peak of a spike that falls back (the same mean reversion that puts `wow_growth` below
+   the base rate), while the engagement of a few weeks earlier says more about sustained interest. Not tested
+   further; one snapshot and one test period.
+3. **The lag 30 run reproduces the served backtest of this snapshot exactly** (lstm 0.6951, logreg 0.583,
+   engagement 0.2359), so the new code path changes nothing when no engagement is hidden. popularity / wow_growth /
+   ma_zscore differ in the third decimal (0.1256 vs 0.1274 served, …): these rank by counts with many ties, and the
+   tie order differs between the laptop (arm64) and the Linux container.
+4. **What the backtest cannot show.** (a) The benefit: the live ranking describes the week that ended 7 days ago
+   instead of 30 days ago, 23 days fresher. (b) HN popularity tiers and sample weights are now computed from points at
+   T-7 instead of T-30, which can move a story between the sampled low tier and the kept mid tier. HN stories get
+   nearly all their points in the first day or two, so this should be rare; measure it once the refresh runs, by
+   comparing the T-7 and T-30 points of the same stories in `hackernews_engagement.jsonl`.
+
+**Decision.** Count lag 7 days with the engagement refresh at 30 days (`configs/pipeline.yaml`: every source
+`window_end_days_ago: 7`, `hackernews.engagement_refresh_days_ago: 30`), `MODEL_VERSION` `trends-lstm-v0.6`. The
+first nightly run after the switch catches up the 23 days between the two lags (`max_days_per_run` caps arXiv and
+Hugging Face at 60 days per run).
+
 ## Experiment 3: Hacker News AI/ML filter (to run)
 
 **Question.** HN stories are kept only if they are about AI/ML (see [src/data-collector/README.md](../src/data-collector/README.md#hacker-news-collection-logic)). How much does each rule add, and where should the semantic threshold be?
