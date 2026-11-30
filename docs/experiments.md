@@ -339,8 +339,9 @@ the last 30 − L days of the data is not final. The models never read it (`tren
 derived from the ingestion config): the logreg / rule_score engagement features take the last 7 final days (the 7
 days ending at t − (30 − L)), the `engagement` baseline ranks by the same, and the LSTM's engagement input is zero
 for the last 30 − L days of every 28-day window, in training and scoring alike. Volume, authors, share, per-source
-counts and the label are unchanged. The backtest replays exactly what production sees with that lag, so it
-measures the cost (or gain) of not using the most recent engagement; the benefit, a ranking 30 − L days fresher,
+counts and the label are unchanged. So the backtest is a **feature ablation on one fixed snapshot**: it measures
+the cost (or gain) of not using the most recent engagement, given the posts as they were collected at T-30. It is
+**not** a replay of production at a 7-day lag (see "Limits" below), and the benefit, a ranking 30 − L days fresher,
 is not in the metric.
 
 **Data.** Snapshot `20261116T033031Z-81340a` (the topic model served since 2026-11-16): 297,037 posts with a topic,
@@ -362,39 +363,60 @@ precision@5 on the test dates (LSTM seed 42 = the configured seed):
 The LSTM moves between seeds, so the same three runs were repeated with `trends.sequence_model.seed` 1 and 2 (the
 other scorers do not depend on the seed and are identical in every repeat):
 
-| count lag | LSTM seed 42 | seed 1 | seed 2 | **mean ± sd** | logreg (all seeds) |
-|---|---|---|---|---|---|
-| 30 days (MS4) | 0.6951 | 0.7206 | 0.6987 | **0.705 ± 0.014** | 0.5830 |
-| 14 days | 0.7157 | 0.6749 | 0.7099 | **0.700 ± 0.022** | 0.5973 |
-| **7 days (MS5)** | 0.7117 | 0.7215 | 0.6937 | **0.709 ± 0.014** | 0.6054 |
+| count lag | LSTM seed 42 | seed 1 | seed 2 | **mean ± sd** | logreg | logreg, embargo on |
+|---|---|---|---|---|---|---|
+| 30 days (MS4) | 0.6951 | 0.7206 | 0.6987 | **0.705 ± 0.014** | 0.5830 | 0.5830 |
+| 14 days | 0.7157 | 0.6749 | 0.7099 | **0.700 ± 0.022** | 0.5973 | 0.5982 |
+| **7 days (MS5)** | 0.7117 | 0.7215 | 0.6937 | **0.709 ± 0.014** | 0.6054 | 0.6049 |
+
+`logreg_embargo` is `false` in `configs/pipeline.yaml`, so in the first nine runs the labels of the last 7 logreg
+training dates reach into the test period. The last column reruns the three lags with `TRENDS_LOGREG_EMBARGO=1`
+(training dates stop 7 days before the test period, like the LSTM); the LSTM and the other scorers are unchanged by
+this switch.
 
 **Takeaways:**
 
-1. **The LSTM does not lose anything: 0.705 (lag 30) vs 0.709 (lag 7).** The gap is far inside the seed spread
-   (sd 0.014 – 0.022), so the LSTM ranks as well without the last 23 days of engagement. Engagement is one of its 7
-   inputs; the counts carry the signal.
-2. **logreg and the engagement baseline get slightly better: logreg 0.583 → 0.605 (+0.022), engagement
-   0.236 → 0.282.** Both are deterministic, so this is not seed noise. A plausible reason: a burst of HN points in
-   the last week is often the peak of a spike that falls back (the same mean reversion that puts `wow_growth` below
-   the base rate), while the engagement of a few weeks earlier says more about sustained interest. Not tested
-   further; one snapshot and one test period.
-3. **The lag 30 run reproduces the served backtest of this snapshot exactly** (lstm 0.6951, logreg 0.583,
-   engagement 0.2359), so the new code path changes nothing when no engagement is hidden. popularity / wow_growth /
-   ma_zscore differ in the third decimal (0.1256 vs 0.1274 served, …): these rank by counts with many ties, and the
-   tie order differs between the laptop (arm64) and the Linux container.
-4. **What the backtest cannot show.** (a) The benefit: the live ranking describes the week that ended 7 days ago
-   instead of 30 days ago, 23 days fresher. (b) HN popularity tiers and sample weights are now computed from points at
-   T-7 instead of T-30, which can move a story between the sampled low tier and the kept mid tier. HN stories get
-   nearly all their points in the first day or two, so this should be rare; measure it once the refresh runs, by
-   comparing the T-7 and T-30 points of the same stories in `hackernews_engagement.jsonl`.
+1. **LSTM: no measurable difference, 0.705 ± 0.014 (lag 30) vs 0.709 ± 0.014 (lag 7).** The gap is well inside the
+   spread between seeds (sd 0.014 – 0.022). On this snapshot, hiding the last 23 days of engagement does not visibly
+   hurt the LSTM; three seeds cannot show that the two are equivalent.
+2. **logreg: 0.583 → 0.605, with and without the embargo** (0.583 → 0.6049 with `TRENDS_LOGREG_EMBARGO=1`), so the
+   missing embargo is not what moves it. The `engagement` baseline goes 0.236 → 0.282. Both are deterministic, so
+   this is not seed noise, but it is one snapshot and one test period with no interval: read it as "no loss", not as
+   a proven gain. A possible reason: a burst of HN points in the last week is often the peak of a spike that falls
+   back (the same mean reversion that puts `wow_growth` below the base rate); not tested.
+3. **With no engagement hidden (lag 30) the new code matches the served backtest of this snapshot** for lstm
+   (0.6951), logreg (0.583) and engagement (0.2359), so the new code path changes nothing in that case.
+   popularity / wow_growth / ma_zscore differ in the third decimal (0.1256 vs 0.1274 served, …): these rank by counts
+   with many ties, and the tie order differs between the laptop (arm64) and the Linux container.
 
-Raw outputs of all nine runs (`backtest.json`, logs, `summary.csv`):
+**Limits (what this backtest does not show).**
+
+- **The post set is the one collected at T-30.** At a 7-day lag, the `min_points` threshold, the day-relative
+  popularity tiers and the low-tier sampling weights are applied to points at T-7, which can add or drop stories and
+  change their weights, and so change the counts and the labels. This is not simulated (we have no historical T-7
+  samples). HN stories get most of their points in the first day or two, so the effect should be small; measure it
+  after the switch by comparing the T-7 and T-30 points of the same stories (`hackernews_engagement.jsonl` vs the
+  first collection).
+- **The topic model was fitted on the warehouse that covers the test period** (the served snapshot), a look-ahead
+  that applies to every lag alike (TODO.md: fit the topic model on the training period only). The comparison between
+  lags is fair, the absolute numbers are optimistic.
+- **One snapshot, one test period, three LSTM seeds.**
+- **Production masks by position** (the last 23 days of the data), which assumes the T-30 refresh happened on time.
+  A refresh that fails stays pending, is retried every night and is logged as `HN engagement refresh overdue` after
+  2 days; masking by each post's actual refresh state is a possible next step.
+- The benefit is not in the metric: the live ranking describes the week that ended 7 days ago instead of 30 days ago.
+
+A full validation needs T-7 / T-30 samples as they were visible at the time (available a few weeks after the
+switch) and a topic model fitted on the training period only.
+
+Raw outputs of all twelve runs (`backtest.json`, logs, `summary.csv`):
 [evidence/lag_ablation_20261116T033031Z-81340a/](evidence/lag_ablation_20261116T033031Z-81340a/).
 
 **Decision.** Count lag 7 days with the engagement refresh at 30 days (`configs/pipeline.yaml`: every source
-`window_end_days_ago: 7`, `hackernews.engagement_refresh_days_ago: 30`), `MODEL_VERSION` `trends-lstm-v0.6`. The
-first nightly run after the switch catches up the 23 days between the two lags (`max_days_per_run` caps arXiv and
-Hugging Face at 60 days per run).
+`window_end_days_ago: 7`, `hackernews.engagement_refresh_days_ago: 30`), `MODEL_VERSION` `trends-lstm-v0.6`: no
+measurable loss in this backtest, a ranking 23 days fresher. Check the T-7 vs T-30 effect on the post set after the
+switch. The first nightly run after the switch catches up the 23 days between the two lags (`max_days_per_run` caps
+arXiv and Hugging Face at 60 days per run).
 
 ## Experiment 3: Hacker News AI/ML filter (to run)
 

@@ -34,12 +34,14 @@ ingestion:
     embedding_model: sentence-transformers/all-MiniLM-L6-v2
     # Lagged window: from the fixed start_date (same first day as arXiv / Hugging Face) up to 7 days ago. First run
     # backfills in chunk_days blocks; each nightly run adds the day that just turned 7 days old, and any missing
-    # day since start_date is caught up (done days: data/state/hackernews_days.json; `just reset-data` clears it
+    # day since start_date is caught up (done days: data/state/hackernews_state.json; `just reset-data` clears it
     # to re-collect with new rules).
     # Two passes (MS5; was one pass at 30 days): the stories of a day, and so every count, are final at T-7; only
     # points / comments keep growing. A day collected younger than engagement_refresh_days_ago is fetched again at
     # that age and only its points / comments are updated (hackernews_engagement.jsonl -> preprocessing); pending
-    # days: data/state/hackernews_refresh_pending.json. trends then reads engagement only for days >= 30 days old
+    # days: `refresh_pending` in the same state file (one atomic object, so done and pending never disagree).
+    # A failed block is retried next run and reported (source status partial / failed); a day still pending
+    # refresh_overdue_days after it was due is logged as a WARNING. trends then reads engagement only for days >= 30 days old
     # (engagement_unsettled_days = 30 - 7 = 23, derived from these two values). Lag 7 / 14 / 30 ablation:
     # docs/experiments.md "Experiment 5". 0 = no second pass.
     # start_date replaces the old rolling `window_start_days_ago: 1095`, whose start moved forward every day and
@@ -47,6 +49,7 @@ ingestion:
     start_date: 2023-09-01
     window_end_days_ago: 7
     engagement_refresh_days_ago: 30
+    refresh_overdue_days: 2
     chunk_days: 7
     max_days_per_run: 1100
   arxiv:         # arXiv API, free, no key (IMPLEMENTED; history imported once with `just import-arxiv`, then nightly)

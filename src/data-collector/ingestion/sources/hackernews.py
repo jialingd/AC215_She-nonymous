@@ -40,8 +40,21 @@ TWO PASSES (MS5, was a single pass at 30 days): which stories exist, and so ever
 per-source counts), is final on the posting day; only the ENGAGEMENT (points, num_comments) keeps growing for a
 while. So a day is collected at T-7 (counts, tiers, sample weights are fixed then) and its engagement is fetched
 once more at T-`engagement_refresh_days_ago` (30) by refresh_engagement(): days collected while younger than that
-are listed in data/state/hackernews_refresh_pending.json, and once they are 30 days old the day's stories are
-queried again and their current points / num_comments are written to hackernews_engagement.jsonl.
+are listed as `refresh_pending`, and once they are 30 days old the day's stories are queried again and their
+current points / num_comments are written to hackernews_engagement.jsonl.
+
+STATE: ONE file, data/state/hackernews_state.json = {"version": 2, "done": [days], "refresh_pending": [days]},
+written atomically (temp file + rename) and uploaded as one object, so "collected" and "still to refresh" can
+never disagree (a day marked done whose refresh entry was lost would never be refreshed). The legacy list file
+hackernews_days.json (= done) is still written as a mirror for older images, and is read once to migrate when
+hackernews_state.json does not exist yet. Upload order is legacy mirror first: if the run dies between the two
+uploads, the authoritative file is the older one and the day is simply collected again (dedup on post_id).
+
+FAILURES: a block whose request fails is skipped and stays undone / pending, the other blocks go on, and at the
+end the generator RAISES, so ingestion records the source as "partial" / "failed" (and stops in api mode) instead
+of "api" / "empty". A response without `hits` is an error, not an empty day. Pending days still not refreshed
+`refresh_overdue_days` (2) after they became due are logged as a WARNING ("HN engagement refresh overdue"):
+trends treats engagement older than 23 days as final, so an overdue refresh means that assumption is off.
 Preprocessing applies these rows to stories already in the warehouse only, so the refresh never adds or drops a
 story (counts do not move after T-7). Tiers and day_rank stay as computed at T-7 (HN stories get nearly all
 their points in the first day or two on the front page, so the tiers barely depend on the collection age).
@@ -193,6 +206,11 @@ def refresh_due(pending: Iterable[str], today: date, refresh_days: int) -> list[
     """Pending days that are now at least `refresh_days` old, oldest first."""
     cutoff = today - timedelta(days=refresh_days)
     return sorted(d for d in (date.fromisoformat(s) for s in pending) if d <= cutoff)
+
+
+def overdue_days(pending: Iterable[str], today: date, refresh_days: int, grace: int) -> list[date]:
+    """Pending days that should have been refreshed more than `grace` days ago, oldest first."""
+    return refresh_due(pending, today, refresh_days + grace) if refresh_days > 0 else []
 
 
 def engagement_rows(hits: list[dict], refreshed_on: date) -> list[dict]:
@@ -371,42 +389,61 @@ def add_day_rank(stories: list[dict]) -> None:
 
 # --------------------------------------------------------------------------- state
 def _state_path() -> Path:
+    """Authoritative HN state: done days + days still waiting for the engagement refresh, in one object."""
+    return DATA_ROOT / "state" / "hackernews_state.json"
+
+
+def _legacy_done_path() -> Path:
+    """Pre-MS5 state (a plain list of done days); still written as a mirror so older images keep working."""
     return DATA_ROOT / "state" / "hackernews_days.json"
 
 
-def load_done() -> set[str]:
-    p = _state_path()
-    return set(json.loads(p.read_text())) if p.exists() else set()
-
-
-def mark_done(days: Iterable[str]) -> None:
-    p = _state_path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(sorted(load_done() | set(days)), indent=0))
-
-
-def _pending_path() -> Path:
+def _legacy_pending_path() -> Path:
+    """Pending file of the first MS5 version (never deployed); read once for migration only."""
     return DATA_ROOT / "state" / "hackernews_refresh_pending.json"
+
+
+def load_state() -> dict[str, set[str]]:
+    """{"done": set, "refresh_pending": set}; migrates from the legacy files when the new one does not exist."""
+    p = _state_path()
+    if p.exists():
+        raw = json.loads(p.read_text())
+        return {"done": set(raw.get("done", [])), "refresh_pending": set(raw.get("refresh_pending", []))}
+    done = set(json.loads(_legacy_done_path().read_text())) if _legacy_done_path().exists() else set()
+    pending = set(json.loads(_legacy_pending_path().read_text())) if _legacy_pending_path().exists() else set()
+    return {"done": done, "refresh_pending": pending & done}
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)  # atomic on POSIX: readers see the old or the new file, never half of one
+
+
+def update_state(done_add: Iterable[str] = (), pending_add: Iterable[str] = (),
+                 pending_remove: Iterable[str] = ()) -> dict[str, set[str]]:
+    """Apply one change to done / refresh_pending in a single atomic write (+ the legacy done mirror)."""
+    st = load_state()
+    st["done"] |= set(done_add)
+    st["refresh_pending"] = (st["refresh_pending"] | set(pending_add)) - set(pending_remove)
+    _write_atomic(_state_path(), json.dumps({"version": 2, "done": sorted(st["done"]),
+                                             "refresh_pending": sorted(st["refresh_pending"])}, indent=0))
+    _write_atomic(_legacy_done_path(), json.dumps(sorted(st["done"]), indent=0))
+    return st
+
+
+def load_done() -> set[str]:
+    return load_state()["done"]
 
 
 def load_pending() -> set[str]:
     """Days collected before their engagement was final, waiting for the refresh pass."""
-    p = _pending_path()
-    return set(json.loads(p.read_text())) if p.exists() else set()
+    return load_state()["refresh_pending"]
 
 
-def _save_pending(days: set[str]) -> None:
-    p = _pending_path()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(sorted(days), indent=0))
-
-
-def add_pending(days: Iterable[str]) -> None:
-    _save_pending(load_pending() | set(days))
-
-
-def remove_pending(days: Iterable[str]) -> None:
-    _save_pending(load_pending() - set(days))
+def mark_done(days: Iterable[str]) -> None:
+    update_state(done_add=days)
 
 
 # --------------------------------------------------------------------------- external lookups
@@ -466,7 +503,9 @@ def _fetch_range(start: int, end: int, min_points: int) -> list[dict]:
     if data.get("nbHits", 0) > 900 and end - start > 3600:  # Algolia returns at most 1000 hits per query
         mid = (start + end) // 2
         return _fetch_range(start, mid, min_points) + _fetch_range(mid, end, min_points)
-    return data.get("hits", [])
+    if not isinstance(data.get("hits"), list):
+        raise ValueError(f"unexpected Algolia response without 'hits' (keys: {sorted(data)[:8]})")
+    return data["hits"]
 
 
 def _classify(hits: list[dict], cfg: dict, scorer: SemanticScorer, pattern: re.Pattern) -> list[dict]:
@@ -539,6 +578,7 @@ def collect(cfg: dict, today: date | None = None) -> Iterable[dict]:
     log.info("HN: collecting %d day(s) %s .. %s (points >= %d)", len(days), days[0], days[-1], min_points)
     scorer = SemanticScorer(cfg.get("semantic_anchors") or DEFAULT_ANCHORS,
                             cfg.get("embedding_model", "sentence-transformers/all-MiniLM-L6-v2"))
+    failed: list[str] = []
     for block in day_blocks(days, cfg.get("chunk_days", 7)):
         start = int(datetime(block[0].year, block[0].month, block[0].day, tzinfo=timezone.utc).timestamp())
         end = int(datetime(block[-1].year, block[-1].month, block[-1].day, tzinfo=timezone.utc).timestamp()) + 86400
@@ -551,18 +591,19 @@ def collect(cfg: dict, today: date | None = None) -> Iterable[dict]:
         except Exception as e:  # noqa: BLE001 - one bad block must not lose the whole backfill
             log.error("HN %s..%s failed (%s: %s) -> not marked done, retried next run", block[0], block[-1],
                       type(e).__name__, e)
+            failed.append(f"{block[0]}..{block[-1]}")
             continue
         yield from records
-        mark_done(d.isoformat() for d in block)
-        # days whose engagement is not final yet get a second fetch at engagement_refresh_days_ago
-        young = [d.isoformat() for d in block if needs_refresh(d, today, refresh_days)]
-        if young:
-            add_pending(young)
+        # done + "refresh later" (days whose engagement is not final yet) in ONE atomic state write
+        update_state(done_add=[d.isoformat() for d in block],
+                     pending_add=[d.isoformat() for d in block if needs_refresh(d, today, refresh_days)])
         by_rule: dict[str, int] = {}
         for h in kept:
             by_rule[h["_ai_check"]] = by_rule.get(h["_ai_check"], 0) + 1
         log.info("HN %s..%s: %d stories >= %d points, %d after tier sampling, %d AI/ML kept %s", block[0],
                  block[-1], len(hits), min_points, len(candidates), len(kept), by_rule)
+    if failed:  # after the good blocks are written: ingestion then reports "partial" / "failed", not "api"
+        raise RuntimeError(f"HN: {len(failed)} block(s) failed and stay undone: {', '.join(failed[:5])}")
 
 
 def refresh_engagement(cfg: dict, today: date | None = None) -> Iterable[dict]:
@@ -580,6 +621,7 @@ def refresh_engagement(cfg: dict, today: date | None = None) -> Iterable[dict]:
         return
     min_points = int(cfg.get("min_points", 2))
     log.info("HN refresh: engagement of %d day(s) %s .. %s", len(due), due[0], due[-1])
+    failed: list[str] = []
     for block in day_blocks(due, cfg.get("chunk_days", 7)):
         start = int(datetime(block[0].year, block[0].month, block[0].day, tzinfo=timezone.utc).timestamp())
         end = int(datetime(block[-1].year, block[-1].month, block[-1].day, tzinfo=timezone.utc).timestamp()) + 86400
@@ -587,7 +629,15 @@ def refresh_engagement(cfg: dict, today: date | None = None) -> Iterable[dict]:
             rows = engagement_rows(_fetch_range(start, end, min_points), today)
         except Exception as e:  # noqa: BLE001 - keep the days pending, retried next run
             log.error("HN refresh %s..%s failed (%s: %s) -> still pending", block[0], block[-1], type(e).__name__, e)
+            failed.append(f"{block[0]}..{block[-1]}")
             continue
         yield from rows
-        remove_pending(d.isoformat() for d in block)
+        update_state(pending_remove=[d.isoformat() for d in block])
         log.info("HN refresh %s..%s: %d stories", block[0], block[-1], len(rows))
+    overdue = overdue_days(load_pending(), today, refresh_days, int(cfg.get("refresh_overdue_days", 2)))
+    if overdue:
+        log.warning("HN engagement refresh overdue: %d day(s) still pending more than %d days after they were due "
+                    "(oldest %s); trends treats their engagement as final", len(overdue),
+                    int(cfg.get("refresh_overdue_days", 2)), overdue[0])
+    if failed:  # the good blocks are written and cleared; ingestion reports "partial" / "failed"
+        raise RuntimeError(f"HN refresh: {len(failed)} block(s) failed and stay pending: {', '.join(failed[:5])}")

@@ -1,0 +1,109 @@
+{
+  "primary_model": "lstm",
+  "n_asof_dates": 1115,
+  "train_dates": [
+    "2023-09-22",
+    "2025-07-21"
+  ],
+  "test_dates": [
+    "2025-07-22",
+    "2026-10-10"
+  ],
+  "positive_rate_test": 0.2001,
+  "precision_at_5": {
+    "popularity": 0.1256,
+    "engagement": 0.2816,
+    "wow_growth": 0.0874,
+    "ma_zscore": 0.0507,
+    "rule_score": 0.083,
+    "logreg": 0.6049,
+    "lstm": 0.7117
+  },
+  "lstm": {
+    "train_windows": 275392,
+    "positive_rate": 0.1551,
+    "loss_by_epoch": [
+      1.0253,
+      0.9964,
+      0.9903,
+      0.9868,
+      0.9837,
+      0.9817,
+      0.9794,
+      0.9784,
+      0.9765,
+      0.9747,
+      0.9729,
+      0.9711,
+      0.9693,
+      0.9679,
+      0.9664,
+      0.9643,
+      0.9622,
+      0.9611,
+      0.9582,
+      0.9573
+    ],
+    "fit_seconds": 96.5,
+    "lookback": 28,
+    "hidden": 32,
+    "epochs": 20,
+    "input_platforms": [
+      "hn",
+      "arxiv",
+      "hf"
+    ],
+    "engagement_mask_days": 23,
+    "refit_all_dates": {
+      "train_windows": 463840,
+      "positive_rate": 0.1731,
+      "loss_by_epoch": [
+        0.9959,
+        0.9739,
+        0.969,
+        0.9661,
+        0.9637,
+        0.9619,
+        0.9601,
+        0.9586,
+        0.957,
+        0.9557,
+        0.9546,
+        0.9534,
+        0.9522,
+        0.951,
+        0.9497,
+        0.9486,
+        0.9472,
+        0.9458,
+        0.9444,
+        0.9431
+      ],
+      "fit_seconds": 161.2,
+      "lookback": 28,
+      "hidden": 32,
+      "epochs": 20,
+      "input_platforms": [
+        "hn",
+        "arxiv",
+        "hf"
+      ],
+      "engagement_mask_days": 23
+    }
+  },
+  "logreg_embargo": true,
+  "count_lag_days": 7,
+  "engagement_unsettled_days": 23,
+  "logreg_coefficients": {
+    "log_volume": 0.957,
+    "log_growth": -0.314,
+    "acceleration": 0.036,
+    "ma_zscore": -0.59,
+    "author_growth": 0.095,
+    "n_communities": 0.092,
+    "cross_platform": -0.078,
+    "share": -0.81,
+    "log_engagement": 0.499,
+    "engagement_growth": -0.24
+  }
+}

@@ -21,7 +21,7 @@ Pipeline stage outputs are versioned by snapshot ID `<sid>` (see [`docs/data_ver
 | `trends/<sid>/` | trends | `topic_daily.parquet`, `trends.json` (LSTM ranking), `backtest.json` |
 | `rag/<sid>/` | rag | normalized papers, chunks, retrieval examples |
 | `experiments/` | topic_model, trends | append-only experiment logs (`*.jsonl`) |
-| `state/` | ingestion | `hackernews_days.json`, `arxiv_days.json`: the days already collected per source (incremental runs) |
+| `state/` | ingestion | the days already collected per source (incremental runs): `hackernews_state.json` (done days + days waiting for the 30-day engagement refresh, one atomic file; `hackernews_days.json` is a legacy mirror of the done days), `arxiv_days.json`, `huggingface_days.json` |
 | `external/` | the team, once | external datasets imported as-is, never changed: `arxiv/history_v1/` (arXiv history CSVs, `just import-arxiv`) |
 | `chroma_server/` | chromadb | the vector DB files |
 | `logs/` | every stage | one log file per stage |
