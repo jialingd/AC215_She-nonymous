@@ -71,21 +71,25 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 
 ## Milestone 4
 
-MS4 makes the project deployment-ready: the whole application runs locally with one command, and every push and pull request is built, linted and tested automatically by GitHub Actions. Continuous deployment (deploy-on-merge) is part of MS5, so the CI pipeline has no deploy job.
+MS4 makes the project **deployment-ready**: the whole application runs locally with one command, and every push and
+pull request is built, linted and tested automatically by GitHub Actions. On the product side the frontend moved to
+**React**, and the app gained an **assistant** (a chat that uses the api as tools), **post search** for any term, and a
+**warm-up** for Cloud Run cold starts. Continuous deployment (deploy-on-merge) is part of MS5, so the CI pipeline has
+no deploy job.
 
 ### MS4 at a glance: requirement → where
 
 | MS4 requirement | What we built | Where |
 |---|---|---|
-| App design document | wireframes + user flows, solution and technical architecture, data flow, sequence diagram, API contract, code organization | `docs/architecture.md` (TODO: wireframes, data flow diagram, sequence diagram) |
-| APIs | FastAPI, 7 endpoints, Swagger at `/docs` | `src/api-service/`, [§4](#4-use-the-api-endpoints-and-example-calls) |
-| Frontend connected to the API | dashboard → topic detail (P(grow), growth curve, Gemini explanation with cited papers) → researcher view, evidence search; loading, error and empty states (covered by the `e2e` browser tests) | `src/frontend-app/` |
-| Frontend ↔ API end to end | screenshot / demo | TODO: `docs/evidence/screenshots/ms4_*.png` |
+| App design document | wireframes and primary user flows, solution and technical architecture, data flow diagram, sequence diagrams, API contract, code organization | [docs/app_design.md](docs/app_design.md) (details: [architecture.md](docs/architecture.md), [mockup.md](docs/mockup.md)) |
+| APIs | FastAPI: the 7 MS3 endpoints plus `POST /api/chat` (streamed), `GET /api/posts/search`, `GET /api/warmup`; Swagger at `/docs` | `src/api-service/`, [§4](#4-use-the-api-endpoints-and-example-calls), [API contract](docs/app_design.md#6-api-contract) |
+| Frontend connected to the API | React app with five screens (dashboard → topic detail with the Gemini explanation → researcher view, evidence search, explore a term) and the assistant on every page; loading, error and empty states on every screen | `src/frontend-app/` ([README](src/frontend-app/README.md)) |
+| Frontend ↔ API end to end | screenshots of the running app | [docs/app_design.md §1.4](docs/app_design.md#14-screenshots-of-the-running-app-ms4), `docs/evidence/screenshots/ms4_*.png` |
 | Containerized, one command | `just run` (= `docker compose up --build`): pipeline + chromadb + api + frontend | `docker-compose.yml`, [MS4 local quick start](#ms4-local-quick-start) |
-| CI: build | every image is built with `docker compose build` on every push / PR | `.github/workflows/ci.yml` (job `build`) |
-| CI: lint | ruff (Python, whole repo) + ESLint (frontend) | `ruff.toml`, `src/frontend-app/eslint.config.mjs`, job `lint` |
-| CI: tests | unit + integration + system tests of every container, KFP compile test, frontend end-to-end tests in a real browser (Playwright) | job `test`, `test-ml-workflow`, `e2e` |
-| Coverage ≥ 50 % | pytest-cov on every container; the api job fails below 50 % | `.coveragerc`, job `test` (summary table on each run) |
+| CI: build | every image is built with `docker compose build` on every push / PR | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (job `build`) |
+| CI: lint | ruff (Python, whole repo), ESLint 9 with the react and react-hooks rules, Vitest unit tests for the frontend | `ruff.toml`, `src/frontend-app/eslint.config.mjs`, job `lint` |
+| CI: tests | unit + integration + system tests of every container, KFP compile test, 16 frontend end-to-end tests in a real browser (Playwright) | jobs `test`, `test-ml-workflow`, `e2e` |
+| Coverage ≥ 50 % | pytest-cov on every container; the api job fails below 50 % (api: 91 %) | `.coveragerc`, job `test` (summary table on each run) |
 | Test documentation | tools, test types, how to run them locally | [MS4 tests](#ms4-tests-and-coverage) |
 
 ### Changes from Milestone 3
@@ -93,54 +97,72 @@ MS4 makes the project deployment-ready: the whole application runs locally with 
 | Area | Change | Where |
 |---|---|---|
 | CI | GitHub Actions workflow on every push and pull request: lint → build images + run tests, coverage report per container, test and coverage reports uploaded as run artifacts | `.github/workflows/ci.yml` |
-| Lint | ruff for all Python code (pyflakes, pycodestyle errors, import order), ESLint 9 for `app.js` | `ruff.toml`, `src/frontend-app/{package.json,eslint.config.mjs}` |
+| Lint | ruff for all Python code (pyflakes, pycodestyle errors, import order); ESLint 9 with react and react-hooks rules for the frontend | `ruff.toml`, `src/frontend-app/{package.json,eslint.config.mjs}` |
 | Coverage | pytest-cov with a shared config; 50 % gate on the api | `.coveragerc`, `just cov` |
-| Frontend E2E | 7 Playwright tests in Chromium against the real api (on the test snapshot) behind the real frontend image: dashboard, user flow dashboard → topic → explanation → back, navigation and search, loading / error / empty states | `src/frontend-app/e2e/`, `scripts/e2e.sh`, `just e2e` |
+| Frontend | rewritten in React 18 + React Router + Recharts, built with Vite into static files that nginx serves (multi-stage Dockerfile); the deployment did not change | `src/frontend-app/` |
+| Assistant | chat widget on every page; Gemini calls four read-only api functions as tools (at most 4 rounds), the answer streams over Server-Sent Events; a rule-based fallback without an LLM | `src/api-service/api/chat.py`, `src/frontend-app/src/chat/`, [docs/assistant.md](docs/assistant.md) |
+| Post search | any term → weekly mention curve over every warehouse post, reusing the topic model's embeddings (semantic + exact-phrase match) | `src/api-service/api/post_search.py`, screen `#/explore`, [docs/post_search.md](docs/post_search.md) |
+| Cold starts | the first request starts a background warm-up (parallel, chunked downloads); requests wait for the step they need instead of loading it twice; `--cpu-boost` | `src/api-service/api/warmup.py`, [docs/cold_start.md](docs/cold_start.md) |
+| Frontend tests | Vitest unit tests (`src/lib/*.test.js`) and 16 Playwright tests in Chromium against the real api (on the test snapshot) behind the real frontend image: main flow, navigation, explore, assistant, loading / error / empty states | `src/frontend-app/e2e/`, `scripts/e2e.sh`, `just e2e` |
+| Design document | MS4 application design document | [docs/app_design.md](docs/app_design.md) |
 | justfile | `just lint`, `just lint-fix`, `just cov`, `just e2e` | `justfile` |
 
 ### CI pipeline
 
 ```
 push / pull request
-      │
-      ▼
-    lint ─────────┬──► build   (7 jobs in parallel: ingestion, preprocessing, topic_model, trends, rag, api, frontend)
- (ruff, ESLint)   │
-                  ├──► test    (7 jobs in parallel, one per container: pytest + coverage; api must reach 50 %)
-                  │
-                  ├──► test-ml-workflow (the Vertex AI pipeline compiles)
-                  │
-                  └──► e2e     (api + frontend image on the test snapshot, Playwright in Chromium)
+        │
+        ▼
+      lint ─────────┬──► build             (7 jobs in parallel: ingestion, preprocessing, topic_model, trends, rag, api, frontend)
+ (ruff, ESLint,     │
+  Vitest)           ├──► test              (7 jobs in parallel, one per container: pytest + coverage; api must reach 50 %)
+                    │
+                    ├──► test-ml-workflow  (the Vertex AI pipeline compiles)
+                    │
+                    └──► e2e               (api + frontend image on the test snapshot, Playwright in Chromium)
 ```
 
 | Job | What it runs | Fails when |
 |---|---|---|
-| `lint` | `ruff check .` (rules in `ruff.toml`), `eslint .` in `src/frontend-app` | any ruff finding, any ESLint error (unused variables are warnings only) |
+| `lint` | `ruff check .` (rules in `ruff.toml`); in `src/frontend-app`: `eslint .` and `npm run test:unit` (Vitest) | any ruff finding, any ESLint error (unused variables are warnings only), any Vitest failure |
 | `build` | `docker compose build <service>` with `.env` copied from `.env.example` | a Dockerfile or `uv sync --locked` fails |
 | `test` | `uv run --locked --with pytest --with pytest-cov pytest tests --cov=<package>` in each container's folder, same venv as `just test-local` | a test fails, or the api's coverage is below 50 % |
 | `test-ml-workflow` | `pytest` in `src/ml-workflow` | the KFP pipeline does not compile |
 | `e2e` | `scripts/e2e.sh`: test snapshot → api (uvicorn) → frontend image (nginx) → Playwright in Chromium; HTML report attached to the run | a browser test fails, or the api / frontend does not start |
 
-Results: the **Actions** tab of the repository. Each run's summary page shows one coverage table per container; `coverage.xml` and `junit.xml` are attached to the run as artifacts. The badge at the top shows the state of the `milestone4` branch.
+A run takes about 3 minutes. Results: the [Actions tab](https://github.com/jialingd/AC215_She-nonymous/actions) of the repository. Each run's summary page
+shows one coverage table per container; `coverage.xml`, `junit.xml` and the Playwright report are attached to the run
+as artifacts. Screenshots of a run: `docs/evidence/screenshots/ms4_ci_run.png` (all jobs green) and
+`ms4_ci_coverage.png` (coverage summary).
 
-CI needs no secrets: the tests never reach the GCS bucket or Gemini (they build a tiny snapshot in a temporary folder and use a stand-in for the bucket and the LLM), and the images are built from `.env.example`.
-
-TODO (screenshot): `docs/evidence/screenshots/ms4_ci_run.png` (a green run with all jobs) and `ms4_ci_coverage.png` (the coverage summary).
+CI needs no secrets: the tests never reach the GCS bucket or Gemini (they build a tiny snapshot in a temporary
+folder and use a stand-in for the bucket and the LLM), and the images are built from `.env.example`.
 
 ### MS4 tests and coverage
 
-Tools: **pytest** (all Python containers), **pytest-cov / coverage.py** (coverage), FastAPI's **TestClient** (api integration and system tests), **Playwright** (frontend end-to-end tests in Chromium), **ruff** and **ESLint** (lint), `scripts/smoke_test.sh` (curl checks against a running stack).
+**Tools:** pytest (all Python containers), pytest-cov / coverage.py (coverage), FastAPI's `TestClient` (api
+integration and system tests), Vitest (frontend unit tests), Playwright (frontend end-to-end tests in Chromium),
+ruff and ESLint (lint), `scripts/smoke_test.sh` (curl checks against a running stack).
 
 | Type | What | Example |
 |---|---|---|
-| unit | one function on in-memory inputs, in every container | label construction, confidence scaling, text cleaning, author hashing |
+| unit | one function on in-memory inputs, in every container and in the frontend | label construction, confidence scaling, text cleaning, author hashing; `format.test.js`, `chat.test.js` |
 | integration | several parts together: files on disk, a bucket stand-in, the embedded Chroma index | rag export → api opens the embedded index |
-| system | the REST API over a full tiny snapshot, following the user flow | dashboard → topic detail → explain → watchlist |
+| system | the REST API over a full tiny snapshot, following the user flows | dashboard → topic detail → explain → watchlist; post search; the assistant's tool loop |
 | pipeline | the KFP pipeline compiles | `src/ml-workflow` |
 | smoke | every endpoint of the running stack + the app + the app→api proxy | `just smoke`, `just smoke-cloud` |
-| e2e (frontend) | a real browser through the frontend container and the real api on the test snapshot: dashboard, dashboard → topic → explanation → back, researcher view and search, loading / error / empty states (error and empty answers are injected in the browser) | `just e2e` (`src/frontend-app/e2e/app.spec.mjs`) |
+| e2e (frontend) | a real browser through the frontend container and the real api on the test snapshot (16 tests): dashboard, dashboard → topic → explanation → back, researcher view and search, explore a term, the assistant, loading / error / empty states (error and empty answers are injected in the browser) | `just e2e` (`src/frontend-app/e2e/app.spec.mjs`) |
 
-Coverage from the CI run on 2026-11-19 (gate: 50 % on the api): **api 92 %** (`api/main.py`: 267 statements, 20 missed), ingestion 54 %, preprocessing 44 %. The full table for every container is on each CI run's summary page.
+Coverage from CI run #23 (commit `c6e292f`; gate: 50 % on the api):
+
+| Package | Coverage |
+|---|---|
+| api (total) | 91 % (`main.py` 92 %, `chat.py` 87 %, `post_search.py` 96 %, `warmup.py` 92 %) |
+| ingestion | 54 % |
+| preprocessing | 44 % |
+
+The full table for every container is on each CI run's summary page. Ingestion and preprocessing are lower because
+their network code (Algolia, arXiv, Hugging Face) is deliberately not called in unit tests.
 
 Run them yourself:
 
@@ -153,6 +175,7 @@ just cov             # api tests with the coverage report (fails below 50 %)
 just test -m system  # only the system tests
 just smoke           # smoke test against the stack started by `just run`
 just e2e             # frontend end-to-end tests: api + frontend container on the test snapshot + Playwright (docker, Node 20)
+cd src/frontend-app && npm install && npm run test:unit   # frontend unit tests (Vitest)
 
 # one container by hand, with coverage
 cd src/api-service
@@ -173,7 +196,9 @@ just run       # ONE command: builds all images, runs the pipeline, starts chrom
 | API (Swagger) | http://localhost:8000/docs |
 | ChromaDB | http://localhost:8001/api/v2/heartbeat |
 
-`just app` starts only chromadb + api + frontend on data that is already there; `just stop` stops everything.
+`just app` starts only chromadb + api + frontend on data that is already there; `just stop` stops everything. Without
+a Gemini key the explanation and the assistant answer from templates ("basic mode (no LLM)"), so nothing else needs
+to be configured.
 
 ## MS3 at a glance: requirement → where
 
@@ -394,6 +419,9 @@ never runs the trend model. `/explain` does call the retriever and Gemini live.
 | GET | `/api/topics/{id}/explain` | `k` papers (default 5) | `{"query", "explanation", "llm": "<model>" or null, "llm_error"?, "evidence": [{"similarity", "title", "venue", "year", "url", "text"}]}` |
 | GET | `/api/search` | `q` (≥ 3 chars), `k` 1–20 | `{"query", "results": [same shape as evidence]}`; 422 on bad parameters |
 | GET / POST / DELETE | `/api/watchlist[/{id}]` | path `id` | `{"topic_ids": [...]}`; POST / DELETE return **403** on the public deployment |
+| POST | `/api/chat` (MS4) | body `{messages, context?}` | Server-Sent Events: `meta`, `tool`, `card`, `text` (answer in pieces), `done`; see [docs/assistant.md](docs/assistant.md) |
+| GET | `/api/posts/search` (MS4) | `q` (3–200 chars), `mode`, `min_sim`, `k` | `{query, matches, summary, weekly: [{week, mentions, share, hn, arxiv, hf}], topics, posts}`; see [docs/post_search.md](docs/post_search.md) |
+| GET | `/api/warmup` (MS4) | – | warm-up progress (ready, seconds per step, files downloaded); see [docs/cold_start.md](docs/cold_start.md) |
 
 Errors: `503 No '<stage>' data yet` before the first pipeline run; `404` for an unknown topic; `422` for invalid
 parameters. An LLM failure never returns a 500: the response carries the template text and `llm_error`.
@@ -563,7 +591,7 @@ has four additional containers: `trend-scoring`, `rag-indexer`, `embedding-tuner
 │   ├── rag-indexer/          # rag: paper knowledge base → chunk → embed → ChromaDB (+ file-based export)
 │   ├── embedding-tuner/      # MS3: fine-tunes the MiniLM retrieval encoder on the knowledge base (W&B, Vertex AI)
 │   ├── api-service/          # api: FastAPI backend, deployed on Cloud Run (MS3)
-│   ├── frontend-app/         # frontend: static app (3 screens) served by nginx, proxies /api; on Cloud Run (MS3)
+│   ├── frontend-app/         # frontend: React 18 + Vite app (5 screens + assistant) served by nginx, proxies /api; on Cloud Run (MS3)
 │   ├── ml-workflow/          # MS3: Vertex AI Pipelines (pipeline.py) + Vertex AI custom job (submit_training.py)
 │   ├── shared/               # rp_common: snapshot ids, manifests, GCS store, logging (JSON on Cloud Run), embeddings, W&B tracking
 │   ├── model-deploy/         # Cloud Run deploy lives in scripts/deploy_api.sh + deploy_frontend.sh (see its README)
