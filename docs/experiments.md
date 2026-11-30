@@ -322,9 +322,89 @@ One epoch on our own papers lifts recall@1 by 7 points for title queries and by 
 style the api actually uses; the base model is weakest exactly there (0.689), so the fine-tuning helps most where
 it matters. The held-out papers are from years the model never saw in training, so the gain is not memorization.
 
-**Decision.** Keep the fine-tuned model as `models/embedding/<sid>/minilm-ft/` in the bucket. Serving still uses the
-base model (fastembed / ONNX); the next step is an ONNX export of the fine-tuned weights, a rebuild of the Chroma
-index with it, and the same before / after comparison on the api's real topic-keyword queries.
+**Decision (MS3).** Keep the fine-tuned model as `models/embedding/<sid>/minilm-ft/` in the bucket. Serving still
+used the base model (fastembed / ONNX); the next step was an ONNX export of the fine-tuned weights, a rebuild of the
+Chroma index with it, and the same before / after comparison on the api's real topic-keyword queries (below).
+
+### MS5: serving the fine-tuned encoder (2026-11-30)
+
+**What changed** (details in `src/embedding-tuner/README.md`, `src/rag-indexer/README.md`, `src/api-service/README.md`).
+`embtune.main.export_onnx()` exports `minilm-ft/` to `models/embedding/<sid>/onnx/` (the transformer with token
+embeddings as output, like the base model's ONNX; tokenizer unchanged, so truncation at the trained 128 tokens; mean
+pooling + normalize applied by fastembed). The parity check embeds the same texts with PyTorch and with the serving
+code: min cosine **1.000000**, max abs difference 1.7e-7, and the export is deterministic (the same `model.onnx`
+bytes, sha256 `4128c704ee4f…`, from macOS and from the tuner's Docker image). `rag.embedding_model` =
+`models/embedding/20261023T064636Z-158194/onnx`; the index is the collection `researchpulse_papers_ft-20261023T064636Z-158194`,
+and the api embeds `/explain` and `/api/search` queries with the model the rag manifest names (sha256-checked), so
+index and query encoder switch together. `topic_model` and post search keep the base model.
+
+**Setup.** "Before" is the served index `rag/20261123T194217Z-f1a2ce` (base MiniLM through fastembed, which truncates
+at **256** tokens). The other indexes were rebuilt locally from the same knowledge base (31,090 papers, 41,631
+chunks, same chunking); rebuilding with the base model and the new code reproduces the served index exactly (same
+collection name and fingerprint, vector cosine 1.000000), so the differences below come from the encoder only.
+Truncation is a confound: the fine-tuned model was trained (and is served) at 128 tokens, and a chunk (title +
+abstract) has a median of 249 tokens (81 % are longer than 128, 45 % longer than 256). Two ablation indexes separate
+the two effects: the base model at 128 tokens and the fine-tuned model at 256 tokens. Embedding the 41,631 chunks
+takes ~2 min with the fine-tuned model at 128 tokens vs ~4.4 min with the base model at 256 (342 vs 159 chunks/s,
+onnxruntime on an M5 Pro).
+
+**Recall@k on held-out papers.** 3,000 papers from 2025-2026 (never seen by the fine-tuning, which trained on papers up
+to 2024), seed 42; each must be found in the **whole** index (41,631 chunks, all years; a hit = any chunk of the
+paper in the top k, exact search over the stored vectors). Four query styles: the title; the title as a keyword list
+(`keywordize`, the tuning's own query style); the paper's **author keywords** from the OpenReview data (not in the
+indexed text and never used in training, the closest stand-in for the topic keyword lists the api sends); and the
+author keywords inside the `/explain` question ("Why are researchers discussing ...?"). recall@1 / recall@10
+(binomial standard error ~0.009 at n = 3,000):
+
+| query style | base, 256 tokens (MS4, served) | base, 128 tokens | **fine-tuned, 128 tokens (MS5)** | fine-tuned, 256 tokens |
+|---|---|---|---|---|
+| title | 0.840 / 0.969 | 0.940 / 0.991 | **0.973 / 0.998** | 0.927 / 0.992 |
+| title keywords | 0.691 / 0.897 | 0.826 / 0.948 | **0.908 / 0.977** | 0.853 / 0.966 |
+| author keywords | 0.359 / 0.656 | 0.404 / 0.673 | **0.424 / 0.705** | 0.415 / 0.702 |
+| author keywords, `/explain` question | 0.319 / 0.620 | 0.372 / 0.650 | **0.414 / 0.688** | 0.394 / 0.680 |
+
+- The title-based rows overstate every gain: the indexed chunk starts with the title, so the query is part of the
+  document, and at 128 tokens the title weighs more (base at 128 tokens already gains 10-14 points). This is not the
+  api's situation.
+- With author keywords in the `/explain` question, the served-to-MS5 change is recall@1 **0.319 → 0.414** (+9.5
+  points) and recall@10 0.620 → 0.688. Fine-tuning and shorter truncation both contribute and overlap: fine-tuning adds
+  +4.2 points at 128 tokens and +7.5 at 256, the shorter truncation +5.3 for the base model and +2.0 for the
+  fine-tuned one.
+- The fine-tuned model is better at the 128 tokens it was trained with than at 256 in every row, so the export keeps
+  the trained truncation (`embedding_tune.onnx_max_length: 0`).
+
+**`/explain` evidence** for the dashboard's top 12 topics (trends snapshot `20261116T033031Z-81340a`, the api's query
+"Why are researchers discussing <top-5 keywords>?", k = 5). The MS5 index keeps on average **1.75 of the 5** papers of
+the served one (base at 128 tokens: 2.5, fine-tuned at 256: 2.2), so the evidence Gemini sees changes substantially.
+A lexical proxy (share of evidence papers containing one of the topic's top-5 keywords) is 0.633 for both and cannot
+separate them. Reading the titles: for the 8 research topics the MS5 evidence is as on-topic or more; clearest are
+"ai video" (served: 2 of 5 about video, plus an AGI-claims position paper and one data-provenance paper twice; MS5:
+4 video-reasoning papers, one of them twice), imitation learning (served: a paper on false in-context
+demonstrations for LLMs; MS5: 5 imitation-learning papers) and DPO (MS5: 5 DPO / preference-optimization papers;
+served: 4 and an RL-distillation paper); "robots" is mixed (2-3 off-topic papers in both). The 4
+industry / news topics (Meta / Instagram scams, "codex / opus", "claude / char array", "price analysis / kimi k3")
+have no matching papers in the knowledge base: both encoders return loosely related papers with a mean similarity
+below 0.40 (research topics: 0.39-0.70), and fine-tuning does not change that.
+
+**`/api/search`** (6 queries, top 3): on-topic before and after; the fine-tuned model mostly re-ranks and swaps one
+paper, e.g. "Towards Thinking-Optimal Scaling of Test-Time Compute" for the inference-time reasoning question and
+"AgentNoiseBench: tool-using LLM agents" instead of a latency-decision paper for "LLM agents tool use benchmark".
+
+**Decision (MS5).** Serve the fine-tuned model at 128 tokens. Deployment order: upload the export
+(`just export-embedding-onnx 20261023T064636Z-158194`), `just push-images` (bakes it into the api image),
+`just deploy-api`, then run rag: the new api follows the rag manifest, so it serves the old index with the base model
+until `rag/LATEST` moves and then switches by itself. Follow-ups: a similarity threshold so that topics without
+matching papers (similarity < ~0.40) say so instead of citing loosely related papers; one evidence item per paper (a
+paper whose abstract spans two chunks can appear twice in the top 5, with either encoder).
+
+**Reproduce.** Results in `docs/evidence/rag_encoder_20261123T194217Z-f1a2ce/` (`compare_rag_encoders.json`: every
+number and title above; the local rag manifest, retrieval examples and log of the MS5 index; `onnx_export.json`).
+Export: `cd src/embedding-tuner && DATA_ROOT=<folder> uv run --locked python -m embtune.main --export-onnx
+--snapshot-id 20261023T064636Z-158194` (`EMBTUNE_ONNX_MAX_LENGTH=256` for the ablation). Index:
+`cd src/rag-indexer && DATA_ROOT=<folder with kb/raw and models/> SNAPSHOT_ID=<new id> uv run --locked python -m rag.main`
+(no `DATA_BUCKET`: nothing is pushed). Comparison: `uv run --locked --project src/rag-indexer python
+scripts/compare_rag_encoders.py --index base256=<served rag/<sid>> --index ft128=<local rag/<sid>> ... --kb <kb/raw>
+--topics topics.json --trends trends.json --out results.json`.
 
 ## Experiment 5 (MS5): count lag 7 / 14 / 30 days
 

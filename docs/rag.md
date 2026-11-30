@@ -26,8 +26,8 @@ to git in `data/kb/raw/` (no crawler; metadata + abstracts only).
 | Dedup | by `paper_id`, then by normalized title; a conference version wins over its arXiv preprint | n/a |
 | Chunking | `title + ". " + abstract`, word windows; most abstracts are one chunk | `chunk_words: 200`, `chunk_overlap: 40` |
 | Metadata | `post_id` (= paper id), `title`, `platform` (`conference` / `arxiv`), `community` (e.g. `ICLR 2025`), `venue`, `year`, `day`, `url` | n/a |
-| Vectorization | fastembed `sentence-transformers/all-MiniLM-L6-v2` (ONNX, 384-d, CPU); TF-IDF + SVD with `EMBEDDING_BACKEND=tfidf` | `embedding_backend`, `embedding_model` |
-| Vector DB | ChromaDB server container, cosine distance; collection name includes the embedder | `collection: researchpulse_papers` |
+| Vectorization | MS5: the MiniLM fine-tuned on this knowledge base (`src/embedding-tuner`), ONNX export `models/embedding/<sid>/onnx` run by fastembed (384-d, CPU, 128 tokens); until MS4 fastembed `sentence-transformers/all-MiniLM-L6-v2` (256 tokens). TF-IDF + SVD with `EMBEDDING_BACKEND=tfidf` | `embedding_backend`, `embedding_model` |
+| Vector DB | ChromaDB server container, cosine distance; collection name includes the model version (`researchpulse_papers_ft-<sid>`); the api embeds queries with the model the rag manifest names | `collection: researchpulse_papers` |
 | Incremental | fingerprint = SHA-256 of KB files + settings (incl. `venues`); unchanged → reuse the collection, so nightly runs do not re-embed | n/a |
 | Empty knowledge base | no paper files → warning, no index, exit 0; the API returns "no papers yet" | n/a |
 | Retrieval (runtime) | `src/api-service` `retrieve()`: embed the question, top-k from ChromaDB | `top_k: 5` |

@@ -100,7 +100,7 @@ recorded (mean + normalize, as the base model; truncation 128 tokens, as trained
 together: the collection name carries the model version, and the manifest records `embedding_backend`,
 `embedding_model` (as actually used) and `embedding_model_sha256`, from which the api builds its query encoder
 (`api.main.query_encoder`). `topic_model` and post search keep the base model (topic ids stay stable). Rebuilding the
-index takes ~3 min of embedding on an M5 Pro laptop (41,631 chunks; the 128-token model is ~2x faster than the base
+index takes ~2-3 min of embedding on an M5 Pro laptop (41,631 chunks; the 128-token model is ~2x faster than the base
 model at 256 tokens).
 
 ## Output
