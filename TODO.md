@@ -180,8 +180,15 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
       with and without its embargo. Review fixes (2026-11-30): HN done + refresh_pending in one atomic state file
       (`hackernews_state.json`), failed HN blocks reported as partial / failed, a response without `hits` is an error,
       overdue refreshes logged. Still open:
-      - [ ] deploy the new images (nightly jobs + trends), then measure the T-7 vs T-30 effect on the post set
-            (min_points threshold, tiers, sampling weights) from `hackernews_engagement.jsonl`
+      - [x] deployed 2026-11-30 (images `3a3a320`: nightly jobs, Vertex retrain -> trends `20261130T213629Z-2b0a21`,
+            api + frontend); data until 2026-11-23, 23 days pending refresh, first refresh on 2026-12-01
+      - [ ] a few weeks after the switch: measure the T-7 vs T-30 effect on the post set (min_points threshold,
+            tiers, sampling weights) from `hackernews_engagement.jsonl`
+      - [ ] deploy notes from 2026-11-30: `deploy_nightly.sh` re-adds IAM bindings, which an Editor cannot do even
+            when they exist (skip existing ones); `.env.example` has `VERTEX_A2=all`, but the Vertex project has CPU
+            quota and no A100 (the pipeline then fails with RESOURCE_EXHAUSTED): default to `none` and fix the
+            comment in `src/ml-workflow/pipeline.py`; `.env.example` `GOOGLE_CLOUD_PROJECT` is the Vertex project, but
+            `just deploy-api` must keep `unique-voice-511517-b8` (the api's Gemini project)
       - [ ] preprocessing reads only `raw/LATEST`: if it fails one night, that night's raw snapshot (new posts and the
             engagement refresh) is never merged; process every raw snapshot newer than the last merged one
             (careful: pinned Vertex runs move `processed/LATEST`)

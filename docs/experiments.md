@@ -418,6 +418,12 @@ measurable loss in this backtest, a ranking 23 days fresher. Check the T-7 vs T-
 switch. The first nightly run after the switch catches up the 23 days between the two lags (`max_days_per_run` caps
 arXiv and Hugging Face at 60 days per run).
 
+**Deployed 2026-11-30** (images `3a3a320`). The first nightly run collected 24 days per source (HN 1,614 stories, arXiv
+7,165 papers, Hugging Face 872; data until 2026-11-23); the day that had just turned 30 was collected as final and the
+other 23 days wait for the refresh (`state/hackernews_state.json`). The Vertex pipeline then refit the topics and
+trends (snapshot `20261130T213629Z-2b0a21`): served backtest with the 7-day lag, test 2025-08-13 → 2026-11-16, base
+rate 0.200, LSTM precision@5 0.700, logreg 0.603, engagement 0.274.
+
 ## Experiment 3: Hacker News AI/ML filter (to run)
 
 **Question.** HN stories are kept only if they are about AI/ML (see [src/data-collector/README.md](../src/data-collector/README.md#hacker-news-collection-logic)). How much does each rule add, and where should the semantic threshold be?
