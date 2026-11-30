@@ -5,6 +5,9 @@ Execution → State) shows the building blocks; **Technical Architecture** shows
 and cloud services connect from development to deployment. §3 is the local / VM stack of MS2 (still how we
 develop and test); **§4 is the MS3 production architecture on GCP** (Vertex AI, Cloud Run, nightly jobs, monitoring).
 
+The MS4 application design document, with the wireframes and user flows, the data flow and sequence diagrams,
+the API contract and the code organization, is [app_design.md](app_design.md).
+
 ## 1. Problem → building blocks
 
 ResearchPulse answers one question for researchers: *which AI/ML topics are still small but growing,
@@ -39,10 +42,10 @@ and why?* To answer it the app needs to:
 | ML pipeline: knowledge-base builder | `src/rag-indexer`: NeurIPS / ICML / ICLR papers → chunk → embed → ChromaDB | CLI / Docker Compose |
 | ML workflow (MS3) | `src/ml-workflow`: Vertex AI pipeline `preprocessing → topic-model → trends` (KFP v2) and one-stage Vertex custom jobs; W&B tracking in `rp_common/tracking.py` | `just pipeline-vertex`, `just train-vertex` |
 | Model deploy | the api loads the **latest versioned snapshot** of every stage (`<stage>/LATEST` in the bucket, checked every minute); a new pipeline run = a new model version served within a minute, no restart | file contract |
-| Backend: API service | `src/api-service` (FastAPI); request-logging middleware + data-freshness rules (MS3) | HTTP :8000 locally; Cloud Run `researchpulse-api` (https) |
+| Backend: API service | `src/api-service` (FastAPI); request-logging middleware + data-freshness rules (MS3); assistant `api/chat.py`, post search, warm-up (MS4) | HTTP :8000 locally; Cloud Run `researchpulse-api` (https) |
 | Backend: vector DB | locally the `chromadb/chroma:1.5.9` container; on Cloud Run the file-based index `rag/<sid>/chroma/` exported by `rag` and opened in-process (`PersistentClient`) | HTTP :8001 locally; file contract in production |
 | LLM | Gemini 3.5 Flash on Vertex AI (ADC, service account; `GEMINI_API_KEY` for local dev) for evidence-grounded explanations; template fallback on any error | HTTPS |
-| Frontend | `src/frontend-app/` (nginx + vanilla JS, 3 screens + search); nginx config rendered from `API_UPSTREAM` / `PORT` | HTTP :8080 locally; Cloud Run `researchpulse-frontend` (https) |
+| Frontend | `src/frontend-app/` (React 18 + Vite, 5 screens + the assistant, served by nginx); nginx config rendered from `API_UPSTREAM` / `PORT` | HTTP :8080 locally; Cloud Run `researchpulse-frontend` (https) |
 
 ### State (source, data, models)
 
@@ -83,7 +86,7 @@ flowchart TB
             VDB["Vector DB service<br/>ChromaDB"]
         end
         LLM["LLM<br/>Gemini (optional)"]
-        FE["Frontend<br/>nginx + JS :8080"]
+        FE["Frontend<br/>React + nginx :8080"]
     end
 
     subgraph STATE["STATE · source, data, models"]
@@ -256,14 +259,14 @@ fired for real on 2026-11-11 (`docs/evidence/screenshots/ms3_cloud_logging_warni
 | logs | Cloud Logging, `resource.type="cloud_run_revision"` | queries in `docs/monitoring.md`; `just cloud-logs` |
 | metrics | Cloud Run → service → Metrics | request count by status, latency p50/95/99, instances, CPU, memory |
 
-What is *not* in production yet (MS4): Kubernetes, CI/CD, an alerting policy on the logs, a persistent watchlist,
+What is *not* in production yet: Kubernetes and continuous deployment (MS5; CI runs on every push since MS4), an alerting policy on the logs, a persistent watchlist,
 non-root containers.
 
 ## 5. Lecture 12 checklist
 
 | Lecture component | ResearchPulse | Status |
 |---|---|---|
-| Screenflow & wireframes | 3 screens from the MS1 mock-up, implemented in `src/frontend-app/` | ✅ |
+| Screenflow & wireframes | 4 screens from the MS1 / MS2 mock-up ([mockup.md](mockup.md)) plus Explore and the assistant (MS4), user flows in [app_design.md](app_design.md) | ✅ |
 | Process: users / data scientists / developers | §2 | ✅ |
 | Interactive notebooks | `notebooks/eda.ipynb` (on the real pipeline data) | ✅ |
 | ML pipeline: collector → processor → training → deploy | `ingestion → preprocessing → topic_model → trends (LSTM)`, `rag` builds the paper index, served by `api` | ✅ (HN, arXiv and Hugging Face Daily Papers collectors live) |
@@ -277,4 +280,5 @@ non-root containers.
 | ML workflow (Vertex AI) | `src/ml-workflow/pipeline.py`, custom jobs, W&B tracking | ✅ MS3 |
 | Serverless deployment | Cloud Run services + nightly Cloud Run Jobs | ✅ MS3 |
 | Monitoring | Cloud Logging (structured), Cloud Run metrics, data-freshness rules (`docs/monitoring.md`) | ✅ MS3 |
-| Kubernetes (GKE), CI/CD | Cloud Run for MS3 | ⏭ MS4 |
+| CI | GitHub Actions: lint, build, tests, coverage and browser tests on every push / PR (`.github/workflows/ci.yml`) | ✅ MS4 |
+| Kubernetes (GKE), continuous deployment | Cloud Run for now | ⏭ MS5 |
