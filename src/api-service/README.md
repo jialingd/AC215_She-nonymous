@@ -15,6 +15,9 @@ picked up automatically. This is the "model deploy" step of our pipeline.
 | GET | `/api/topics/{topic_id}/explain?k=5` | screen 2, *why is it rising* | papers retrieved from the knowledge base (NeurIPS / ICML / ICLR) for the topic's keywords + explanation (Gemini if `GOOGLE_CLOUD_PROJECT` (Vertex AI, ADC) or `GEMINI_API_KEY`, otherwise a template; on an LLM error the template with `llm_error`); empty evidence and a note while `data/kb/raw/` has no papers |
 | GET | `/api/search?q=…&k=5` | search page | paper retrieval from ChromaDB (empty list while the knowledge base is empty) |
 | GET / POST / DELETE | `/api/watchlist[/{topic_id}]` | screen 3, researcher view | watchlist (in memory; writes need `WATCHLIST_WRITE=true`, off on the public deployment) |
+| POST | `/api/chat` | assistant (chat widget, MS4) | Server-Sent Events from a tool-using agent: `meta`, `tool`, `card`, `text`, `done` |
+| GET | `/api/posts/search?q=…` | Explore a term (MS4) | weekly mention curve of any term over every warehouse post, topics, example posts |
+| GET | `/api/warmup` | monitoring (MS4) | progress of the cold-start warm-up |
 
 Interactive docs: http://localhost:8000/docs (also proxied by the frontend at `:8080/docs`).
 If the pipeline has not finished yet, data endpoints return `503 No '<stage>' data yet`.
@@ -55,6 +58,28 @@ Example (`/api/search`, shortened):
               "venue": "NeurIPS", "year": 2022, "url": "https://...", "text": "..."}]}
 ```
 
+### MS4 endpoints: assistant, post search, warm-up
+
+| Endpoint | Parameters | Response |
+|---|---|---|
+| `POST /api/chat` | JSON body `{"messages": [{"role": "user" \| "assistant", "content": "…"}], "context": {"page": "/topic/3", "topic_id": 3}}`: 1–40 messages, the last one from the user, each at most 4000 characters; `context` optional | `text/event-stream`: `meta {llm}` first; `tool {name, args}` when a tool is called; `card {type: post_trend \| topics \| topic \| papers, …}` with a tool result for the UI; `text {delta}` pieces of the answer as Gemini streams them; `done {llm, llm_error?, steps}` last. 422 on an invalid body |
+| `GET /api/posts/search` | `q` 3–200 chars (required), `mode` `hybrid` (default) \| `semantic` \| `lexical`, `min_sim` 0.2–0.95 (default 0.45), `k` 1–50 example posts (default 10) | `{query, mode, min_sim, snapshot_id, semantic_available, matches {total, semantic, lexical, searched}, summary {mentions, peak_week, peak_mentions, recent_vs_prior_share, window_weeks}, partial_last_week, weekly: [{week, mentions, total, share, hn, arxiv, hf}], topics: [{topic_id, label, posts, share_of_matches}], posts: [...]}`. 422 on bad parameters, 503 before the first pipeline run |
+| `GET /api/warmup` | – | warm-up progress: whether it is ready, seconds per step, files downloaded |
+
+How they work: the assistant ([docs/assistant.md](../../docs/assistant.md)) lets Gemini call four read-only
+functions of this api as tools (`get_trends`, `get_topic`, `search_posts`, `search_papers`), at most `CHAT_MAX_STEPS`
+rounds, and streams the answer; without Gemini a rule-based router and templates answer instead. Post search
+([docs/post_search.md](../../docs/post_search.md)) embeds only the query and compares it with the post embeddings the
+topic model already wrote. The warm-up ([docs/cold_start.md](../../docs/cold_start.md)) loads the snapshot in the
+background after the first request on a new instance.
+
+```bash
+curl -s "$API/api/posts/search?q=VLM&k=3" | python3 -m json.tool | head -30
+curl -N -X POST $API/api/chat -H 'Content-Type: application/json' \
+     -d '{"messages": [{"role": "user", "content": "What is trending this week?"}]}'
+curl -s $API/api/warmup
+```
+
 ## Configuration
 
 | Env var | Default | Purpose |
@@ -66,6 +91,9 @@ Example (`/api/search`, shortened):
 | `EMBEDDING_BACKEND` | `fastembed` | must match the backend used by `rag` |
 | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | unset, `global` | Gemini on Vertex AI through Application Default Credentials (Cloud Run: the attached service account with `roles/aiplatform.user` and `roles/serviceusage.serviceUsageConsumer` on that project; no key file). The project may differ from the one running Cloud Run (`just deploy-api` reads `GOOGLE_CLOUD_PROJECT` from `.env`, falling back to `GCP_PROJECT`). Takes precedence over the key |
 | `WATCHLIST_WRITE` | unset (read-only) | `true` enables `POST` / `DELETE /api/watchlist`; keep it off on a public URL |
+| `CHAT_MAX_STEPS` | 4 | maximum tool rounds per assistant question |
+| `POST_SEARCH_MIN_SIM` | 0.45 | cosine threshold for a semantic match in `/api/posts/search` |
+| `WARMUP` | on when `DATA_BUCKET` is set | `0` turns the cold-start warm-up off |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | unset, `gemini-3.5-flash` | Gemini Developer API with a key (local development). With neither project nor key the explanation is a template. Gemini 3.x is served at location `global` only; `gemini-2.x` names return 404 |
 
 Any LLM failure (quota, credentials, outage) is logged as a WARNING and the endpoint returns the template answer with
@@ -74,6 +102,8 @@ Any LLM failure (quota, credentials, outage) is logged as a WARNING and the endp
 ## Code map (`api/main.py`)
 
 `latest()` / `_load()` (cached per snapshot) → `data()`; `_retriever()` / `retrieve()` (query embedding +
+
+MS4 modules: `api/chat.py` (assistant: request models, tool loop, SSE), `api/post_search.py` (post search), `api/warmup.py` (warm-up and the middleware that makes requests wait for the step they need).
 ChromaDB; `None` / `[]` when the rag snapshot has no collection); `post_card()` formats posts; one function per route.
 
 ## Run
