@@ -242,7 +242,7 @@ to be configured.
 | API | Public watchlist is read-only (`WATCHLIST_WRITE` unset), the frontend disables the button | `api/main.py`, `src/frontend-app/` |
 | API | Endpoint documentation with formats and examples; regression tests for the Gemini fallback, the Vertex path and the embedded index | `src/api-service/README.md`, `tests/test_api.py` |
 | Tests | 42 api tests (MS2: none), 188 across all containers; the smoke test runs against the deployed URLs with `just smoke-cloud` (120 s per request for cold starts + Gemini); api tests ignore the developer's `.env` (`GEMINI_MODEL`, `GOOGLE_CLOUD_*`) | `src/api-service/tests/test_request_log.py`, `scripts/smoke_test.sh` |
-| App | The topic page keeps the tab it was opened from (dashboard / researcher view / search) and its back link returns there | `src/frontend-app/app.js` |
+| App | The topic page keeps the tab it was opened from (dashboard / researcher view / search) and its back link returns there | `src/frontend-app/app.js` (MS3; React app in `src/frontend-app/src/` since MS4) |
 
 **Fixed since MS2**
 
@@ -625,7 +625,7 @@ Each container has its own `Dockerfile`, `pyproject.toml`, `uv.lock`, package fo
 ## 9. Local quick start (docker compose)
 
 ```bash
-git clone <repo> researchpulse && cd researchpulse && git checkout milestone3
+git clone <repo> researchpulse && cd researchpulse && git checkout milestone4
 just setup        # creates .env and secrets/; set DATA_BUCKET (docs/setup_vm.md)
 just run          # build + run the pipeline + start the app: http://localhost:8080, API docs http://localhost:8000/docs
 just logs         # follow all container logs
@@ -642,7 +642,7 @@ just stop
 | `trends` | warehouse + topics | `trends/…/{topic_daily.parquet, trends.json, backtest.json, lstm.npz}` | JAX + optax, scikit-learn |
 | `rag` | paper files in `data/kb/raw/` | ChromaDB collection + `rag/…/{papers, chunks}.parquet`, `chroma/` | chromadb, fastembed |
 | `api` | latest snapshots | REST API (:8000 locally, Cloud Run in MS3) | FastAPI, uvicorn |
-| `frontend` | `/api/*` | web app (:8080 locally, Cloud Run in MS3) | nginx, vanilla JS |
+| `frontend` | `/api/*` | web app (:8080 locally, Cloud Run in MS3) | React 18 + Vite, nginx |
 
 Data sources and how each one is collected (7-day lag with an HN engagement refresh at 30 days, the HN AI/ML filter, Hugging Face as an attention signal):
 [src/data-collector/README.md](src/data-collector/README.md).
