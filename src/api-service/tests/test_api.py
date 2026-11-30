@@ -294,6 +294,77 @@ def test_search_is_503_when_rag_snapshot_has_no_embedded_index(client, snapshot,
     assert r.status_code == 503 and "no embedded index" in r.json()["detail"]
 
 
+
+# MS5: the query encoder comes from the rag manifest (the model that built the index), not from the api's config,
+# so the api switches encoder together with rag/LATEST: an index built before MS5 keeps the base model, a new one
+# gets the fine-tuned export, and an export whose bytes differ from the indexed one is refused.
+FT = "models/embedding/20261023T064636Z-158194/onnx"
+BASE = "sentence-transformers/all-MiniLM-L6-v2"
+
+
+def _rag_manifest(model=None, sha=None, backend="fastembed"):
+    params = {"collection_name": "papers_test"}
+    if model:
+        params.update(embedding_backend=backend, embedding_model=model, embedding_model_sha256=sha)
+    return {"params": params, "metrics": {"embedded_dir": "chroma"}}
+
+
+def test_query_encoder_follows_the_rag_manifest_not_the_config(monkeypatch):
+    monkeypatch.delenv("EMBEDDING_BACKEND", raising=False)
+    monkeypatch.setattr(api_main, "load_config", lambda: {"rag": {"embedding_backend": "fastembed",
+                                                                  "embedding_model": FT}})
+    # old index (base model) while the config already names the fine-tuned model: the base model it is
+    assert api_main.query_encoder(_rag_manifest(BASE)).model_name == BASE
+    # a manifest that names no model (written before the field existed): the config
+    assert api_main.query_encoder(_rag_manifest()).model_name == FT
+
+
+@pytest.mark.integration
+def test_query_encoder_checks_the_baked_model_against_the_index(tmp_path, monkeypatch):
+    import hashlib
+
+    from fastapi import HTTPException
+
+    monkeypatch.delenv("EMBEDDING_BACKEND", raising=False)
+    monkeypatch.delenv("DATA_BUCKET", raising=False)
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path / "opt-models"))  # = /opt/models in the image
+    baked = tmp_path / "opt-models" / FT
+    baked.mkdir(parents=True)
+    (baked / "model.onnx").write_bytes(b"tuned weights")
+    good = hashlib.sha256(b"tuned weights").hexdigest()
+    emb = api_main.query_encoder(_rag_manifest(FT, good))
+    assert emb.model_name == FT and emb.model_dir == baked  # opened from the image, nothing downloaded
+    with pytest.raises(HTTPException) as e:                 # index built with other bytes: refuse, do not guess
+        api_main.query_encoder(_rag_manifest(FT, "0" * 64))
+    assert e.value.status_code == 503 and "not the model that built the rag index" in e.value.detail
+    with pytest.raises(HTTPException) as e:                 # neither in the image nor in a bucket
+        api_main.query_encoder(_rag_manifest("models/embedding/20990101T000000Z-zzzzzz/onnx", good))
+    assert e.value.status_code == 503 and "unavailable" in e.value.detail
+
+
+@pytest.mark.integration
+def test_search_is_503_when_the_index_was_built_with_another_encoder(client, snapshot, tmp_path, monkeypatch):
+    """End to end: /api/search answers 503 (never neighbours from another vector space) if the encoder in the image
+    is not the one the rag manifest recorded."""
+    import json
+
+    import chromadb
+
+    from conftest import RAG_SID
+
+    rag_dir = snapshot / "rag" / RAG_SID
+    chromadb.PersistentClient(path=str(rag_dir / "chroma")).create_collection(
+        "papers_test", embedding_function=None, metadata={"hnsw:space": "cosine"})
+    (rag_dir / "manifest.json").write_text(json.dumps(_rag_manifest(FT, "f" * 64)))
+    (rag_dir / "embedder.joblib").write_bytes(b"")
+    monkeypatch.delenv("EMBEDDING_BACKEND", raising=False)
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path / "opt-models"))
+    (tmp_path / "opt-models" / FT).mkdir(parents=True)
+    (tmp_path / "opt-models" / FT / "model.onnx").write_bytes(b"another export")
+    api_main._retriever.cache_clear()
+    r = client.get("/api/search", params={"q": "vlm on phones"})
+    assert r.status_code == 503 and "rebuild the api image or rerun rag" in r.json()["detail"]
+
 @pytest.mark.parametrize("params, status", [
     ({"q": "vlm on phones"}, 200),
     ({"q": "ab"}, 422),            # min_length=3

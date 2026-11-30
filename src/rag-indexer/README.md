@@ -14,7 +14,7 @@ The daily Hacker News / arXiv / Hugging Face data is used to **detect** trends
 (`topic_model`, `trends`). The papers are used to **explain** them.
 
 ```
-data/kb/raw/*.jsonl|csv|json|parquet ─► normalize ─► keep venues ─► dedup ─► chunk (200 words, 40 overlap) ─► embed (MiniLM) ─► ChromaDB
+data/kb/raw/*.jsonl|csv|json|parquet ─► normalize ─► keep venues ─► dedup ─► chunk (200 words, 40 overlap) ─► embed (fine-tuned MiniLM) ─► ChromaDB
                                                                                                                    └─► data/rag/<sid>/
 ```
 
@@ -82,14 +82,26 @@ preprint and as a conference paper, the conference version is kept.
 |---|---|---|
 | `kb_dir` | `kb/raw` | path under `DATA_ROOT` (= `./data` in the repo) |
 | `venues` | `[NeurIPS, ICML, ICLR]` | only papers from these venues are indexed; other rows in `kb/raw` are skipped |
-| `embedding_backend`, `embedding_model` | fastembed, all-MiniLM-L6-v2 | TF-IDF + SVD with `EMBEDDING_BACKEND=tfidf` |
+| `embedding_backend`, `embedding_model` | fastembed, `models/embedding/20261023T064636Z-158194/onnx` | the fine-tuned MiniLM (MS5, see below); a hub name such as `sentence-transformers/all-MiniLM-L6-v2` (the encoder until MS4) also works; TF-IDF + SVD with `EMBEDDING_BACKEND=tfidf` |
 | `chunk_words`, `chunk_overlap` | 200, 40 | an abstract is usually one chunk |
-| `collection` | `researchpulse_papers` | ChromaDB collection (the embedder name is appended) |
+| `collection` | `researchpulse_papers` | ChromaDB collection; the model is appended (`collection_name()`): `researchpulse_papers_ft-<tuning sid>` for a fine-tuned export, `..._sentence-transformers_all-MiniLM-L6-v2` for the base model |
 | `example_queries`, `top_k` | 2 queries, 5 | retrieval demo written on every run |
 
 **Incremental rebuilds.** Each run computes a fingerprint of the KB files (SHA-256) and the settings
-(including `venues`). If it matches the previous run and the collection is complete, the collection
-is reused instead of re-embedding every paper.
+(including `venues`, the embedding model and, for a fine-tuned export, the sha256 of its `model.onnx`). If it
+matches the previous run and the collection is complete, the collection is reused instead of re-embedding every paper.
+
+**Fine-tuned encoder (MS5).** Since MS5 the index is built with the MiniLM that `src/embedding-tuner` fine-tuned on
+this knowledge base (MS3, [Experiment 4](../../docs/experiments.md#experiment-4-ms3-fine-tuning-the-retrieval-encoder)),
+exported to ONNX (`models/embedding/<sid>/onnx/`, `just export-embedding-onnx <sid>`). A model name starting with
+`models/` is such an export: `rp_common.embeddings` opens it from `$FASTEMBED_CACHE_PATH/<path>` (the api image bakes
+it in) or pulls it from the bucket into `DATA_ROOT`, and runs it through fastembed with the pooling the export
+recorded (mean + normalize, as the base model; truncation 128 tokens, as trained). Index and query encoder switch
+together: the collection name carries the model version, and the manifest records `embedding_backend`,
+`embedding_model` (as actually used) and `embedding_model_sha256`, from which the api builds its query encoder
+(`api.main.query_encoder`). `topic_model` and post search keep the base model (topic ids stay stable). Rebuilding the
+index takes ~3 min of embedding on an M5 Pro laptop (41,631 chunks; the 128-token model is ~2x faster than the base
+model at 256 tokens).
 
 ## Output
 
@@ -98,7 +110,8 @@ is reused instead of re-embedding every paper.
   `venue`, `year`, `day`, `url`
 - `data/rag/<sid>/papers.parquet`: the normalized knowledge base, one row per paper
 - `data/rag/<sid>/chunks.parquet`, `retrieval_examples.json`, `embedder.joblib` (TF-IDF only)
-- `manifest.json`: settings, every KB file with its SHA-256, paper counts per venue, fingerprint, `reused_from`
+- `manifest.json`: settings, every KB file with its SHA-256, paper counts per venue, fingerprint, `reused_from`;
+  `params.embedding_model` / `embedding_model_sha256` / `collection_name` tell the api which encoder to query with
 - `chroma/`: a file-based (embedded) copy of the collection, pushed with the snapshot. The api on Cloud Run has no
   Chroma server: it pulls `rag/<sid>/chroma/` from the bucket and opens it with `chromadb.PersistentClient`
   (`CHROMA_HOST` unset). docker-compose keeps using the Chroma server.
@@ -107,7 +120,8 @@ is reused instead of re-embedding every paper.
 
 `kb_files()` → `load_kb_files()` / `normalize_papers()` → `keep_venues()` → `dedup_papers()` →
 `make_chunks()` / `chunk_text()` → `fingerprint()` → `chroma_client()` / `collection_name()` → `main()`.
-At runtime `src/api-service` (`retrieve()`) embeds the question and queries the same collection.
+At runtime `src/api-service` (`query_encoder()` / `retrieve()`) embeds the question with the model the manifest
+names and queries the same collection.
 
 ## Tests (`tests/`, run inside this container)
 

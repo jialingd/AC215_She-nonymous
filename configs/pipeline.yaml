@@ -202,7 +202,12 @@ rag:
   kb_dir: kb/raw                 # paper files (jsonl / json / csv / parquet), imported manually + committed to git
   venues: [NeurIPS, ICML, ICLR]  # only papers from these venues are indexed (other rows in kb/raw are skipped)
   embedding_backend: fastembed
-  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  # MS5: the fine-tuned MiniLM (MS3 Experiment 4), as its ONNX export in the bucket. A name starting with "models/"
+  # is a data path (pulled from the bucket; the api image bakes this folder in), anything else a fastembed hub
+  # model (MS2-MS4: sentence-transformers/all-MiniLM-L6-v2). Pinned to one tuning snapshot, never LATEST: the model
+  # version is part of the collection name (researchpulse_papers_ft-<sid>), and the api embeds queries with the
+  # model the rag manifest names, so index and query encoder switch together. topic_model keeps the base model.
+  embedding_model: models/embedding/20261023T064636Z-158194/onnx
   chunk_words: 200               # an abstract (~150-250 words) is usually one chunk
   chunk_overlap: 40
   collection: researchpulse_papers
@@ -214,7 +219,7 @@ rag:
 # Fine-tuning of the retrieval encoder (MS3, src/embedding-tuner). Reads rag/<sid>/papers.parquet, writes
 # models/embedding/<sid>/. Any key can be overridden with EMBTUNE_<KEY> (e.g. EMBTUNE_EPOCHS=2 for a Vertex job).
 embedding_tune:
-  base_model: sentence-transformers/all-MiniLM-L6-v2   # = rag.embedding_model, the encoder being tuned
+  base_model: sentence-transformers/all-MiniLM-L6-v2   # the encoder being tuned (rag served it until MS4)
   train_until_year: 2024          # time-ordered split: train <= 2024, evaluate on 2025+ papers
   max_train_pairs: 20000          # ~20 min on 4 CPUs; 0 = every training paper
   max_eval_papers: 3000           # held-out papers = retrieval corpus for recall@k; 0 = all
@@ -229,3 +234,4 @@ embedding_tune:
   min_abstract_words: 30
   eval_k: [1, 5, 10]
   seed: 42
+  onnx_max_length: 0              # truncation of the ONNX export (models/embedding/<sid>/onnx); 0 = as trained (128)
