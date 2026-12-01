@@ -208,7 +208,8 @@ just demo      # ONE command: builds the images, indexes the papers once, starts
 it works on any machine and never touches the team's data. It serves a bundled snapshot, `demo/data/` (7 MB, built
 by `scripts/make_demo_snapshot.py` from the snapshot served on 2026-11-30): the full ranking of 407 topics with their
 daily series and related topics, and a sample of 22,358 of the 311,883 posts (per topic the representative posts,
-the 10 newest and up to 40 more). Post search uses exact-phrase matching (no post embeddings in the bundle), and
+the 10 newest and up to 40 more). Post search uses exact-phrase matching (no post embeddings in the bundle), the
+paper index uses the base MiniLM (`RAG_EMBEDDING_MODEL`: the fine-tuned encoder of MS5 is read from the team bucket), and
 the paper index is built from `data/kb/raw/` on the first start: about 10 minutes on a laptop (building the images,
 then embedding the 41,631 paper chunks, ~6-7 min; MiniLM is downloaded once from Hugging Face). Keep the computer
 awake during the first start, a sleeping laptop pauses it. `just demo-stop` stops the demo and the next `just demo`

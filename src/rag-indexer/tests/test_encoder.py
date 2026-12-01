@@ -168,3 +168,21 @@ def test_rag_stage_builds_a_versioned_index_with_the_finetuned_model(tmp_path, m
     files = rag.kb_files(data / "kb" / "raw")
     assert rag.fingerprint(files, cfg["rag"], f"{FT}@{p['embedding_model_sha256'][:16]}") == m["metrics"]["kb_fingerprint"]
     assert rag.fingerprint(files, cfg["rag"], FT2) != m["metrics"]["kb_fingerprint"]
+
+
+# RAG_EMBEDDING_MODEL overrides rag.embedding_model (`just demo` keeps the base MiniLM without the team bucket); an empty
+# value falls back to the config, and the collection name follows the model actually used.
+def test_embedding_model_env_override(monkeypatch):
+    from rag.main import collection_name, embedding_model
+    from rp_common.embeddings import Embedder
+
+    cfg = {"embedding_model": "models/embedding/20261023T064636Z-158194/onnx"}
+    monkeypatch.delenv("RAG_EMBEDDING_MODEL", raising=False)
+    assert embedding_model(cfg) == cfg["embedding_model"]
+    monkeypatch.setenv("RAG_EMBEDDING_MODEL", " ")
+    assert embedding_model(cfg) == cfg["embedding_model"]
+    monkeypatch.setenv("RAG_EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+    base = embedding_model(cfg)
+    assert base == "sentence-transformers/all-MiniLM-L6-v2"
+    assert collection_name("researchpulse_papers", Embedder("fastembed", base)) != collection_name(
+        "researchpulse_papers", Embedder("fastembed", cfg["embedding_model"]))

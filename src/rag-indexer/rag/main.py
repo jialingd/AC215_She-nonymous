@@ -258,6 +258,13 @@ def chroma_client():
     return chromadb.PersistentClient(path=str(path))
 
 
+def embedding_model(cfg: dict) -> str:
+    """The encoder to index with: rag.embedding_model, unless RAG_EMBEDDING_MODEL overrides it (`just demo` keeps the
+    base MiniLM: the fine-tuned export lives in the team bucket, which the demo cannot read). The collection name and
+    the manifest record the model actually used, and the api embeds queries with that one."""
+    return os.environ.get("RAG_EMBEDDING_MODEL", "").strip() or cfg["embedding_model"]
+
+
 def collection_name(base: str, embedder: Embedder) -> str:
     """The embedding model is part of the name, so vectors of different models never end up in one collection,
     and an index is never queried with another encoder (the api opens the collection by the name in the manifest
@@ -351,7 +358,7 @@ def main() -> None:
              papers.groupby("venue").size().to_dict())
 
     chunks = make_chunks(papers, cfg)
-    embedder = Embedder(cfg["embedding_backend"], cfg["embedding_model"])
+    embedder = Embedder(cfg["embedding_backend"], embedding_model(cfg))
     # fine-tuned model (models/embedding/<sid>/onnx): resolved (pulled from the bucket) before any work, and its
     # sha256 goes into the fingerprint and the manifest; the api refuses to query the index with other bytes
     model_sha = embedder.model_sha256()
