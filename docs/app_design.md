@@ -99,6 +99,8 @@ Taken on 2026-11-30 from the deployed app on Cloud Run (researchpulse-frontend),
 | Topic detail with the growth curve and the explanation with cited papers | [`ms4_02_topic_explain.png`](evidence/screenshots/ms4_02_topic_explain.png) |
 | Explore a term: weekly curve and example posts | [`ms4_03_explore.png`](evidence/screenshots/ms4_03_explore.png) |
 | Assistant answering with a card | [`ms4_04_assistant.png`](evidence/screenshots/ms4_04_assistant.png) |
+| Assistant, step by step: the tool calls it made (post search, paper search, two topics) and the post-trend card | [`ms4_05_assistant_tools_and_card.png`](evidence/screenshots/ms4_05_assistant_tools_and_card.png) |
+| Assistant, the streamed answer: topics and a cited paper ([3]) from the tool results | [`ms4_06_assistant_answer_cited.png`](evidence/screenshots/ms4_06_assistant_answer_cited.png) |
 
 **Dashboard with the ranked topics**
 
@@ -115,6 +117,14 @@ Taken on 2026-11-30 from the deployed app on Cloud Run (researchpulse-frontend),
 **Assistant answering with a card**
 
 ![Assistant answering with a card](evidence/screenshots/ms4_04_assistant.png)
+
+**Assistant, step by step: tool calls and the post-trend card** (question: "what is the trending for ai for finance this week")
+
+![Assistant tool calls and post-trend card](evidence/screenshots/ms4_05_assistant_tools_and_card.png)
+
+**Assistant, the streamed answer with a cited paper**
+
+![Assistant answer with citation](evidence/screenshots/ms4_06_assistant_answer_cited.png)
 
 ## 2. Solution architecture
 
