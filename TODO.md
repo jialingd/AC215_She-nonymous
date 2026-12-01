@@ -211,7 +211,7 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
       - [ ] `HN_FORCE_REFETCH` stops at `max_days_per_run` (1,100 of ~1,180 days) and re-samples tiers: give it an
             explicit date range and an engagement-only mode
       - [ ] the refresh query uses `min_points`: a stored story whose points fell below it is not updated
-- [ ] **Search over posts, not only papers**: `/api/posts/search?q=` embeds the query, finds the nearest warehouse
+- [x] **Search over posts, not only papers**: `/api/posts/search?q=` embeds the query, finds the nearest warehouse
       posts (embeddings are cached by post_id) and returns a weekly mention curve, so a term that is not yet a topic
       can still be looked up; basis for the MS4 chat / query interaction. (C: 1 day)
 - [x] Serve the fine-tuned MiniLM (item above), then re-measure `/explain` with the new index (deployed 2026-12-01: api `de12fde`, rag `20261201T053000Z-mlft01`).
