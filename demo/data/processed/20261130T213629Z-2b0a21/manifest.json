@@ -1,0 +1,64 @@
+{
+  "snapshot_id": "20261130T213629Z-2b0a21",
+  "stage": "processed",
+  "params": {
+    "min_chars": 40,
+    "max_chars": 4000,
+    "english_only": true,
+    "near_duplicate_threshold": 0.92,
+    "author_hash_salt_env": "AUTHOR_HASH_SALT"
+  },
+  "parents": [
+    {
+      "stage": "raw",
+      "snapshot_id": "20261130T213629Z-2b0a21",
+      "files": {
+        "hackernews.jsonl": "1151e977d1be7d3b43ec157a792c38a2aa45c08615a81057925cbf1745209efa",
+        "arxiv.jsonl": "5975fa13b88bd3cd2d80654d83b6de39c63a177665be5e6f27499c6db6c7199b",
+        "huggingface.jsonl": "3688700b5f4a1fe5c80e166382df92e8b2f0a1ff0ab0d995e3f0c972cd6d0ed6"
+      }
+    }
+  ],
+  "files": [
+    {
+      "name": "posts.parquet",
+      "sha256": "c1125a04f321dcf4788cea6df21451c6b221647a617e26a5139eeeb9f41e3b4e",
+      "bytes": 8096421,
+      "rows": 9204
+    },
+    {
+      "name": "rejected.parquet",
+      "sha256": "f6bfef1ca8458c006e69bad6e308d1cece293b1894e518d04ad59a214d0c9c9e",
+      "bytes": 310918,
+      "rows": 447
+    }
+  ],
+  "metrics": {
+    "rows_in": 9651,
+    "rows_out": 9204,
+    "rows_rejected": 447,
+    "reject_reasons": {
+      "duplicate_hf_arxiv_paper": 302,
+      "non_english": 97,
+      "exact_duplicate_text": 33,
+      "near_duplicate_text": 9,
+      "too_short": 6
+    },
+    "by_platform": {
+      "arxiv": 7165,
+      "hn": 1469,
+      "hf": 570
+    },
+    "warehouse_rows": 311883,
+    "engagement_refreshed": 0,
+    "date_range": [
+      "2018-11-20 16:05:05+00:00",
+      "2026-11-23 23:55:03+00:00"
+    ]
+  },
+  "created_at": "2026-11-30T22:11:40.743902+00:00",
+  "code_version": {
+    "image_version": "3a3a320",
+    "git_commit": "3a3a320"
+  }
+}

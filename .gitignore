@@ -37,3 +37,5 @@ junit.xml
 # Playwright output
 playwright-report/
 test-results/
+# `just demo` working copy (scripts/demo.sh)
+data-demo/

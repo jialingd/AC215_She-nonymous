@@ -419,9 +419,14 @@ def main() -> None:
     # Written under out_dir = data/rag/<sid>/, so the remote.push(f"rag/{snapshot_id}") below (which walks the
     # directory) uploads it with the rest of the snapshot: no extra push, nothing to configure. Happens on every
     # run, also when the server collection was reused, because each snapshot must be complete on its own.
-    t0 = time.time()
-    n_emb = export_embedded(col, out_dir / EMBEDDED_DIR, name)
-    log.info("exported %d chunks to %s in %.1fs", n_emb, out_dir / EMBEDDED_DIR, time.time() - t0)
+    # RAG_EXPORT_EMBEDDED=0 skips it where every reader uses the Chroma server (`just demo`: ~15 min saved on a laptop).
+    n_emb = None
+    if os.environ.get("RAG_EXPORT_EMBEDDED", "1") != "0":
+        t0 = time.time()
+        n_emb = export_embedded(col, out_dir / EMBEDDED_DIR, name)
+        log.info("exported %d chunks to %s in %.1fs", n_emb, out_dir / EMBEDDED_DIR, time.time() - t0)
+    else:
+        log.info("RAG_EXPORT_EMBEDDED=0: no file-based copy of the index (readers use the Chroma server)")
 
     m = Manifest(snapshot_id=snapshot_id, stage="rag",
                  params={**cfg, "embedding": embedder.name, "collection_name": name, "rag_code_version": RAG_CODE_VERSION,
@@ -429,7 +434,7 @@ def main() -> None:
     for f in ("papers.parquet", "chunks.parquet", "retrieval_examples.json"):
         m.add_file(out_dir / f, rows=len(papers) if f == "papers.parquet" else len(chunks) if f == "chunks.parquet" else len(examples))
     m.metrics = {"papers": len(papers), "chunks": len(chunks), "collection_count": col.count(),
-                 "embedded_dir": EMBEDDED_DIR, "embedded_count": n_emb,
+                 "embedded_dir": EMBEDDED_DIR if n_emb is not None else None, "embedded_count": n_emb,
                  "papers_by_venue": papers.groupby("venue").size().to_dict(),
                  "kb_fingerprint": fp, "reused_from": reused_from}
     write_manifest(m)

@@ -1,0 +1,60 @@
+# `just demo`: the app on the bundled demo snapshot (demo/data/), for anyone who clones the repo (TF, reviewers).
+#
+#   No GCS bucket, no credentials, no .env: nothing here reads .env, DATA_BUCKET is never set, and ~/.config/gcloud
+#   is not mounted, so the demo can neither fail on missing access nor change the team's shared data.
+#   scripts/demo.sh copies demo/data/ + data/kb/raw/ to data-demo/ (git-ignored, writable), builds the paper index
+#   once with the rag stage, then starts api + frontend:  http://localhost:8080  and  http://localhost:8000/docs
+#   Without GEMINI_API_KEY in the environment the explanation and the assistant answer from templates.
+#
+# The full pipeline on the shared bucket stays `just run` (team members with bucket access; it writes to the bucket).
+name: researchpulse-demo
+
+x-demo-env: &demo-env
+  DATA_ROOT: /app/data
+  ANONYMIZED_TELEMETRY: "False"
+  CHROMA_HOST: chromadb
+  CHROMA_PORT: "8000"
+
+services:
+  chromadb:
+    image: chromadb/chroma:${CHROMA_IMAGE_TAG:-1.5.9}   # same server as docker-compose.yml
+    environment: { IS_PERSISTENT: "TRUE", ANONYMIZED_TELEMETRY: "False" }
+    # a Docker volume, not a folder of the host: on macOS / Windows a bind mount makes the index writes several times slower
+    volumes: [chroma:/data]
+    restart: unless-stopped
+
+  # one-off: indexes the NeurIPS / ICML / ICLR papers of data/kb/raw into chromadb (scripts/demo.sh runs it once)
+  rag:
+    build: { context: ., dockerfile: src/rag-indexer/Dockerfile }
+    image: researchpulse/rag:0.2.0
+    environment:
+      <<: *demo-env
+      FASTEMBED_CACHE_PATH: /app/data/.model_cache   # MiniLM is downloaded once from Hugging Face (no key needed)
+      RAG_EXPORT_EMBEDDED: "0"                       # the api reads the chromadb server: no file-based copy needed
+    volumes: [./data-demo:/app/data, ./configs:/app/configs:ro]
+    depends_on: [chromadb]
+    restart: "no"
+
+  api:
+    build: { context: ., dockerfile: src/api-service/Dockerfile }
+    image: researchpulse/api:0.2.0
+    environment:
+      <<: *demo-env
+      WATCHLIST_WRITE: "true"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}           # optional: real LLM answers if you export a key
+      STALE_AFTER_HOURS: "100000"                    # a bundled snapshot is old by design: no stale-data warnings
+    # the api image already carries MiniLM (FASTEMBED_CACHE_PATH=/opt/models), so queries need no download
+    volumes: [./data-demo:/app/data, ./configs:/app/configs:ro]
+    ports: ["8000:8000"]
+    depends_on: [chromadb]
+    restart: unless-stopped
+
+  frontend:
+    build: { context: ., dockerfile: src/frontend-app/Dockerfile }
+    image: researchpulse/frontend:0.2.0
+    ports: ["${FRONTEND_PORT:-8080}:80"]
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  chroma: {}   # the paper index; `just demo-reset` removes it

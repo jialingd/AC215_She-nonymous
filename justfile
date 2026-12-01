@@ -90,6 +90,20 @@ tune sid count="20": setup
 app: setup
     {{compose}} up --build -d --no-deps chromadb api frontend
 
+# ONE command for anyone who clones the repo (TF, reviewers): the app on the bundled demo snapshot (demo/data/),
+# no GCS bucket, no credentials, no .env (docker-compose.demo.yml). First start ~5-10 min (images + paper index).
+demo:
+    bash scripts/demo.sh
+
+# stop the demo (data-demo/ and the paper index are kept, so the next `just demo` starts in a minute)
+demo-stop:
+    docker compose -f docker-compose.demo.yml down
+
+# stop the demo and delete its working copy and paper index (the next `just demo` starts from scratch)
+demo-reset:
+    docker compose -f docker-compose.demo.yml down -v
+    rm -rf data-demo
+
 # build all images
 build:
     {{compose}} build

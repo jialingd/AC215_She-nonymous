@@ -1,0 +1,2 @@
+Demo snapshot for `just demo`, built by `scripts/make_demo_snapshot.py` from the served snapshot `20261130T213629Z-2b0a21`.
+Rankings, daily series and related topics are complete; the posts are a sample (22,358 of 311,883: per topic the representative posts, the 10 newest and up to 40 more at random), text cut to 400 characters, without author hashes. No post embeddings (post search uses exact-phrase matching) and no rag index (built from data/kb/raw on the demo's first start).

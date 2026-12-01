@@ -38,3 +38,6 @@ notebooks/
 .coverage
 coverage.xml
 junit.xml
+# `just demo` working copy (scripts/demo.sh)
+data-demo/
+demo/

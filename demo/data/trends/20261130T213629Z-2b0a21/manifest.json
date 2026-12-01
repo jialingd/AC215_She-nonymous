@@ -1,0 +1,239 @@
+{
+  "snapshot_id": "20261130T213629Z-2b0a21",
+  "stage": "trends",
+  "params": {
+    "period": "D",
+    "short_window": 7,
+    "long_window": 14,
+    "min_topic_posts": 5,
+    "growth_label_ratio": 1.3,
+    "top_k": 5,
+    "logreg_embargo": false,
+    "sequence_model": {
+      "enabled": true,
+      "lookback": 28,
+      "hidden": 32,
+      "epochs": 20,
+      "batch_size": 256,
+      "learning_rate": 0.001,
+      "seed": 42,
+      "use_hf": true,
+      "min_train_sequences": 200
+    },
+    "monitoring": {
+      "enabled": true,
+      "psi_alert": 0.25,
+      "psi_watch": 0.1,
+      "min_realized_precision": 0.3,
+      "min_mapped_topics": 3,
+      "min_mapped_share": 0.5
+    },
+    "related": {
+      "enabled": true,
+      "k": 5,
+      "window_days": 120,
+      "smooth_days": 7,
+      "max_lag_days": 14,
+      "lag_margin": 0.05,
+      "min_window_posts": 20,
+      "weight_semantic": 0.6,
+      "weight_correlation": 0.4,
+      "min_semantic": 0.35,
+      "min_correlation": 0.3
+    },
+    "count_lag_days": 7,
+    "engagement_unsettled_days": 23,
+    "model_version": "trends-lstm-v0.6",
+    "ranked_by": "lstm"
+  },
+  "parents": [
+    {
+      "stage": "topics",
+      "snapshot_id": "20261130T213629Z-2b0a21",
+      "files": {
+        "doc_topics.parquet": "5c90465072a2e87cbfff453a7f71997015eb6b3ccb1f9158c221e213c53d6537",
+        "topics.json": "78e4866370cda8605b0707983a15a09014ef599590289ec416cc2d4849645c0a",
+        "embeddings.npy": "dd86d15f96c46571d0f7b6af38d494d9ada8230a29769ddd2497f1b136a4fefd"
+      }
+    }
+  ],
+  "files": [
+    {
+      "name": "topic_daily.parquet",
+      "sha256": "e360a0d5b9962d7b6a356a4fcde116fac173afd168963307adbcf02175132c72",
+      "bytes": 1306748,
+      "rows": 480260
+    },
+    {
+      "name": "trends.json",
+      "sha256": "a6d1c589fe65bbb2fb649625a4330237ba7ff304030cd218b908f34a0a7cdd67",
+      "bytes": 264080,
+      "rows": 209
+    },
+    {
+      "name": "backtest.json",
+      "sha256": "5dbcd34b72cb94e41bed12c7510c9f2220680c94ee99b6f93d42250003367a79",
+      "bytes": 2001,
+      "rows": null
+    },
+    {
+      "name": "monitoring.json",
+      "sha256": "fb5aadb779a83ec6562acd449b24812eb8f9c8c3d6a196eb65826131846397bd",
+      "bytes": 2709,
+      "rows": null
+    },
+    {
+      "name": "related.json",
+      "sha256": "93bfc3c1ceec8c0502b43f6815b62605ab1cea9dc94f31eaa6337e296dd8b378",
+      "bytes": 555522,
+      "rows": 407
+    },
+    {
+      "name": "lstm.npz",
+      "sha256": "2555b1463e99f1812e5a94dd18047d4e634aab87223bcf4cd47044b6e962257a",
+      "bytes": 32042,
+      "rows": null
+    }
+  ],
+  "metrics": {
+    "asof": "2026-11-23",
+    "n_ranked_topics": 209,
+    "ranked_by": "lstm",
+    "backtest": {
+      "primary_model": "lstm",
+      "n_asof_dates": 1152,
+      "train_dates": [
+        "2023-09-22",
+        "2025-08-12"
+      ],
+      "test_dates": [
+        "2025-08-13",
+        "2026-11-16"
+      ],
+      "positive_rate_test": 0.2002,
+      "precision_at_5": {
+        "popularity": 0.1414,
+        "engagement": 0.2742,
+        "wow_growth": 0.0729,
+        "ma_zscore": 0.0395,
+        "rule_score": 0.0768,
+        "logreg": 0.6026,
+        "lstm": 0.7002
+      },
+      "lstm": {
+        "train_windows": 278388,
+        "positive_rate": 0.1553,
+        "loss_by_epoch": [
+          1.0252,
+          0.9999,
+          0.9942,
+          0.9907,
+          0.988,
+          0.9858,
+          0.984,
+          0.9821,
+          0.9806,
+          0.9787,
+          0.9766,
+          0.9756,
+          0.9733,
+          0.9714,
+          0.9695,
+          0.9675,
+          0.9652,
+          0.9632,
+          0.9602,
+          0.9586
+        ],
+        "fit_seconds": 381.6,
+        "lookback": 28,
+        "hidden": 32,
+        "epochs": 20,
+        "input_platforms": [
+          "hn",
+          "arxiv",
+          "hf"
+        ],
+        "engagement_mask_days": 23,
+        "refit_all_dates": {
+          "train_windows": 468864,
+          "positive_rate": 0.1732,
+          "loss_by_epoch": [
+            0.9962,
+            0.9745,
+            0.9702,
+            0.9667,
+            0.9645,
+            0.9628,
+            0.961,
+            0.9596,
+            0.9583,
+            0.9568,
+            0.9558,
+            0.9546,
+            0.9528,
+            0.9513,
+            0.9499,
+            0.9486,
+            0.9473,
+            0.9458,
+            0.9445,
+            0.9431
+          ],
+          "fit_seconds": 635.9,
+          "lookback": 28,
+          "hidden": 32,
+          "epochs": 20,
+          "input_platforms": [
+            "hn",
+            "arxiv",
+            "hf"
+          ],
+          "engagement_mask_days": 23
+        }
+      },
+      "logreg_embargo": false,
+      "count_lag_days": 7,
+      "engagement_unsettled_days": 23,
+      "logreg_coefficients": {
+        "log_volume": 1.005,
+        "log_growth": -0.301,
+        "acceleration": 0.035,
+        "ma_zscore": -0.592,
+        "author_growth": 0.082,
+        "n_communities": 0.076,
+        "cross_platform": -0.086,
+        "share": -0.857,
+        "log_engagement": 0.516,
+        "engagement_growth": -0.244
+      }
+    },
+    "monitoring": {
+      "status": "warning",
+      "alerts": [
+        "input drift: feature acceleration PSI 0.55 > 0.25 (training period vs 2026-11-23)",
+        "input drift: feature share PSI 1.03 > 0.25 (training period vs 2026-11-23)",
+        "realized precision@5 0.25 < 0.3 for the ranking of 2026-10-17 (base rate 0.1622)"
+      ],
+      "max_feature_psi": 1.0274,
+      "score_psi": 0.0722,
+      "realized": {
+        "prediction_snapshot_id": "20261116T033031Z-81340a",
+        "prediction_asof": "2026-10-17",
+        "ranked_by": "lstm",
+        "k": 5,
+        "n_matched": 4,
+        "precision_at_k": 0.25,
+        "base_rate": 0.1622,
+        "lift": 1.54,
+        "evaluated_at_snapshot_id": "20261130T213629Z-2b0a21",
+        "evaluated_asof": "2026-11-23"
+      }
+    }
+  },
+  "created_at": "2026-11-30T22:52:06.733735+00:00",
+  "code_version": {
+    "image_version": "3a3a320",
+    "git_commit": "3a3a320"
+  }
+}

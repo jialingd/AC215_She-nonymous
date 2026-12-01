@@ -1,0 +1,114 @@
+{
+  "version": "monitoring-v1",
+  "snapshot_id": "20261130T213629Z-2b0a21",
+  "asof": "2026-11-23",
+  "ranked_by": "lstm",
+  "status": "warning",
+  "alerts": [
+    "input drift: feature acceleration PSI 0.55 > 0.25 (training period vs 2026-11-23)",
+    "input drift: feature share PSI 1.03 > 0.25 (training period vs 2026-11-23)",
+    "realized precision@5 0.25 < 0.3 for the ranking of 2026-10-17 (base rate 0.1622)"
+  ],
+  "thresholds": {
+    "psi_alert": 0.25,
+    "psi_watch": 0.1,
+    "min_realized_precision": 0.3,
+    "min_mapped_topics": 3
+  },
+  "feature_drift": {
+    "reference_dates": [
+      "2023-09-22",
+      "2025-08-08",
+      99
+    ],
+    "psi": {
+      "log_volume": 0.1503,
+      "log_growth": 0.0975,
+      "acceleration": 0.546,
+      "ma_zscore": 0.0811,
+      "author_growth": 0.1283,
+      "n_communities": 0.1375,
+      "cross_platform": 0.0,
+      "share": 1.0274,
+      "log_engagement": 0.0199,
+      "engagement_growth": 0.0248
+    },
+    "max_psi": 1.0274,
+    "top_feature": "share",
+    "watch": [
+      "author_growth",
+      "log_volume",
+      "n_communities"
+    ],
+    "alert": [
+      "acceleration",
+      "share"
+    ]
+  },
+  "prediction_drift": {
+    "previous_snapshot_id": "20261116T033031Z-81340a",
+    "psi": 0.0722
+  },
+  "realized": {
+    "prediction_snapshot_id": "20261116T033031Z-81340a",
+    "prediction_asof": "2026-10-17",
+    "ranked_by": "lstm",
+    "k": 5,
+    "n_matched": 4,
+    "precision_at_k": 0.25,
+    "base_rate": 0.1622,
+    "lift": 1.54,
+    "evaluated_at_snapshot_id": "20261130T213629Z-2b0a21",
+    "evaluated_asof": "2026-11-23"
+  },
+  "realized_latest_topics": [
+    {
+      "rank": 1,
+      "label": "intelligence video / ai video / video",
+      "old_topic_id": 183,
+      "current_topic_id": 184,
+      "match_share": 0.83,
+      "grew": 0
+    },
+    {
+      "rank": 2,
+      "label": "xai / explanations / explanation",
+      "old_topic_id": 37,
+      "current_topic_id": 36,
+      "match_share": 0.72,
+      "grew": 0
+    },
+    {
+      "rank": 3,
+      "label": "weather / precipitation / climate",
+      "old_topic_id": 14,
+      "current_topic_id": 24,
+      "match_share": 0.873,
+      "grew": 1
+    },
+    {
+      "rank": 4,
+      "label": "instagram / facebook / meta",
+      "old_topic_id": 338,
+      "current_topic_id": null,
+      "match_share": 0.129,
+      "grew": null
+    },
+    {
+      "rank": 5,
+      "label": "imitation / il / demonstrations",
+      "old_topic_id": 151,
+      "current_topic_id": 8,
+      "match_share": 0.837,
+      "grew": 0
+    }
+  ],
+  "realized_history": [
+    {
+      "prediction_asof": "2026-10-17",
+      "precision_at_k": 0.25,
+      "base_rate": 0.1622,
+      "n_matched": 4
+    }
+  ]
+}

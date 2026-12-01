@@ -89,7 +89,7 @@ so the app on Cloud Run is the MS4 version and the nightly jobs collect at the 7
 | APIs | FastAPI: the 7 MS3 endpoints plus `POST /api/chat` (streamed), `GET /api/posts/search`, `GET /api/warmup`; Swagger at `/docs` | `src/api-service/`, [§4](#4-use-the-api-endpoints-and-example-calls), [API contract](docs/app_design.md#6-api-contract) |
 | Frontend connected to the API | React app with five screens (dashboard → topic detail with the Gemini explanation → researcher view, evidence search, explore a term) and the assistant on every page; loading, error and empty states on every screen | `src/frontend-app/` ([README](src/frontend-app/README.md)) |
 | Frontend ↔ API end to end | screenshots of the running app | [docs/app_design.md §1.4](docs/app_design.md#14-screenshots-of-the-running-app-ms4), `docs/evidence/screenshots/ms4_*.png` |
-| Containerized, one command | `just run` (= `docker compose up --build`): pipeline + chromadb + api + frontend | `docker-compose.yml`, [MS4 local quick start](#ms4-local-quick-start) |
+| Containerized, one command | **`just demo`**: anyone who clones the repo, no bucket, credentials or `.env`: chromadb + api + frontend on a bundled snapshot (`demo/data/`, 7 MB), the paper index built on first start. `just run` (= `docker compose up --build`): the full pipeline on the team's shared bucket | `docker-compose.demo.yml`, `docker-compose.yml`, [MS4 local quick start](#ms4-local-quick-start) |
 | CI: build | every image is built with `docker compose build` on every push / PR | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (job `build`) |
 | CI: lint | ruff (Python, whole repo), ESLint 9 with the react and react-hooks rules, Vitest unit tests for the frontend | `ruff.toml`, `src/frontend-app/eslint.config.mjs`, job `lint` |
 | CI: tests | unit + integration + system tests of every container, KFP compile test, 16 frontend end-to-end tests in a real browser (Playwright) | jobs `test`, `test-ml-workflow`, `e2e` |
@@ -197,11 +197,33 @@ uv run --locked --with pytest --with pytest-cov pytest tests --cov=api --cov-con
 
 ### MS4 local quick start
 
+**Anyone (TF, reviewers): one command, nothing to configure.** Needs Docker and [`just`](https://just.systems) only.
+
 ```bash
 git clone <repo> researchpulse && cd researchpulse && git checkout milestone4
-just setup     # creates .env from .env.example and secrets/
-just run       # ONE command: builds all images, runs the pipeline, starts chromadb + api + frontend
+just demo      # ONE command: builds the images, indexes the papers once, starts chromadb + api + frontend
 ```
+
+`just demo` (`docker-compose.demo.yml`, `scripts/demo.sh`) reads no `.env`, sets no bucket and mounts no credentials, so
+it works on any machine and never touches the team's data. It serves a bundled snapshot, `demo/data/` (7 MB, built
+by `scripts/make_demo_snapshot.py` from the snapshot served on 2026-11-30): the full ranking of 407 topics with their
+daily series and related topics, and a sample of 22,358 of the 311,883 posts (per topic the representative posts,
+the 10 newest and up to 40 more). Post search uses exact-phrase matching (no post embeddings in the bundle), and
+the paper index is built from `data/kb/raw/` on the first start: about 10 minutes on a laptop (building the images,
+then embedding the 41,631 paper chunks, ~6-7 min; MiniLM is downloaded once from Hugging Face). Keep the computer
+awake during the first start, a sleeping laptop pauses it. `just demo-stop` stops the demo and the next `just demo`
+starts in about a minute; `just demo-reset` deletes the demo's data and index.
+
+**Team members with access to the shared bucket: the full pipeline.**
+
+```bash
+gcloud auth application-default login   # once, with an account that can read and write the team bucket
+just setup     # creates .env from .env.example and secrets/
+just run       # builds all images, runs the pipeline on the bucket, starts chromadb + api + frontend
+```
+
+`just run` reads **and writes** `DATA_BUCKET`: it collects new data and moves the `LATEST` pointers that the deployed
+app on Cloud Run serves. Without access to the bucket it stops at the first stage; use `just demo` instead.
 
 | Component | Local URL |
 |---|---|
@@ -209,9 +231,9 @@ just run       # ONE command: builds all images, runs the pipeline, starts chrom
 | API (Swagger) | http://localhost:8000/docs |
 | ChromaDB | http://localhost:8001/api/v2/heartbeat |
 
-`just app` starts only chromadb + api + frontend on data that is already there; `just stop` stops everything. Without
-a Gemini key the explanation and the assistant answer from templates ("basic mode (no LLM)"), so nothing else needs
-to be configured.
+`just app` starts only chromadb + api + frontend on data that is already there; `just stop` stops everything. In both
+`just demo` and `just run`, without a Gemini key the explanation and the assistant answer from templates ("basic mode
+(no LLM)"); `export GEMINI_API_KEY=...` before `just demo` turns on real answers.
 
 ## MS3 at a glance: requirement → where
 
