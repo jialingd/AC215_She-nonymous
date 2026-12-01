@@ -214,7 +214,7 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 - [ ] **Search over posts, not only papers**: `/api/posts/search?q=` embeds the query, finds the nearest warehouse
       posts (embeddings are cached by post_id) and returns a weekly mention curve, so a term that is not yet a topic
       can still be looked up; basis for the MS4 chat / query interaction. (C: 1 day)
-- [x] Serve the fine-tuned MiniLM (item above), then re-measure `/explain` with the new index (done in code; deploy open).
+- [x] Serve the fine-tuned MiniLM (item above), then re-measure `/explain` with the new index (deployed 2026-12-01: api `de12fde`, rag `20261201T053000Z-mlft01`).
 
 **Evaluation and modeling**
 - [ ] Prediction horizon as a parameter (7 / 14 / 30 days; split `short_window` from a new `horizon_days`).

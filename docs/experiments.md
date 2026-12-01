@@ -397,6 +397,12 @@ until `rag/LATEST` moves and then switches by itself. Follow-ups: a similarity t
 matching papers (similarity < ~0.40) say so instead of citing loosely related papers; one evidence item per paper (a
 paper whose abstract spans two chunks can appear twice in the top 5, with either encoder).
 
+**Deployed 2026-12-01.** ONNX export uploaded (`model.onnx` sha256 `4128c704ee4f…`), images `de12fde` (the api image
+carries the encoder), api revision `researchpulse-api-00012`, then the rag stage rebuilt the index with the fine-tuned
+model as `rag/20261201T053000Z-mlft01` (41,631 chunks, embedding 139 s on a laptop) and moved `rag/LATEST`; the api
+switched by itself (log: `rag query encoder: models/embedding/20261023T064636Z-158194/onnx`, baked copy, no download).
+`just smoke-cloud` passed. Rollback: point `rag/LATEST` back to `20261123T194217Z-f1a2ce` (base model).
+
 **Reproduce.** Results in `docs/evidence/rag_encoder_20261123T194217Z-f1a2ce/` (`compare_rag_encoders.json`: every
 number and title above; the local rag manifest, retrieval examples and log of the MS5 index; `onnx_export.json`).
 Export: `cd src/embedding-tuner && DATA_ROOT=<folder> uv run --locked python -m embtune.main --export-onnx
