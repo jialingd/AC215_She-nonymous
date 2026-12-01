@@ -137,8 +137,16 @@ push / pull request
 
 A run takes about 3 minutes. Results: the [Actions tab](https://github.com/jialingd/AC215_She-nonymous/actions) of the repository. Each run's summary page
 shows one coverage table per container; `coverage.xml`, `junit.xml` and the Playwright report are attached to the run
-as artifacts. Screenshots of a run: `docs/evidence/screenshots/ms4_ci_run.png` (all jobs green) and
-`ms4_ci_coverage.png` (coverage summary).
+as artifacts. Screenshots of a run: [`docs/evidence/screenshots/ms4_ci_run.png`](docs/evidence/screenshots/ms4_ci_run.png)
+(all jobs green) and [`ms4_ci_coverage.png`](docs/evidence/screenshots/ms4_ci_coverage.png) (coverage summary).
+
+**CI run, all jobs green**
+
+![CI run, all jobs green](docs/evidence/screenshots/ms4_ci_run.png)
+
+**Coverage summary**
+
+![Coverage summary](docs/evidence/screenshots/ms4_ci_coverage.png)
 
 CI needs no secrets: the tests never reach the GCS bucket or Gemini (they build a tiny snapshot in a temporary
 folder and use a stand-in for the bucket and the LLM), and the images are built from `.env.example`.
