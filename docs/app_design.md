@@ -91,7 +91,7 @@ Layout: desktop browsers are the target; the pages use a responsive grid, so the
 
 ### 1.4 Screenshots of the running app (MS4)
 
-Taken on 2026-11-30 from the deployed app on Cloud Run (researchpulse-frontend), in [`evidence/screenshots/`](evidence/screenshots/):
+Screenshots 1–4 were taken on 2026-11-30 from the deployed app on Cloud Run (researchpulse-frontend). Screenshots 5–6 were taken on 2026-12-01 from a **local run** (`just run` on a fresh clone: frontend on `http://localhost:8080`, api on `http://localhost:8000`), so they show the frontend and the api interacting end to end in the local environment. All files are in [`evidence/screenshots/`](evidence/screenshots/):
 
 | Shows | File |
 |---|---|
@@ -99,8 +99,8 @@ Taken on 2026-11-30 from the deployed app on Cloud Run (researchpulse-frontend),
 | Topic detail with the growth curve and the explanation with cited papers | [`ms4_02_topic_explain.png`](evidence/screenshots/ms4_02_topic_explain.png) |
 | Explore a term: weekly curve and example posts | [`ms4_03_explore.png`](evidence/screenshots/ms4_03_explore.png) |
 | Assistant answering with a card | [`ms4_04_assistant.png`](evidence/screenshots/ms4_04_assistant.png) |
-| Assistant, step by step: the tool calls it made (post search, paper search, two topics) and the post-trend card | [`ms4_05_assistant_tools_and_card.png`](evidence/screenshots/ms4_05_assistant_tools_and_card.png) |
-| Assistant, the streamed answer: topics and a cited paper ([3]) from the tool results | [`ms4_06_assistant_answer_cited.png`](evidence/screenshots/ms4_06_assistant_answer_cited.png) |
+| Local run (localhost:8080): assistant, step by step: the tool calls it made (post search, paper search, two topics) and the post-trend card | [`ms4_05_assistant_tools_and_card.png`](evidence/screenshots/ms4_05_assistant_tools_and_card.png) |
+| Local run (localhost:8080): assistant, the streamed answer: topics and a cited paper ([3]) from the tool results | [`ms4_06_assistant_answer_cited.png`](evidence/screenshots/ms4_06_assistant_answer_cited.png) |
 
 **Dashboard with the ranked topics**
 
@@ -118,11 +118,11 @@ Taken on 2026-11-30 from the deployed app on Cloud Run (researchpulse-frontend),
 
 ![Assistant answering with a card](evidence/screenshots/ms4_04_assistant.png)
 
-**Assistant, step by step: tool calls and the post-trend card** (question: "what is the trending for ai for finance this week")
+**Local run (localhost:8080): assistant, step by step: tool calls and the post-trend card** (question: "what is the trending for ai for finance this week")
 
 ![Assistant tool calls and post-trend card](evidence/screenshots/ms4_05_assistant_tools_and_card.png)
 
-**Assistant, the streamed answer with a cited paper**
+**Local run (localhost:8080): assistant, the streamed answer with a cited paper**
 
 ![Assistant answer with citation](evidence/screenshots/ms4_06_assistant_answer_cited.png)
 
