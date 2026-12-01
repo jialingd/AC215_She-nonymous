@@ -51,10 +51,19 @@ fi
 # the developer's own `gcloud auth login`; no password stored)
 gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
 
-# 3) build with docker compose (same Dockerfiles as `just run`) for the cloud platform, check the architecture of
+# 3) stage the rag query encoder (rag.embedding_model: the fine-tuned MiniLM export in the bucket) into the api's
+# build context, so the image carries it (no download on a Cloud Run cold start); fails if it is not in the bucket
+uv run --locked --project src/rag-indexer python scripts/stage_models.py
+
+# 4) build with docker compose (same Dockerfiles as `just run`) for the cloud platform, check the architecture of
 # every built image, then tag + push. GIT_COMMIT is not a build arg here; traceability comes from the :<sha> tag.
 # COMPOSE_PROFILES=tuning: embedding_tuner sits behind a profile so `just run` never starts it
 DOCKER_DEFAULT_PLATFORM="$PLATFORM" GIT_COMMIT="$SHA" COMPOSE_PROFILES=tuning docker compose build "${SERVICES[@]}"
+# the api image must hold the encoder the rag config names (else every cold start would download it)
+docker run --rm "researchpulse/api:$LOCAL_TAG" python -c "import sys; from rp_common import load_config; \
+from rp_common.embeddings import is_local_model, model_cache; m = load_config()['rag']['embedding_model']; \
+sys.exit(0 if not is_local_model(m) or (model_cache() / m / 'model.onnx').is_file() else 1)" \
+  || { echo "researchpulse/api:$LOCAL_TAG lacks the rag query encoder (scripts/stage_models.py)"; exit 1; }
 for s in "${SERVICES[@]}"; do
   local_img="researchpulse/$s:$LOCAL_TAG"
   arch="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$local_img")"

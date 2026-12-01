@@ -152,12 +152,25 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 
 ## Later (MS4+), not in the MS3 blocks
 
-- [ ] **Serve the fine-tuned retrieval encoder** (MS3 result: keyword recall@1 0.689 -> 0.778, `docs/experiments.md`
+- [x] **Serve the fine-tuned retrieval encoder** (MS3 result: keyword recall@1 0.689 -> 0.778, `docs/experiments.md`
       Experiment 4; ~1 day): (1) embedding-tuner exports `models/embedding/<sid>/onnx/` with `optimum`; (2)
       `rp_common.embeddings.Embedder` gets a "local fastembed model pulled from the bucket" branch, used by rag and api
       only (topic_model keeps the base model so topic ids stay stable); (3) rag rebuilds the index with the model
       version in the collection name (~40 min embedding); (4) api image carries the same ONNX model, redeploy; (5)
       compare `/explain` evidence for a few topics before / after. The index and the query encoder must switch together.
+      Done in code (2026-11-30, branch `claude/ms5-serve-minilm-ft-9b02c3`): `torch.onnx` export instead of `optimum`
+      (`embtune --export-onnx`, parity cosine 1.000000 through the serving code), model names `models/...` = local
+      export, collection `researchpulse_papers_ft-<sid>`, the api builds its query encoder from the rag manifest
+      (sha256-checked) and bakes the model (`scripts/stage_models.py`). Result
+      ([Experiment 4, MS5](docs/experiments.md#ms5-serving-the-fine-tuned-encoder-2026-11-30)): held-out papers queried
+      by their author keywords in the `/explain` question, recall@1 0.319 -> 0.414 over the whole index (fine-tuning
+      and the trained 128-token truncation both contribute); the evidence of the top-12 topics keeps 1.75 of 5 papers.
+      Still open:
+      - [ ] deploy: `just export-embedding-onnx 20261023T064636Z-158194` (uploads the export), `just push-images`,
+            `just deploy-api`, then run rag against the bucket (the new api switches with `rag/LATEST`)
+      - [ ] a similarity threshold in `/explain`: topics without matching papers (industry / news topics, mean
+            similarity < ~0.40) should say so instead of citing loosely related papers
+      - [ ] one evidence item per paper (a paper whose abstract spans two chunks can appear twice in the top k)
 
 **MS4 candidates (TF meeting 2026-11-11), in suggested order**
 - [ ] **Two rankings instead of one**: "rising in papers" (arXiv volume) and "rising in discussion" (HN + HF articles).
@@ -201,7 +214,7 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 - [ ] **Search over posts, not only papers**: `/api/posts/search?q=` embeds the query, finds the nearest warehouse
       posts (embeddings are cached by post_id) and returns a weekly mention curve, so a term that is not yet a topic
       can still be looked up; basis for the MS4 chat / query interaction. (C: 1 day)
-- [ ] Serve the fine-tuned MiniLM (item above), then re-measure `/explain` with the new index.
+- [x] Serve the fine-tuned MiniLM (item above), then re-measure `/explain` with the new index (done in code; deploy open).
 
 **Evaluation and modeling**
 - [ ] Prediction horizon as a parameter (7 / 14 / 30 days; split `short_window` from a new `horizon_days`).

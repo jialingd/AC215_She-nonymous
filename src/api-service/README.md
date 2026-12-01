@@ -88,7 +88,8 @@ curl -s $API/api/warmup
 | `GOOGLE_APPLICATION_CREDENTIALS` | `/secrets/data-service-account.json` | service-account key for the bucket |
 | `DATA_ROOT` | `/app/data` | local cache of the snapshots |
 | `CHROMA_HOST`, `CHROMA_PORT` | `chromadb`, `8000` | vector DB server (docker-compose). **Unset on Cloud Run**: the api then pulls the file-based index `rag/<sid>/chroma/` that the rag stage exports and opens it with `PersistentClient`; only one snapshot is kept in memory and on disk |
-| `EMBEDDING_BACKEND` | `fastembed` | must match the backend used by `rag` |
+| `EMBEDDING_BACKEND` | `fastembed` | `tfidf` = offline fallback (must then also be what `rag` used). The rag query encoder itself is not configured here: it is the model the rag manifest names (see below) |
+| `FASTEMBED_CACHE_PATH` | `/opt/models` (image) | model cache: the base MiniLM and the fine-tuned rag encoder (`/opt/models/models/embedding/<sid>/onnx`) are baked in; docker-compose points it at `./data/.model_cache`, where the fine-tuned model is pulled from the bucket instead |
 | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | unset, `global` | Gemini on Vertex AI through Application Default Credentials (Cloud Run: the attached service account with `roles/aiplatform.user` and `roles/serviceusage.serviceUsageConsumer` on that project; no key file). The project may differ from the one running Cloud Run (`just deploy-api` reads `GOOGLE_CLOUD_PROJECT` from `.env`, falling back to `GCP_PROJECT`). Takes precedence over the key |
 | `WATCHLIST_WRITE` | unset (read-only) | `true` enables `POST` / `DELETE /api/watchlist`; keep it off on a public URL |
 | `CHAT_MAX_STEPS` | 4 | maximum tool rounds per assistant question |
@@ -101,10 +102,26 @@ Any LLM failure (quota, credentials, outage) is logged as a WARNING and the endp
 
 ## Code map (`api/main.py`)
 
-`latest()` / `_load()` (cached per snapshot) → `data()`; `_retriever()` / `retrieve()` (query embedding +
+`latest()` / `_load()` (cached per snapshot) → `data()`; `_retriever()` / `query_encoder()` / `retrieve()` (query embedding +
 
 MS4 modules: `api/chat.py` (assistant: request models, tool loop, SSE), `api/post_search.py` (post search), `api/warmup.py` (warm-up and the middleware that makes requests wait for the step they need).
 ChromaDB; `None` / `[]` when the rag snapshot has no collection); `post_card()` formats posts; one function per route.
+
+### Query encoder (MS5)
+
+`/explain` and `/api/search` embed the query with **the model that built the rag index**, read from the rag manifest
+(`params.embedding_backend` / `embedding_model`, `query_encoder()`), not from the api's config. So the encoder switches
+together with `rag/LATEST`: an index built before MS5 is queried with the base MiniLM, the MS5 index
+(`researchpulse_papers_ft-<sid>`) with the fine-tuned export `models/embedding/<sid>/onnx`. That model is baked into
+the image (`scripts/stage_models.py` stages it from the bucket before `just push-images` builds; the build checks it is
+there), so a cold start does not download it; without the baked copy it is pulled from the bucket. Its `model.onnx`
+must have the sha256 rag recorded (`embedding_model_sha256`), otherwise retrieval answers 503 rather than returning
+neighbours from another vector space. Post search (`api/post_search.py`) keeps the topic model's base encoder.
+
+Deploying a new encoder: export it (`just export-embedding-onnx <sid>`), set `rag.embedding_model`, then
+`just push-images` and `just deploy-api` **before** the rag run that builds the new index: the new api serves the old
+index with the old model until `rag/LATEST` moves, then switches by itself within a minute. (An api revision from
+before MS5 builds its encoder from its own config and must not see an index made with another model.)
 
 ## Run
 
@@ -137,6 +154,6 @@ Prerequisites (once, by whoever owns the GCP project): a runtime service account
 Vertex AI (`roles/storage.objectViewer` + `roles/aiplatform.user` + `roles/serviceusage.serviceUsageConsumer`, or
 `roles/editor` as the team's data service account has); the deploying account needs `roles/iam.serviceAccountUser`
 on it to attach it. Memory: the api holds the whole warehouse, the Chroma
-index and the MiniLM model, and on Cloud Run the filesystem counts as memory, so `API_MEMORY=4Gi` is the default;
+index and the two MiniLM models (base for post search, fine-tuned for rag), and on Cloud Run the filesystem counts as memory, so `API_MEMORY=4Gi` is the default;
 check `docker stats` locally after `/api/trends`, `/api/topics/<id>` and `/explain` before lowering it.
 Logs: Cloud Run → Logs, or `gcloud run services logs read researchpulse-api --region <region>`.

@@ -1,0 +1,31 @@
+2026-11-30T17:26:42 [rag] INFO KB file conference_papers_2023_2026_cleaned_v2.csv: 31090 papers
+2026-11-30T17:26:42 [rag] INFO KB file 2023.parquet: 1271 papers
+2026-11-30T17:26:42 [rag] INFO KB file 2024.parquet: 1887 papers
+2026-11-30T17:26:42 [rag] INFO KB file 2025.parquet: 3058 papers
+2026-11-30T17:26:42 [rag] INFO KB file 2026.parquet: 4240 papers
+2026-11-30T17:26:42 [rag] INFO KB file 2023.parquet: 1518 papers
+2026-11-30T17:26:42 [rag] INFO KB file 2024.parquet: 2097 papers
+2026-11-30T17:26:42 [rag] INFO KB file 2025.parquet: 2539 papers
+2026-11-30T17:26:42 [rag] INFO KB file 2026.parquet: 4454 papers
+2026-11-30T17:26:42 [rag] INFO KB file 2023.parquet: 2583 papers
+2026-11-30T17:26:42 [rag] INFO KB file 2024.parquet: 3265 papers
+2026-11-30T17:26:42 [rag] INFO KB file 2025.parquet: 4178 papers
+2026-11-30T17:26:43 [rag] INFO snapshot_id=20261130T120000Z-ft0128 knowledge base: 31090 papers {'ICLR': 10456, 'ICML': 10608, 'NeurIPS': 10026}
+2026-11-30T17:26:45 [rag] INFO using embedded ChromaDB at <DATA_ROOT>/chroma
+2026-11-30T17:26:46 [rag] INFO chunked 31090 papers -> 41631 chunks (chunk_words=200 overlap=40)
+2026-11-30T17:29:31 [rag] INFO embedded 41631 chunks with models/embedding/20261023T064636Z-158194/onnx dim=384 in 164.7s
+2026-11-30T17:29:59 [rag] INFO added 41631 chunks to collection 'researchpulse_papers_ft-20261023T064636Z-158194' (count=41631)
+2026-11-30T17:29:59 [rag] INFO QUERY: Which new methods scale inference-time reasoning in language models?
+2026-11-30T17:29:59 [rag] INFO   1. sim=0.627 [ICLR 2026] Fixing the Broken Compass: Diagnosing and Improving Inference-Time Reward Modeling
+2026-11-30T17:29:59 [rag] INFO   2. sim=0.603 [NeurIPS 2025] A Theoretical Study on Bridging Internal Probability and Self-Consistency for LLM Reasoning
+2026-11-30T17:29:59 [rag] INFO   3. sim=0.563 [NeurIPS 2025] Towards Thinking-Optimal Scaling of Test-Time Compute for LLM Reasoning
+2026-11-30T17:29:59 [rag] INFO   4. sim=0.557 [ICLR 2026] Long Chain-of-Thought Reasoning Across Languages
+2026-11-30T17:29:59 [rag] INFO   5. sim=0.555 [NeurIPS 2025] Let Me Think! A Long Chain of Thought Can Be Worth Exponentially Many Short Ones
+2026-11-30T17:29:59 [rag] INFO QUERY: What is known about diffusion models for text generation?
+2026-11-30T17:29:59 [rag] INFO   1. sim=0.632 [ICML 2023] Text Generation with Diffusion Language Models: A Pre-training Approach with Continuous Paragraph De
+2026-11-30T17:29:59 [rag] INFO   2. sim=0.628 [ICLR 2025] Scaling Diffusion Language Models via Adaptation from Autoregressive Models
+2026-11-30T17:29:59 [rag] INFO   3. sim=0.624 [NeurIPS 2023] PLANNER: Generating Diversified Paragraph via Latent Language Diffusion Model
+2026-11-30T17:29:59 [rag] INFO   4. sim=0.623 [NeurIPS 2024] Towards Understanding the Working Mechanism of Text-to-Image Diffusion Model
+2026-11-30T17:29:59 [rag] INFO   5. sim=0.602 [ICLR 2023] DiffuSeq: Sequence to Sequence Text Generation with Diffusion Models
+2026-11-30T17:30:31 [rag] INFO exported 41631 chunks to <DATA_ROOT>/rag/20261130T120000Z-ft0128/chroma in 32.3s
+2026-11-30T17:30:32 [rag] INFO done.

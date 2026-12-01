@@ -1,0 +1,16 @@
+{
+  "source": "minilm-ft",
+  "format": "token_embeddings",
+  "pooling": "mean",
+  "normalize": true,
+  "dim": 384,
+  "max_length": 128,
+  "opset": 17,
+  "torch": "2.15.0",
+  "parity": {
+    "n_texts": 4,
+    "min_cosine": 1.0,
+    "max_abs_diff": 1.7136335372924805e-07,
+    "min_cosine_required": 0.999
+  }
+}

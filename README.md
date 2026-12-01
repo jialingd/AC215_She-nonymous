@@ -356,9 +356,12 @@ EMBTUNE_MAX_TRAIN_PAIRS=2000 EMBTUNE_MAX_EVAL_PAPERS=500 just tune-embedding <si
 Outputs: `models/embedding/<sid>/minilm-ft/` (the model), `metrics.json` and a manifest whose parent is the rag
 snapshot, pushed to the bucket; the W&B run `embedding_tune-<sid>` has the loss per step, a before / after table and
 the model as an artifact. Parameters: `configs/pipeline.yaml` → `embedding_tune`, overridable with `EMBTUNE_<NAME>`.
-Results: [docs/experiments.md](docs/experiments.md#experiment-4-ms3-fine-tuning-the-retrieval-encoder). The rag and
-api stages still serve the base model through fastembed (ONNX); switching them to the fine-tuned weights needs an
-ONNX export and an index rebuild, which is the next step.
+Results: [docs/experiments.md](docs/experiments.md#experiment-4-ms3-fine-tuning-the-retrieval-encoder). MS5: the
+model is exported to ONNX (`models/embedding/<sid>/onnx/`, `just export-embedding-onnx <sid>`) and served by rag and
+api through fastembed; the index is named after the model version and the api embeds queries with the model the rag
+manifest names. On the real index, held-out papers queried by their author keywords in the `/explain` question are
+found at rank 1 for 41.4 % instead of 31.9 % with the base model
+([MS5 results](docs/experiments.md#ms5-serving-the-fine-tuned-encoder-2026-11-30)).
 
 ### Why no multi-GPU training
 

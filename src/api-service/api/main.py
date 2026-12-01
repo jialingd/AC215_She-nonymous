@@ -11,7 +11,8 @@ Serves the pipeline outputs to the frontend:
 
 Design points the code below explains in place:
   * Predictions are batch: the pipeline writes trends.json, the api only serves it. Nothing is trained or scored
-    per request; the only live model call is Gemini in /explain, and the retriever embeds the query (MiniLM).
+    per request; the only live model call is Gemini in /explain, and the retriever embeds the query (MiniLM; since
+    MS5 the fine-tuned model the rag manifest names, see query_encoder()).
   * Data arrives through the shared GCS bucket, never through a redeploy: with DATA_BUCKET set the api re-reads
     each stage's LATEST pointer at most once a minute (latest()) and lru_cache(maxsize=1) keyed by snapshot id
     swaps the data in memory (_load / _retriever).
@@ -166,9 +167,7 @@ def _retriever(snapshot_id: str):
         return None  # the knowledge base was empty when rag ran: no papers to retrieve yet
     import chromadb
 
-    cfg = load_config()["rag"]
-    emb = Embedder(cfg["embedding_backend"], cfg["embedding_model"])
-    # same backend / model as the indexer (rag config): queries must live in the same vector space as the chunks.
+    emb = query_encoder(manifest)
     # load() is a no-op for fastembed and restores the fitted TF-IDF+SVD model for the tfidf backend.
     emb.load(DATA_ROOT / "rag" / snapshot_id / "embedder.joblib")
     # Where the vectors are depends on how the api runs; the environment decides, the code below is the same:
@@ -190,6 +189,33 @@ def _retriever(snapshot_id: str):
         _drop_old_embedded(snapshot_id)  # keep only this snapshot's index on disk (disk = memory on Cloud Run)
     # same collection name as the indexer (model name is part of it); cosine space -> similarity = 1 - distance
     return emb, client.get_collection(manifest["params"]["collection_name"])
+
+
+def query_encoder(manifest: dict) -> Embedder:
+    """The encoder that built this rag index, read from its manifest (MS5), not from the api's own config: a query
+    must live in the same vector space as the chunks, so the api follows rag/LATEST and switches encoder together
+    with the index (an old index keeps its base model, a new one gets the fine-tuned model it was built with).
+    The config is only the fallback for manifests that name no model.
+
+    A fine-tuned model (embedding_model = models/embedding/<sid>/onnx) is opened from the copy baked into the image
+    ($FASTEMBED_CACHE_PATH, no download on a cold start), else pulled from the bucket. Its model.onnx must have the
+    sha256 rag recorded (embedding_model_sha256); otherwise retrieval answers 503 instead of returning neighbours
+    from a different vector space."""
+    cfg = load_config()["rag"]
+    p = manifest.get("params") or {}
+    emb = Embedder(p.get("embedding_backend") or cfg["embedding_backend"],
+                   p.get("embedding_model") or cfg["embedding_model"])
+    want = p.get("embedding_model_sha256")
+    if want:
+        try:
+            got = emb.model_sha256()
+        except FileNotFoundError as e:  # neither baked into the image nor in the bucket
+            raise HTTPException(503, f"query encoder unavailable: {e}") from e
+        if got != want:
+            raise HTTPException(503, f"query encoder {emb.model_name} (sha256 {str(got)[:12]}) is not the model that "
+                                     f"built the rag index (sha256 {want[:12]}): rebuild the api image or rerun rag")
+        log.info("rag query encoder: %s (%s, sha256 %s)", emb.model_name, emb.model_dir, want[:12])
+    return emb
 
 
 def _drop_old_embedded(keep: str) -> None:

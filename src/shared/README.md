@@ -20,7 +20,7 @@ src/shared/
 |---|---|
 | `versioning.py` | `new_snapshot_id()` (`<UTC timestamp>-<6 hex>`), `stage_dir()`, `set_latest()` / `resolve_snapshot()` (the `LATEST` pointer or `SNAPSHOT_ID`), `file_sha256()`, the `Manifest` dataclass (`add_file`, `add_parent`), `write_manifest()` / `read_manifest()` |
 | `remote.py` | the **shared GCS data store**: `pull(paths)` downloads objects from `DATA_BUCKET` into the local cache `$DATA_ROOT` (skipping files with the same MD5), `push(paths)` uploads outputs, `pull_latest(stage)` refreshes a `LATEST` pointer. No-ops when `DATA_BUCKET` is unset. Auth: Application Default Credentials, i.e. the key in `GOOGLE_APPLICATION_CREDENTIALS` (`/secrets/data-service-account.json`) or the VM's service account. `file://<folder>` stands in for the bucket in tests |
-| `embeddings.py` | `Embedder`: `fastembed` (ONNX MiniLM, cached in `$FASTEMBED_CACHE_PATH`) or `tfidf` (TF-IDF + SVD, `fit` / `save` / `load`); lazy imports so containers only install what they use |
+| `embeddings.py` | `Embedder`: `fastembed` (ONNX MiniLM, cached in `$FASTEMBED_CACHE_PATH`) or `tfidf` (TF-IDF + SVD, `fit` / `save` / `load`); a model name starting with `models/` (MS5) is our fine-tuned ONNX export, opened from `$FASTEMBED_CACHE_PATH/<path>` (baked into the api image) or pulled from the bucket, run by fastembed as a custom model (`tag` = `ft-<sid>` for collection names, `model_sha256()` to pin it); lazy imports so containers only install what they use |
 | `logging_utils.py` | `get_logger(stage)`: `timestamp [stage] LEVEL message` to stdout (visible in `docker compose logs`) and to `$LOG_DIR/<stage>.log` (evidence files) |
 | `config.py` | `load_config()`: reads `configs/pipeline.yaml` (`$PIPELINE_CONFIG`), with a fallback for running from the repo |
 
