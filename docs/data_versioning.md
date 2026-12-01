@@ -9,7 +9,7 @@ writes, see `src/shared/rp_common/remote.py`):
 
 ```
 <DATA_BUCKET>/   (= data/ locally)
-├── raw/<sid>/{hackernews,arxiv,huggingface}.jsonl + manifest.json                 ← ingestion
+├── raw/<sid>/{hackernews,arxiv,huggingface,hf_articles}.jsonl + manifest.json                 ← ingestion
 ├── processed/<sid>/{posts,rejected}.parquet + manifest                           ← preprocessing
 ├── warehouse/posts.parquet               ← cumulative, deduplicated across snapshots
 ├── topics/<sid>/{doc_topics.parquet,topics.json,embeddings.npy} + manifest

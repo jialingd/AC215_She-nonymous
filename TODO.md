@@ -164,8 +164,17 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
       Minimal change: a second label and a second LSTM training run on the discussion signal only, `trends.json` gets a
       `ranked_by: discussion` list, the dashboard a toggle. Fixes the TODO above about single-source topics and the
       "industry-first" topics (e.g. decision models) that the all-source ranking buries. (A: 1 day, D: 0.5 day)
-- [ ] **Hugging Face articles / blog as a data source** (ingestion: posts with `platform=hf_article`): a discussion
+- [~] **Hugging Face articles / blog as a data source** (ingestion: posts with `platform=hf_article`): a discussion
       signal for the second ranking and a "went mainstream" label; also usable as RAG evidence. (B: 0.5–1 day)
+      Done (Bernice, 2026-11-30): collector `hf_articles.py` (blog + community articles since 2023-09-01, titles,
+      body text, upvotes, tags; ~2,900 articles), `normalize_hf_articles`, tests, `src/data-collector/README.md`. The rows are
+      in the warehouse and get a topic, but trends does not count them yet. Still open:
+  - [ ] trends: count `hf_article` as discussion volume (with HN) for the second ranking; **limit bursts there, per
+        (author_hash, day, topic)**, e.g. at most 2 posts: one account posted 10 hackathon articles in a day. Not
+        done at collection: without the topic a per-author cap also drops unrelated posts (NVIDIA: 7 subjects on
+        one launch day). Consider counting distinct authors instead of posts for authors who post every day.
+  - [ ] upvotes: `likes_7d` is comparable for nightly-collected posts only; the backfill has totals at collection time.
+  - [ ] categories for organisation / community articles (only Hugging Face's own posts carry tags).
 - [ ] **Related topics by correlation**: today `related_topics` is keyword overlap of the c-TF-IDF lists; add a
       model on the topic x day series (correlation of weekly growth, lagged, or a small model predicting a topic's
       growth from others') so the detail page shows "topics that usually move with this one". (A: 1 day)

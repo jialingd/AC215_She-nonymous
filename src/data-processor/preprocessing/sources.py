@@ -86,3 +86,28 @@ def normalize_huggingface(rows: list[dict]) -> pd.DataFrame:
         "url": _str(df, "url"),
     })
 
+
+
+def normalize_hf_articles(rows: list[dict]) -> pd.DataFrame:
+    """Hugging Face blog posts and community articles. platform = hf_article (not "hf": trends counts "hf" rows as
+    the Daily Papers attention signal), community = hf/blog (main section) or hf/community."""
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return _empty()
+    tags = df["tags"].map(lambda t: " ".join(t) if isinstance(t, (list, tuple)) else "") if "tags" in df else ""
+    section = _str(df, "section").replace("", "main")
+    return pd.DataFrame({
+        "post_id": "hf:" + df["id"].astype(str),
+        "platform": "hf_article",
+        "kind": "article",
+        "community": "hf/" + section.replace("main", "blog"),
+        "author_raw": df["author"] if "author" in df else None,
+        "created_at": pd.to_datetime(df["created_at"], utc=True, errors="coerce"),
+        "title": _str(df, "title"),
+        # Title + article body (empty until the collector fetches it) + tags + url, like HN stories (title + url):
+        # a title alone is often shorter than preprocessing.min_chars.
+        "text": (_str(df, "title") + "\n" + _str(df, "text") + "\n" + tags + " " + _str(df, "url")).str.strip(),
+        "score": _int(df, "likes"),
+        "num_comments": 0,
+        "url": _str(df, "url"),
+    })

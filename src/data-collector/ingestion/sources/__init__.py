@@ -8,11 +8,12 @@ To add a source: create a module here, add it to SOURCES, add a block to configs
 and a `normalize_<name>()` in src/data-processor/preprocessing/sources.py.
 """
 
-from ingestion.sources import arxiv, hackernews, huggingface
+from ingestion.sources import arxiv, hackernews, hf_articles, huggingface
 
 # key = output file name (raw/<sid>/<key>.jsonl) = config block name
 SOURCES = {
     "hackernews": hackernews,
     "arxiv": arxiv,
     "huggingface": huggingface,
+    "hf_articles": hf_articles,
 }

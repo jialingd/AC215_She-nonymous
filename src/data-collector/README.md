@@ -6,7 +6,8 @@ unchanged into a new, versioned **raw snapshot**.
 ```
 Hacker News (Algolia) ──┐
 arXiv API ──────────────┤
-Hugging Face Hub ───────┴──► ingestion ──► data/raw/<sid>/<source>.jsonl + manifest.json
+Hugging Face Hub ───────┤
+Hugging Face blog ──────┴──► ingestion ──► data/raw/<sid>/<source>.jsonl + manifest.json
                                            data/raw/LATEST
 ```
 
@@ -19,9 +20,10 @@ One module per source in `ingestion/sources/`, so each teammate owns one file.
 | `hackernews.jsonl` | `hackernews.py` | ✅ implemented | nothing | AI/ML **stories** (no comment texts) from **2023-09-01 (`start_date`) up to 7 days ago**, any link type, kept by the AI/ML filter, with day-relative popularity tiers; fetched nightly and incrementally; points / comments of each day fetched once more when it turns 30 days old (`hackernews_engagement.jsonl`). Details below. |
 | `arxiv.jsonl` | `arxiv.py` | ✅ implemented | nothing | every **cs.AI or cs.LG** paper (cross-lists count) by the UTC day of its first version; history imported once from a CSV (`just import-arxiv`), then the same 7-day lag as HN. Details below. |
 | `huggingface.jsonl` | `huggingface.py` | ✅ implemented | `HF_TOKEN` (optional) | Daily Papers feed (+ keyword search): history imported once (`just import-huggingface`), then the same 7-day-lag, state-tracked nightly catch-up as arXiv / HN. New models/datasets from the last `window_days` days exist but are off in MS2 (`kinds: [paper]`). Spaces are not collected. Details below. |
+| `hf_articles.jsonl` | `hf_articles.py` | ✅ implemented | `HF_TOKEN` (optional) | Hugging Face blog posts and community articles: **title, body text, author, upvotes, tags**, from 2023-09-01 up to 7 days ago, same state-tracked window as the others. No history import: the first run pages through the whole history (~280 list requests + one page per article). Details below. |
 
 A collector that is not written yet raises `NotImplementedError`: ingestion logs
-`collector not implemented yet -> skipped` and carries on. All three sources (Hacker News, arXiv, Hugging Face) are implemented now; only Google Trends was dropped (see decisions in researchpulse-context.md).
+`collector not implemented yet -> skipped` and carries on. All sources (Hacker News, arXiv, Hugging Face Daily Papers, Hugging Face articles) are implemented now; only Google Trends was dropped (see decisions in researchpulse-context.md).
 
 ## Record formats (the contract with `preprocessing`)
 
@@ -32,6 +34,7 @@ Every record needs a unique string `id`. The full field lists are in each module
 | hackernews | `id, kind (post), title, text, author, created_utc, points, num_comments, points_pct, pop_tier, sample_weight, day_rank, hn_type, url, domain, link_type, link_domains, arxiv_ids, ai_check, ai_score, permalink, story_id, collected_day` |
 | arxiv | `id (no version), title, abstract, authors[], categories[], primary_category, published, updated, url, pdf_url` |
 | huggingface | `id ("<kind>:<repo>"), kind (model/dataset/paper), title, text, author, created_at, likes, downloads, tags[], url` |
+| hf_articles | `id ("article:<path after /blog/>"), kind (article), section (main/community), title, text (article body), author, author_type (user/org), canonical, created_at, likes, likes_7d, tags[], categories[], url` |
 
 To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it in
 `sources/__init__.py`, add a config block, and add `normalize_<name>()` in
@@ -103,6 +106,44 @@ To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it i
    `trend-scoring` counts HF rows only in the `hf` / `hf_upvotes` columns (not in volume, growth label, authors or
    communities) and `model-training`'s topic model leaves them out of its fit; they still get a topic via `transform()`.
 
+## Hugging Face articles collection logic
+
+Source: <https://huggingface.co/blog>, through its two JSON list endpoints (public, not documented; checked
+2026-11-30). Dry run of the whole history on 2026-11-30 with the settings below: **2,926 articles** (main 587,
+community 2,339).
+
+1. **Two sections.** `main` = `/api/blog` (Hugging Face's own posts plus articles of Team / Enterprise
+   organisations such as allenai, ibm-granite, nvidia; 14 per page). `community` = `/api/blog/community?sort=recent`
+   (articles any user can publish; 20 per page). Both are newest first and have no date parameter.
+2. **Which days.** The days from `start_date` (2023-09-01) to 7 days ago (`window_end_days_ago`) that are not in
+   `data/state/hf_articles_days.json`. A run pages from the newest post down to the oldest day it needs and marks
+   the days done only when every page was read; a failed run marks nothing and is repeated. The first run is the
+   backfill (~280 list requests, about 3 minutes, plus the article pages, see 7), a nightly run reads 1 page of
+   `main` and about 10 of `community`.
+3. **Filters.**
+   - `exclude_tags: [partnerships]`: vendor announcements. Only Hugging Face's own posts carry tags, so articles of
+     other organisations cannot be filtered this way.
+   - `community.min_upvotes: 2`: of ~4,200 community articles about 1,900 have 0 or 1 upvote (ads, SEO pages).
+   - No limit per author (`community.max_per_author_per_day: 0`): limiting one author's posts is done in
+     `trend-scoring`, per (author, day, topic), once these rows are counted there (see TODO.md).
+   - Non-English posts are removed later by `preprocessing` (`english_only`), like for every source.
+4. **Upvotes.** `likes` is the count at collection time, `likes_7d` the upvotes of the last 7 days. With the 7-day
+   lag `likes_7d` of a nightly-collected post is its first week and comparable between posts; for the backfilled
+   history `likes` is the total up to the backfill day (0 to 3 years after posting), not an as-of value.
+5. **Categories.** `tags` are the post's own tags, `categories` the ones that are a category of the site's filter
+   bar (CV, NLP, ethics, ...). 452 of the 587 `main` posts have tags and 320 a category; community articles have none.
+6. **Not in the model yet.** `preprocessing` writes these rows with `platform = hf_article` (community `hf/blog` or
+   `hf/community`). They get a topic and show up in post search and as representative posts, but `trend-scoring`
+   counts only `hn` + `arxiv` as volume and `hf` as attention, so the ranking and the LSTM do not change. Using
+   them as a discussion signal (second ranking) is the next step.
+7. **Article body** (`fetch_body: true`). The list endpoints return titles only and there is no JSON endpoint for
+   one article, so the body is read from the article's HTML page: the text of the paragraphs, headings, list items
+   and quotes inside the `blog-content` block (no code blocks, no navigation). The whole text is stored in `raw/`
+   (`body_max_chars: 0`); `preprocessing` cuts it to its `max_chars` (4000), as for every source. One
+   request per kept article: ~2,900 for the history (about half an hour), a handful per night. A page that cannot
+   be read gives an empty `text` and the article is kept with its title; 10 failures in a row stop the run before
+   any day is marked done. The text used downstream is title + body + tags + url.
+
 ## Modes (`INGESTION_MODE` or `ingestion.mode`)
 
 - `auto` (default): run every enabled source; a source that is not implemented yet or fails is logged and skipped.
@@ -122,6 +163,7 @@ collected; there is no offline sample.
 | `ingestion/sources/arxiv.py` | arXiv API client with rate limit + retries, day-by-day lagged window, consistency checks (implemented) |
 | `ingestion/import_arxiv_history.py` | one-off import of the history CSV as a raw snapshot + state (`just import-arxiv`) |
 | `ingestion/sources/huggingface.py` | stdlib HTTP client + Daily Papers / artifacts collectors (implemented) |
+| `ingestion/sources/hf_articles.py` | blog + community article lists and article pages: paging, lagged window, filters, body text (implemented; reuses the HTTP client of `huggingface.py`) |
 
 ## Output
 
@@ -137,6 +179,10 @@ keyword matching, the AI/ML rules, day-relative tiers and deterministic sampling
 `test_arxiv.py`: lagged window, feed parsing and checks, paging, the nightly run (needs the imported history,
 marks only complete days, retries a failed day), and the history import (snapshot, manifest, state, validation
 before writing, no second import). No network needed: the API client is faked.
+`test_hf_articles.py`: record shape, lagged window and day state, paging stop, incremental runs, the filters
+(partnerships, minimum upvotes, one post in both sections), the optional per-author day limit (off by default), the body text
+(extraction from a page, one failed page, an outage), a failed run marks nothing,
+a wrong page index is an error.
 
 ```bash
 docker compose run --rm --no-deps ingestion uv run --no-sync --with pytest pytest -q tests

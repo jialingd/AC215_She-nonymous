@@ -112,6 +112,27 @@ ingestion:
         - robotics
         - time-series-forecasting
 
+  hf_articles:   # Hugging Face blog + community articles: /api/blog lists + article pages (IMPLEMENTED 2026-11-30)
+    enabled: true
+    # Same lagged, state-tracked window as the other sources (done days: data/state/hf_articles_days.json).
+    # Both lists are paged newest-first; the first run collects the whole history from start_date (~280 list
+    # requests + one page request per kept article, ~2,900: about half an hour).
+    start_date: 2023-09-01
+    window_end_days_ago: 7     # likes_7d is then the upvote count of the post's first week
+    exclude_tags: [partnerships]   # vendor announcements; only Hugging Face's own posts carry tags
+    community:                 # articles any user can publish: noisy (ads, SEO pages)
+      enabled: true
+      min_upvotes: 2           # 2+ upvotes keeps ~2,300 of ~4,200 posts (2026-11-30)
+      # 0 = no limit per author here. Bursts (10 hackathon posts in a day) are to be limited in trends per
+      # (author, day, topic): a per-day cap here also dropped NVIDIA's 7 launch-day posts on 7 different subjects.
+      max_per_author_per_day: 0
+    max_pages: 400             # per section, safety cap
+    delay_seconds: 0.5         # pause between list pages
+    fetch_body: true           # read each kept article's page for its text (false = titles only)
+    body_max_chars: 0          # 0 = store the whole article in raw/; preprocessing cuts to its max_chars (4000)
+    body_delay_seconds: 0.2    # pause between article pages
+    max_consecutive_body_failures: 10   # stop the run instead of storing a run of articles without text
+
 preprocessing:
   min_chars: 40
   max_chars: 4000

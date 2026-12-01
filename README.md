@@ -667,7 +667,7 @@ just stop
 
 | Container | Input | Output (`data/<stage>/<snapshot_id>/`) | Key libraries |
 |---|---|---|---|
-| `ingestion` | HN Algolia / arXiv / Hugging Face APIs | `raw/…/{hackernews,arxiv,huggingface}.jsonl` | urllib, fastembed |
+| `ingestion` | HN Algolia / arXiv / Hugging Face APIs | `raw/…/{hackernews,arxiv,huggingface,hf_articles}.jsonl` | urllib, fastembed |
 | `preprocessing` | raw snapshot | `processed/…/posts.parquet` + cumulative `warehouse/posts.parquet` | pandas, pyarrow, langdetect |
 | `topic_model` | warehouse | `topics/…/{doc_topics.parquet, topics.json}` | fastembed (ONNX MiniLM), BERTopic |
 | `trends` | warehouse + topics | `trends/…/{topic_daily.parquet, trends.json, backtest.json, lstm.npz}` | JAX + optax, scikit-learn |

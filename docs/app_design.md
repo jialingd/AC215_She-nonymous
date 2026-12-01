@@ -208,7 +208,7 @@ flowchart LR
 
 | Step | Input | Output | When |
 |---|---|---|---|
-| ingestion | HN Algolia, arXiv API, Hugging Face API; `state/` (days already collected) | `raw/<sid>/{hackernews,arxiv,huggingface}.jsonl` | nightly (Cloud Scheduler → Workflows → Cloud Run Job) |
+| ingestion | HN Algolia, arXiv API, Hugging Face API; `state/` (days already collected) | `raw/<sid>/{hackernews,arxiv,huggingface,hf_articles}.jsonl` | nightly (Cloud Scheduler → Workflows → Cloud Run Job) |
 | preprocessing | `raw/LATEST` | `processed/<sid>/posts.parquet`, cumulative `warehouse/posts.parquet`, `rejected.parquet` with reasons | nightly, right after ingestion |
 | topic_model | warehouse | `topics/<sid>/` topic per post, keywords, post embeddings | on demand (Vertex AI or `just pipeline`) |
 | trends | warehouse + topics | `trends/<sid>/trends.json` (LSTM P(grow) per topic), `topic_daily.parquet`, `backtest.json`, `lstm.npz` | on demand, after topic_model |
