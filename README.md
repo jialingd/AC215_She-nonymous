@@ -241,6 +241,20 @@ app on Cloud Run serves. Without access to the bucket it stops at the first stag
 `just demo` and `just run`, without a Gemini key the explanation and the assistant answer from templates ("basic mode
 (no LLM)"); `export GEMINI_API_KEY=...` before `just demo` turns on real answers.
 
+**Notes.** Without `just`, `bash scripts/demo.sh` does the same as `just demo`. Both stacks publish ports 8000, 8001
+and 8080: if a start fails with `port is already allocated`, stop the other stack first (`just demo-stop`, `just stop`,
+or `docker compose down` in the other clone). A first `just run` from a fresh clone takes about **1.5 hours** on a
+laptop (measured 2026-12-01: images ~5 min, preprocessing ~1.5 min, topic_model ~22 min, trends ~40 min, rag ~24 min);
+follow it with `just logs` and keep the computer awake.
+
+### Next steps (MS5)
+
+- **Hugging Face articles / blog as a data source** (posts with platform `hf_article`): a discussion signal next to
+  Hacker News, and more evidence for the RAG index.
+- **Two rankings instead of one**: "rising in papers" (arXiv volume) and "rising in discussion" (HN + HF articles),
+  a second label and LSTM run on the discussion signal, `ranked_by: discussion` in `trends.json` and a toggle on the
+  dashboard. Details in [TODO.md](TODO.md).
+
 ## MS3 at a glance: requirement → where
 
 | MS3 requirement | What we built | Code | Evidence |
