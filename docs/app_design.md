@@ -91,14 +91,30 @@ Layout: desktop browsers are the target; the pages use a responsive grid, so the
 
 ### 1.4 Screenshots of the running app (MS4)
 
-Taken on 2026-11-30 from the deployed app on Cloud Run (researchpulse-frontend), in `evidence/screenshots/`:
+Taken on 2026-11-30 from the deployed app on Cloud Run (researchpulse-frontend), in [`evidence/screenshots/`](evidence/screenshots/):
 
 | Shows | File |
 |---|---|
-| Dashboard with the ranked topics | `ms4_01_dashboard.png` |
-| Topic detail with the growth curve and the explanation with cited papers | `ms4_02_topic_explain.png` |
-| Explore a term: weekly curve and example posts | `ms4_03_explore.png` |
-| Assistant answering with a card | `ms4_04_assistant.png` |
+| Dashboard with the ranked topics | [`ms4_01_dashboard.png`](evidence/screenshots/ms4_01_dashboard.png) |
+| Topic detail with the growth curve and the explanation with cited papers | [`ms4_02_topic_explain.png`](evidence/screenshots/ms4_02_topic_explain.png) |
+| Explore a term: weekly curve and example posts | [`ms4_03_explore.png`](evidence/screenshots/ms4_03_explore.png) |
+| Assistant answering with a card | [`ms4_04_assistant.png`](evidence/screenshots/ms4_04_assistant.png) |
+
+**Dashboard with the ranked topics**
+
+![Dashboard with the ranked topics](evidence/screenshots/ms4_01_dashboard.png)
+
+**Topic detail with the growth curve and the explanation with cited papers**
+
+![Topic detail with the growth curve and the explanation with cited papers](evidence/screenshots/ms4_02_topic_explain.png)
+
+**Explore a term: weekly curve and example posts**
+
+![Explore a term: weekly curve and example posts](evidence/screenshots/ms4_03_explore.png)
+
+**Assistant answering with a card**
+
+![Assistant answering with a card](evidence/screenshots/ms4_04_assistant.png)
 
 ## 2. Solution architecture
 
