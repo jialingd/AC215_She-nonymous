@@ -28,12 +28,15 @@ function Explanation({ id }) {
     return <div id="explain"><span className="err">explanation unavailable: {state.error.message}</span></div>;
   }
   const { e } = state;
-  const llm = e.llm ? e.llm : e.llm_error ? `unavailable (${e.llm_error})`
-    : e.low_similarity != null ? "not called (no related papers)" : "not configured";
+  const llm = e.llm ? e.llm : e.llm_error ? `unavailable (${e.llm_error})` : "not configured";
+  const fromPosts = e.evidence_type === "topic_posts";
   return (
     <>
       <div className="explain">{e.explanation}</div>
-      <div className="small muted" style={{ margin: "8px 0" }}>retrieval query: “{e.query}” · LLM: {llm}
+      <div className="small muted" style={{ margin: "8px 0" }}>
+        {fromPosts
+          ? "based on this topic’s own posts (the paper knowledge base has no close match)"
+          : `retrieval query: “${e.query}”`} · LLM: {llm}
         {e.precomputed && e.generated_at ? ` · generated ${e.generated_at.slice(0, 10)}` : ""}</div>
       {e.evidence.map((p, i) => <Post key={i} p={p} />)}
     </>

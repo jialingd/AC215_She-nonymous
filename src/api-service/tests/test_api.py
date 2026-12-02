@@ -224,11 +224,16 @@ def test_vertex_generate_global_location_has_no_host_prefix(monkeypatch):
                            "publishers/google/models/gemini-3.5-flash:generateContent")
 
 
-def test_explain_with_key_but_no_evidence_does_not_call_gemini(client, monkeypatch):
+def test_explain_with_key_but_no_papers_uses_the_topic_posts(client, monkeypatch):
+    # MS5: an empty (or unrelated) knowledge base no longer ends in "no evidence": the explanation is grounded on
+    # the topic's own posts, most upvoted discussion post first, and says so (evidence_type).
     monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
-    monkeypatch.setattr(api_main.httpx, "post", lambda *a, **kw: pytest.fail("Gemini must not be called"))
+    sent = {}
+    monkeypatch.setattr(api_main, "generate", lambda prompt, model, backend: sent.update(prompt=prompt) or "VLMs [1].")
     body = client.get("/api/topics/1/explain").json()
-    assert body["llm"] is None and "no evidence" in body["explanation"]
+    assert body["llm"] == "gemini-3.5-flash" and body["evidence_type"] == "topic_posts"
+    assert [e["post_id"] for e in body["evidence"]] == ["hn:1", "hn:2"] and body["low_similarity"] is None
+    assert "[1] (hn 2026-10-03, 120 points) Show HN: tiny VLM on a phone" in sent["prompt"]
 
 
 # Cloud Run path of _retriever(): CHROMA_HOST unset -> the api opens the file-based index rag/<sid>/chroma/ that the

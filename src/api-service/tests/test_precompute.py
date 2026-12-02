@@ -136,17 +136,31 @@ def test_missing_parent_manifest_does_not_lose_the_answers(client, snapshot, llm
 
 
 # Regression (first real run): papers far from the topic must not be handed to the LLM. Below
-# explanations.min_similarity the answer says so, returns no papers, calls no LLM, and precompute does not store it.
+# explanations.min_similarity the explanation is written from the topic's own posts, says so, and is precomputed
+# like any other answer; the unrelated papers are neither in the prompt nor in the evidence.
 @pytest.mark.system
-def test_unrelated_papers_are_not_explained(client, snapshot, llm, monkeypatch):
-    weak = [{**EVIDENCE[0], "similarity": 0.28}, {**EVIDENCE[0], "similarity": 0.25}]
+def test_unrelated_papers_are_replaced_by_the_topic_posts(client, snapshot, llm, monkeypatch):
+    weak = [{**EVIDENCE[0], "similarity": 0.38}, {**EVIDENCE[0], "similarity": 0.25}]
     monkeypatch.setattr(api_main, "retrieve", lambda q, k=5, topic_id=None: weak)
     body = client.get("/api/topics/1/explain", params={"k": 4}).json()
-    assert body["llm"] is None and body["evidence"] == [] and body["low_similarity"] == 0.28
-    assert "no paper close enough" in body["explanation"] and llm["calls"] == []
-    result = precompute.run(CFG)
-    assert result["status"] == "nothing_to_store" and result["no_evidence"] == 2 and llm["calls"] == []
-    # just above the threshold the LLM is called as before
-    monkeypatch.setattr(api_main, "retrieve", lambda q, k=5, topic_id=None: [{**EVIDENCE[0], "similarity": 0.36}])
-    assert client.get("/api/topics/1/explain", params={"k": 4}).json()["llm"] == "gemini-3.5-flash"
+    assert body["evidence_type"] == "topic_posts" and body["low_similarity"] == 0.38 and body["llm"]
+    assert [e["post_id"] for e in body["evidence"]] == ["hn:1", "hn:2"]
+    assert "tiny VLM on a phone" in llm["calls"][-1] and "A small VLM for phones" not in llm["calls"][-1]
+    assert precompute.run(CFG)["stored"] == 2 and stored(snapshot)["topics"]["1"]["evidence_type"] == "topic_posts"
+    # a paper at the threshold is used as before
+    monkeypatch.setattr(api_main, "retrieve", lambda q, k=5, topic_id=None: [{**EVIDENCE[0], "similarity": 0.4}])
+    api_main.reset_explain_caches()
+    (snapshot / "explanations" / SID / "explanations.json").unlink()
+    assert client.get("/api/topics/1/explain", params={"k": 4}).json()["evidence_type"] == "papers"
 
+
+# A topic with only papers (no HN story) still gets an explanation: from its own newest papers. If the LLM fails
+# the page keeps the template and the posts.
+@pytest.mark.system
+def test_topic_posts_fallback_for_a_paper_only_topic_and_llm_failure(client, llm, monkeypatch):
+    monkeypatch.setattr(api_main, "retrieve", lambda q, k=5, topic_id=None: [])
+    body = client.get("/api/topics/0/explain", params={"k": 4}).json()   # topic 0 holds one arXiv paper
+    assert [e["post_id"] for e in body["evidence"]] == ["arxiv:1"] and body["evidence_type"] == "topic_posts"
+    llm["fail"].add("Topic keywords")
+    body = client.get("/api/topics/2/explain", params={"k": 4}).json()
+    assert body["llm"] is None and body["llm_error"] == "RuntimeError" and body["evidence"][0]["post_id"] == "arxiv:2"

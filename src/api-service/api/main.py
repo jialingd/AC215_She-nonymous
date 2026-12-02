@@ -520,21 +520,16 @@ def explain_live(d: dict, topic_id: int, k: int = 5) -> dict:
     if backend is None:
         return {"topic_id": topic_id, "query": query, "explanation": "[LLM not configured - placeholder] " + template,
                 "llm": None, "evidence": evidence}
-    if not evidence:
-        return {"topic_id": topic_id, "query": query, "llm": None, "evidence": [],
-                "explanation": "No papers in the knowledge base yet (add files to data/kb/raw/), so there is no "
-                               "evidence to ground an explanation."}
     # Retrieval always returns its k nearest papers, also for a topic the knowledge base does not cover (it holds
-    # NeurIPS / ICML / ICLR papers only). Seen on 2026-12-02: topic "wireless / channel / csi" got papers about
-    # spatial-frequency channels in vision models (similarity 0.24-0.28) and the LLM wrote a fluent answer about
-    # the wrong subject. Below `explanations.min_similarity` the LLM is not called and the papers are not shown.
-    best = max(float(e.get("similarity", 1.0)) for e in evidence)
-    min_sim = float((load_config().get("explanations") or {}).get("min_similarity", 0.35))
-    if best < min_sim:
-        return {"topic_id": topic_id, "query": query, "llm": None, "evidence": [], "low_similarity": round(best, 4),
-                "explanation": "The knowledge base (NeurIPS / ICML / ICLR papers) has no paper close enough to this "
-                               f"topic (best match: similarity {best:.2f}, needed {min_sim:.2f}), so there is no "
-                               "evidence to ground an explanation."}
+    # NeurIPS / ICML / ICLR papers only). First real run (2026-12-02): topic "wireless / channel / csi" got papers
+    # about spatial-frequency channels in vision models (similarity 0.24-0.28) and the LLM wrote a fluent answer
+    # about the wrong subject; "trump signs / executive order" and "ai bubble" have no paper at all. When the best
+    # paper is below `explanations.min_similarity` (or there is none), the explanation is grounded on the topic's
+    # own posts instead (explain_from_posts): what is being discussed, with the posts as the evidence.
+    best = max((float(e.get("similarity", 1.0)) for e in evidence), default=None)
+    min_sim = float((load_config().get("explanations") or {}).get("min_similarity", 0.4))
+    if best is None or best < min_sim:
+        return explain_from_posts(d, topic_id, meta, trend, query, k, backend, template, best)
     prompt = (
         # grounding: the model may only use the retrieved papers and must cite them as [n] (numbered like `evidence`)
         "You explain emerging AI/ML research trends. Using ONLY the evidence papers, write 3-4 sentences: "
@@ -552,7 +547,53 @@ def explain_live(d: dict, topic_id: int, k: int = 5) -> dict:
         log.warning("LLM explanation failed (%s: %s) -> template answer", type(e).__name__, e)
         return {"topic_id": topic_id, "query": query, "explanation": "[LLM unavailable - placeholder] " + template,
                 "llm": None, "llm_error": type(e).__name__, "evidence": evidence}
-    return {"topic_id": topic_id, "query": query, "explanation": text, "llm": model, "evidence": evidence}
+    return {"topic_id": topic_id, "query": query, "explanation": text, "llm": model, "evidence": evidence,
+            "evidence_type": "papers"}
+
+
+def topic_posts_for_explanation(d: dict, topic_id: int, k: int, recent_days: int = 90) -> list[dict]:
+    """Up to k posts of the topic itself to ground an explanation on: first the most upvoted discussion posts (HN,
+    Hugging Face articles) of the last `recent_days` days of data, then the newest papers of the topic. Cards have
+    the same fields as every post in the api (post_card)."""
+    posts = d["posts"][d["posts"]["topic_id"] == topic_id]
+    if posts.empty:
+        return []
+    recent = posts[posts["created_at"] > posts["created_at"].max() - pd.Timedelta(days=recent_days)]
+    talk = recent[recent["platform"].isin(("hn", "hf_article"))].sort_values("score", ascending=False).head(k)
+    rest = posts[~posts["post_id"].isin(talk["post_id"])].sort_values("created_at", ascending=False).head(k - len(talk))
+    return [post_card(r) for r in pd.concat([talk, rest]).itertuples()]
+
+
+def explain_from_posts(d: dict, topic_id: int, meta: dict, trend: dict, query: str, k: int, backend: str,
+                       template: str, best: float | None) -> dict:
+    """The explanation for a topic the paper knowledge base does not cover: what the topic's own posts are about.
+    `evidence` is then those posts (`evidence_type: "topic_posts"`), and `low_similarity` says how far the best
+    paper was (None = the knowledge base returned nothing). HN posts are titles only, so the prompt asks for what
+    is being discussed, not for details the titles do not contain."""
+    out = {"topic_id": topic_id, "query": query, "evidence_type": "topic_posts",
+           "low_similarity": None if best is None else round(best, 4)}
+    cards = topic_posts_for_explanation(d, topic_id, k)
+    if not cards:
+        return {**out, "llm": None, "evidence": [],
+                "explanation": "No papers in the knowledge base yet (add files to data/kb/raw/) and no posts for "
+                               "this topic, so there is no evidence to ground an explanation."}
+    prompt = (
+        "You explain what an online AI/ML community is discussing. Using ONLY the posts below (Hacker News story "
+        "titles with their points, Hugging Face articles, arXiv papers of one topic), write 3-4 sentences: what "
+        "the topic is about and why it is getting attention now. Do not add facts that are not in the posts. "
+        "Cite posts as [1], [2].\n\n"
+        f"Topic keywords: {', '.join(meta['keywords'])}\nTrend stats: {json.dumps({x: trend.get(x) for x in ('volume_7d', 'growth_wow', 'unique_authors_7d', 'cross_platform')})}\n\n"
+        + "\n".join(f"[{i + 1}] ({c['platform']} {c['created_at'][:10]}, {c['score']} points) {c['text'][:300]}"
+                    for i, c in enumerate(cards))
+    )
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
+    try:
+        text = generate(prompt, model, backend)
+    except Exception as e:  # noqa: BLE001 - same policy as the paper path: the page still renders
+        log.warning("LLM explanation from posts failed (%s: %s) -> template answer", type(e).__name__, e)
+        return {**out, "explanation": "[LLM unavailable - placeholder] " + template, "llm": None,
+                "llm_error": type(e).__name__, "evidence": cards}
+    return {**out, "explanation": text, "llm": model, "evidence": cards}
 
 
 @app.get("/api/search")
