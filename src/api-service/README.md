@@ -34,7 +34,7 @@ the latest snapshot, so a request never runs the model.
 | `GET /api/meta` | – | per stage `{snapshot_id, created_at, metrics, code_version}` + `freshness` `{stale, snapshot_age_hours, data_until, warehouse_vs_snapshot, rows}` |
 | `GET /api/trends` | `limit` 1–100 (default 10) | `{"asof", "ranked_by": "lstm", "topics": [{"rank", "topic_id", "label", "keywords", "confidence", "volume_7d", "growth_wow", "sparkline_28d", ...}]}` |
 | `GET /api/topics/{id}` | path `id` (int) | `{"topic", "trend", "daily": [{"day", "posts", "hn", "arxiv", "hf", ...}], "representative_posts", "recent_posts", "related_topics"}`; `404` for an unknown id |
-| `GET /api/topics/{id}/explain` | `k` papers (default 5) | `{"query", "explanation", "llm": "<model>" or null, "llm_error"?: "<type>", "evidence": [{"similarity", "text", "title", "venue", "year", "url", ...}]}` |
+| `GET /api/topics/{id}/explain` | `k` papers (default 5) | `{"query", "explanation", "llm": "<model>" or null, "llm_error"?: "<type>", "precomputed": bool, "generated_at", "evidence": [{"similarity", "text", "title", "venue", "year", "url", ...}]}` |
 | `GET /api/search` | `q` (≥ 3 chars), `k` 1–20 | `{"query", "results": [same shape as evidence]}`; `422` on bad parameters |
 | `GET /api/watchlist` | – | `{"topic_ids": [...]}` |
 | `POST /api/watchlist/{id}` / `DELETE …/{id}` | path `id` | the updated watchlist (in memory: lost on restart, per instance on Cloud Run). **403 unless `WATCHLIST_WRITE=true`**: the public deployment is read-only, since the set is shared by every visitor; docker-compose sets it for local demos. `/health` reports `watchlist_writable` and the frontend disables the button |
@@ -79,6 +79,28 @@ curl -N -X POST $API/api/chat -H 'Content-Type: application/json' \
      -d '{"messages": [{"role": "user", "content": "What is trending this week?"}]}'
 curl -s $API/api/warmup
 ```
+
+### Precomputed explanations (MS5)
+
+Between two pipeline runs a topic's explanation cannot change: the trend numbers, the retrieved papers and so the
+prompt are the same. So `/explain` no longer retrieves and calls Gemini on every click:
+
+| Source of the answer | When | `precomputed` |
+|---|---|---|
+| `explanations/<trends sid>/explanations.json` | the topic is one of the top `explanations.top_n` (50) and the request uses `k` = `explanations.k` (4, what the frontend sends) | `true` |
+| live call, then kept in memory | any other topic or `k`; generated on the first request, reused until the trends or rag snapshot changes (per instance, lost when Cloud Run scales to zero) | `false` |
+
+The file is written by `python -m api.precompute` (`api/precompute.py`, `just precompute-explanations`), to be run
+after `trends` and `rag`: it calls the same function as a live request (`explain_live`) for each top topic, stores
+only real LLM answers (a failed topic is left for the api to try live), writes a manifest with the trends and rag
+snapshots as parents, and pushes the folder to the bucket. It needs the api's Gemini settings and write access to
+the bucket (e.g. as `trainer-sa`; `api-sa` only reads). Without an LLM it writes nothing and exits 0.
+
+The api reads the file of the trends snapshot it is serving (the folder name is the trends snapshot id, there is no
+`LATEST`), ignores it if it was made for another rag snapshot, and looks again at most once a minute while it is
+missing. `generated_at` is the time the answer was produced; the topic page shows the date for precomputed answers.
+
+Not automated yet: the step is not part of the Vertex AI pipeline or the nightly workflow (see TODO.md).
 
 ## Configuration
 

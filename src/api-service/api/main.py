@@ -5,14 +5,16 @@ Serves the pipeline outputs to the frontend:
   GET  /api/meta                     data versions (snapshot ids + manifests summary) + data freshness (monitoring)
   GET  /api/trends?limit=10          Screen 1: ranked emerging-topic cards (the LSTM's batch predictions)
   GET  /api/topics/{topic_id}        Screen 2: topic detail (growth curve, posts, papers)
-  GET  /api/topics/{topic_id}/explain  evidence-grounded explanation (RAG retrieval + Gemini, template fallback)
+  GET  /api/topics/{topic_id}/explain  evidence-grounded explanation (RAG retrieval + Gemini, template fallback);
+                                     served from explanations/<sid>/ when the pipeline precomputed it
   GET  /api/search?q=...&k=5         RAG retrieval from the paper knowledge base
   GET/POST/DELETE /api/watchlist     Screen 3: researcher watchlist (in-memory; writes are off on the public URL)
 
 Design points the code below explains in place:
   * Predictions are batch: the pipeline writes trends.json, the api only serves it. Nothing is trained or scored
     per request; the only live model call is Gemini in /explain, and the retriever embeds the query (MiniLM; since
-    MS5 the fine-tuned model the rag manifest names, see query_encoder()).
+    MS5 the fine-tuned model the rag manifest names, see query_encoder()). /explain itself is batch too when
+    `python -m api.precompute` ran for the snapshot: the answer is read from a file (precomputed_explanations()).
   * Data arrives through the shared GCS bucket, never through a redeploy: with DATA_BUCKET set the api re-reads
     each stage's LATEST pointer at most once a minute (latest()) and lru_cache(maxsize=1) keyed by snapshot id
     swaps the data in memory (_load / _retriever).
@@ -425,11 +427,77 @@ def generate(prompt: str, model: str, backend: str) -> str:
     return r.json()["candidates"][0]["content"]["parts"][0]["text"]
 
 
+# --------------------------------------------------------------------------- explanations: precomputed + cached
+# Between two pipeline runs a topic's explanation cannot change: the trend numbers, the retrieved papers and so the
+# prompt are the same. So it is generated once per snapshot instead of once per click:
+#   1. precomputed  `python -m api.precompute` (api/precompute.py, run after trends + rag) writes
+#                   explanations/<trends sid>/explanations.json for the top topics; the api reads it from the bucket.
+#   2. live cache   a topic that was not precomputed is generated on its first request and kept in memory
+#                   (per instance, lost when Cloud Run scales to zero).
+# Both are tied to (trends snapshot, rag snapshot): a new run of either stage invalidates them.
+EXPLAIN_STAGE = "explanations"
+_PRECOMPUTED: dict = {"key": None, "doc": None, "checked": 0.0}
+_LIVE_EXPLAIN: dict = {"key": None, "answers": {}}
+
+
+def reset_explain_caches() -> None:
+    _PRECOMPUTED.update(key=None, doc=None, checked=0.0)
+    _LIVE_EXPLAIN.update(key=None, answers={})
+
+
+def precomputed_explanations(trends_sid: str, rag_sid: str) -> dict | None:
+    """explanations/<trends sid>/explanations.json, or None if it does not exist or was made for another rag
+    snapshot (then its evidence is not what retrieval returns now). A missing file is looked for again at most
+    once a minute: the precompute step finishes some minutes after trends/LATEST moves."""
+    key, c = (trends_sid, rag_sid), _PRECOMPUTED
+    if c["key"] == key and (c["doc"] is not None or time.time() - c["checked"] < 60):
+        return c["doc"]
+    rel = f"{EXPLAIN_STAGE}/{trends_sid}/explanations.json"
+    try:
+        remote.pull(rel)
+    except Exception as e:  # noqa: BLE001 - bucket unreachable: answer live
+        log.warning("could not pull %s (%s) -> explanations are generated live", rel, e)
+    doc, path = None, DATA_ROOT / rel
+    if path.exists():
+        try:
+            doc = json.loads(path.read_text())
+        except ValueError as e:
+            log.warning("%s is not valid JSON (%s) -> explanations are generated live", rel, e)
+        if doc is not None and doc.get("rag_snapshot") != rag_sid:
+            log.info("%s was made for rag snapshot %s, current is %s -> not used", rel, doc.get("rag_snapshot"), rag_sid)
+            doc = None
+        elif doc is not None:
+            log.info("precomputed explanations for %s: %d topics", trends_sid, len(doc.get("topics", {})))
+    c.update(key=key, doc=doc, checked=time.time())
+    return doc
+
+
 @app.get("/api/topics/{topic_id}/explain")
 def explain(topic_id: int, k: int = 5):
+    """Precomputed answer if there is one for this topic and k, else the cached live answer, else generate it now.
+    `precomputed` and `generated_at` say which one the caller got."""
     d = data()
     if topic_id not in d["topics"]:
         raise HTTPException(404, "unknown topic")
+    key = (latest("trends"), latest("rag"))
+    doc = precomputed_explanations(*key)
+    if doc and doc.get("k") == k and str(topic_id) in doc.get("topics", {}):
+        return {**doc["topics"][str(topic_id)], "precomputed": True, "generated_at": doc.get("created_at")}
+    if _LIVE_EXPLAIN["key"] != key:
+        _LIVE_EXPLAIN.update(key=key, answers={})
+    cached = _LIVE_EXPLAIN["answers"].get((topic_id, k))
+    if cached:
+        return cached
+    out = {**explain_live(d, topic_id, k), "precomputed": False,
+           "generated_at": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds")}
+    if out.get("llm"):  # only a real LLM answer is kept: a template or an error is tried again next time
+        _LIVE_EXPLAIN["answers"][(topic_id, k)] = out
+    return out
+
+
+def explain_live(d: dict, topic_id: int, k: int = 5) -> dict:
+    """Retrieve the evidence and ask Gemini now (used by /explain for a topic that is not precomputed, and by
+    api/precompute.py to build the precomputed file with exactly the same code)."""
     meta = d["topics"][topic_id]
     trend = next((t for t in d["trends"]["topics"] if t["topic_id"] == topic_id), {})
     # retrieval query built from the topic's top-5 c-TF-IDF keywords
