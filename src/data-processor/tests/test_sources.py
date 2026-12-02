@@ -38,9 +38,20 @@ def test_normalize_hf_articles():
          "title": "Edge AI in wonderland", "text": "", "author": "Arm", "created_at": "2026-11-30T11:16:32.852Z",
          "likes": 12, "likes_7d": 12, "tags": [], "url": "https://huggingface.co/blog/Arm/edge-ai-in-wonderland"},
         {"id": "article:u/x", "kind": "article", "section": "community", "title": "A post", "text": "",
-         "author": "u", "created_at": "2026-11-20T00:00:00.000Z", "likes": 3, "tags": ["cv"], "url": "u"}])
+         "author": "u", "created_at": "2026-11-20T00:00:00.000Z", "likes": 3, "tags": ["cv"], "url": "u"},
+        # community section: an organisation with a paid plan -> hf/org; a free organisation and a user stay hf/community
+        {"id": "article:nvidia/y", "kind": "article", "section": "community", "title": "NVIDIA post", "author": "nvidia",
+         "author_type": "org", "author_plan": "plus", "created_at": "2026-11-20T00:00:00.000Z", "likes": 30, "url": "u2"},
+        {"id": "article:lab/z", "kind": "article", "section": "community", "title": "Free org post", "author": "lab",
+         "author_type": "org", "author_plan": None, "created_at": "2026-11-20T00:00:00.000Z", "likes": 4, "url": "u3"},
+        {"id": "article:pro/w", "kind": "article", "section": "community", "title": "User post", "author": "pro",
+         "author_type": "user", "author_plan": "team", "created_at": "2026-11-20T00:00:00.000Z", "likes": 4, "url": "u4"},
+        # main section stays hf/blog whatever the plan
+        {"id": "article:ibm/v", "kind": "article", "section": "main", "title": "IBM post", "author": "ibm",
+         "author_type": "org", "author_plan": "enterprise", "created_at": "2026-11-20T00:00:00.000Z", "likes": 9,
+         "url": "u5"}])
     assert list(a.columns) == POST_COLUMNS
     r = a.iloc[0]
     assert r.post_id == "hf:article:Arm/edge-ai-in-wonderland" and r.platform == "hf_article" and r.score == 12
-    assert r.community == "hf/blog" and a.iloc[1].community == "hf/community"
+    assert a.community.tolist() == ["hf/blog", "hf/community", "hf/org", "hf/community", "hf/community", "hf/blog"]
     assert r.text.startswith("Edge AI in wonderland") and len(r.text) >= 40 and "cv" in a.iloc[1].text

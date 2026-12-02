@@ -15,10 +15,12 @@ CFG = {"start_date": "2026-11-01", "window_end_days_ago": 7, "delay_seconds": 0,
 TODAY = date(2026, 11, 30)  # window ends 2026-11-23
 
 
-def post(url, day, upvotes=5, tags=None, canonical=False, name="nvidia", kind="org"):
+def post(url, day, upvotes=5, tags=None, canonical=False, name="nvidia", kind="org", plan="plus"):
     d = {"_id": url, "slug": url.rsplit("/", 1)[-1], "title": f"Title of {url}", "url": url,
          "publishedAt": f"{day}T10:00:00.000Z", "upvotes": upvotes, "upvotes7d": min(upvotes, 3),
          "canonical": canonical, "authorsData": [{"name": name, "fullname": name.title(), "type": kind}]}
+    if kind == "org":
+        d["authorsData"][0].update(plan=plan, followerCount=1200)
     if tags is not None:
         d["tags"] = tags
     return d
@@ -41,7 +43,7 @@ def test_article_row_shape():
                                canonical=True, name="burtenshaw", kind="user"), "main")
     assert row == {"id": "article:training-swarms", "kind": "article", "section": "main",
                    "title": "Title of /blog/training-swarms", "text": "", "author": "burtenshaw",
-                   "author_type": "user", "canonical": True, "created_at": "2026-11-26T10:00:00.000Z",
+                   "author_type": "user", "author_plan": None, "author_followers": None, "canonical": True, "created_at": "2026-11-26T10:00:00.000Z",
                    "likes": 56, "likes_7d": 3, "tags": ["rl", "trl", "agents"], "categories": ["rl"],
                    "url": "https://huggingface.co/blog/training-swarms"}
 
@@ -206,4 +208,16 @@ def test_body_outage_stops_the_run(tmp_path, monkeypatch):
     with pytest.raises(hf.HfApiError, match="in a row"):
         list(art.collect(cfg, today=TODAY, root=tmp_path))
     assert art.load_done(tmp_path) == set()
+
+
+# The organisation's plan and follower count are kept (users have neither): preprocessing uses the plan to tell
+# organisations with a paid plan from other accounts.
+def test_article_row_keeps_the_organisation_plan():
+    org = art.article_row(post("/blog/nvidia/autofa", "2026-11-30", plan="plus"), "main")
+    assert org["author_plan"] == "plus" and org["author_followers"] == 1200 and org["author_type"] == "org"
+    free = art.article_row(post("/blog/some-lab/x", "2026-11-30", name="some-lab", plan=None), "community")
+    assert free["author_plan"] is None and free["author_type"] == "org"
+    item = post("/blog/ibm/x", "2026-11-30", name="ibm", plan=None)
+    item["orgPlan"] = "enterprise"  # the main list repeats the plan next to the post
+    assert art.article_row(item, "main")["author_plan"] == "enterprise"
 

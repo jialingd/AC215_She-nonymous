@@ -88,19 +88,32 @@ def normalize_huggingface(rows: list[dict]) -> pd.DataFrame:
 
 
 
+# Hugging Face organisation plans that count as "paid" (the collector's author_plan field)
+HF_PAID_PLANS = ("enterprise", "team", "plus")
+
+
 def normalize_hf_articles(rows: list[dict]) -> pd.DataFrame:
     """Hugging Face blog posts and community articles. platform = hf_article (not "hf": trends counts "hf" rows as
-    the Daily Papers attention signal), community = hf/blog (main section) or hf/community."""
+    the Daily Papers attention signal).
+
+    community says who published it, the only place the warehouse schema has for that:
+        hf/blog       the main section: Hugging Face's own posts and promoted organisation articles
+        hf/org        community section, by an organisation with a paid plan (enterprise / team / plus)
+        hf/community  community section, everyone else (users, organisations without a paid plan)
+    The per-author burst limit planned for trends applies to hf/community only."""
     df = pd.DataFrame(rows)
     if df.empty:
         return _empty()
     tags = df["tags"].map(lambda t: " ".join(t) if isinstance(t, (list, tuple)) else "") if "tags" in df else ""
     section = _str(df, "section").replace("", "main")
+    paid_org = (_str(df, "author_type") == "org") & _str(df, "author_plan").str.lower().isin(HF_PAID_PLANS)
+    community = section.replace("main", "blog").where(section == "main", "community")
+    community = community.where((section == "main") | ~paid_org, "org")
     return pd.DataFrame({
         "post_id": "hf:" + df["id"].astype(str),
         "platform": "hf_article",
         "kind": "article",
-        "community": "hf/" + section.replace("main", "blog"),
+        "community": "hf/" + community,
         "author_raw": df["author"] if "author" in df else None,
         "created_at": pd.to_datetime(df["created_at"], utc=True, errors="coerce"),
         "title": _str(df, "title"),

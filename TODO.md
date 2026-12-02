@@ -169,10 +169,14 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
       Done (Bernice, 2026-11-30): collector `hf_articles.py` (blog + community articles since 2023-09-01, titles,
       body text, upvotes, tags; ~2,900 articles), `normalize_hf_articles`, tests, `src/data-collector/README.md`. The rows are
       in the warehouse and get a topic, but trends does not count them yet. Still open:
-  - [ ] trends: count `hf_article` as discussion volume (with HN) for the second ranking; **limit bursts there, per
-        (author_hash, day, topic)**, e.g. at most 2 posts: one account posted 10 hackathon articles in a day. Not
-        done at collection: without the topic a per-author cap also drops unrelated posts (NVIDIA: 7 subjects on
-        one launch day). Consider counting distinct authors instead of posts for authors who post every day.
+  - [ ] **Discussion ranking = a hot list, not a prediction** (decided 2026-12-01): (1) a separate topic model
+        fitted on HN + `hf_article` only (today's topics are fitted on a mostly-arXiv sample: one topic holds 24 % of
+        all HN stories, only ~26 topics have >= 5 raw HN stories in a week); (2) top 10 topics by the last 7 days'
+        activity, HN weighted more than Hugging Face, raw story counts (not `sample_weight`: 47 % of the positive
+        labels of an HN-only weighted label come from a single sampled story); (3) **burst limit per
+        (author_hash, day, topic): at most 2 posts**, for `community == "hf/community"` only. `hf/blog` and `hf/org`
+        (organisations with a paid plan: enterprise / team / plus) are exempt. Consider counting distinct authors
+        instead of posts for authors who post every day.
   - [ ] upvotes: `likes_7d` is comparable for nightly-collected posts only; the backfill has totals at collection time.
   - [ ] categories for organisation / community articles (only Hugging Face's own posts carry tags).
 - [ ] **Related topics by correlation**: today `related_topics` is keyword overlap of the c-TF-IDF lists; add a

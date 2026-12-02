@@ -48,6 +48,10 @@ Record (one per article) - preprocessing.normalize_hf_articles():
     text          str   article body as plain text, complete ("" if fetch_body is off or the page failed)
     author        str   first author: user or organisation name
     author_type   str   "user" | "org"
+    author_plan   str | None   the organisation's Hugging Face plan: "enterprise" | "team" | "plus" | None (users and
+                        organisations without a paid plan). Value at collection time. Used downstream to tell
+                        organisations with a paid plan from other accounts (preprocessing: community hf/org).
+    author_followers int | None   follower count of the author (user or organisation) at collection time
     canonical     bool  True = a post of the official Hugging Face blog
     created_at    str   ISO 8601 (publishedAt)
     likes         int   upvotes at collection time
@@ -121,6 +125,8 @@ def article_row(item: dict[str, Any], section: str) -> dict[str, Any]:
         "text": "",
         "author": first.get("name") or first.get("fullname"),
         "author_type": first.get("type"),
+        "author_plan": (first.get("plan") or item.get("orgPlan") or None) if first.get("type") == "org" else None,
+        "author_followers": first.get("followerCount"),
         "canonical": bool(item.get("canonical")),
         "created_at": item.get("publishedAt"),
         "likes": int(item.get("upvotes") or 0),

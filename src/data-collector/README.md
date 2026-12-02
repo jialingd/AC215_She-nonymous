@@ -34,7 +34,7 @@ Every record needs a unique string `id`. The full field lists are in each module
 | hackernews | `id, kind (post), title, text, author, created_utc, points, num_comments, points_pct, pop_tier, sample_weight, day_rank, hn_type, url, domain, link_type, link_domains, arxiv_ids, ai_check, ai_score, permalink, story_id, collected_day` |
 | arxiv | `id (no version), title, abstract, authors[], categories[], primary_category, published, updated, url, pdf_url` |
 | huggingface | `id ("<kind>:<repo>"), kind (model/dataset/paper), title, text, author, created_at, likes, downloads, tags[], url` |
-| hf_articles | `id ("article:<path after /blog/>"), kind (article), section (main/community), title, text (article body), author, author_type (user/org), canonical, created_at, likes, likes_7d, tags[], categories[], url` |
+| hf_articles | `id ("article:<path after /blog/>"), kind (article), section (main/community), title, text (article body), author, author_type (user/org), author_plan (enterprise/team/plus/none), author_followers, canonical, created_at, likes, likes_7d, tags[], categories[], url` |
 
 To add a source: new module with `collect(cfg) -> Iterable[dict]`, register it in
 `sources/__init__.py`, add a config block, and add `normalize_<name>()` in
@@ -125,15 +125,19 @@ community 2,339).
      other organisations cannot be filtered this way.
    - `community.min_upvotes: 2`: of ~4,200 community articles about 1,900 have 0 or 1 upvote (ads, SEO pages).
    - No limit per author (`community.max_per_author_per_day: 0`): limiting one author's posts is done in
-     `trend-scoring`, per (author, day, topic), once these rows are counted there (see TODO.md).
+     `trend-scoring`, per (author, day, topic), once these rows are counted there (see TODO.md). Organisations
+     with a paid Hugging Face plan are exempt from it; for that the record keeps `author_plan`.
+     Dry run 2026-12-02: 23 author-days with more than 2 community posts; 8 are paid organisations (exempt), 15
+     are users or free organisations, among them the two hackathon organisations (up to 10 posts in a day).
    - Non-English posts are removed later by `preprocessing` (`english_only`), like for every source.
 4. **Upvotes.** `likes` is the count at collection time, `likes_7d` the upvotes of the last 7 days. With the 7-day
    lag `likes_7d` of a nightly-collected post is its first week and comparable between posts; for the backfilled
    history `likes` is the total up to the backfill day (0 to 3 years after posting), not an as-of value.
 5. **Categories.** `tags` are the post's own tags, `categories` the ones that are a category of the site's filter
    bar (CV, NLP, ethics, ...). 452 of the 587 `main` posts have tags and 320 a category; community articles have none.
-6. **Not in the model yet.** `preprocessing` writes these rows with `platform = hf_article` (community `hf/blog` or
-   `hf/community`). They get a topic and show up in post search and as representative posts, but `trend-scoring`
+6. **Not in the model yet.** `preprocessing` writes these rows with `platform = hf_article` and a community that
+   says who published it: `hf/blog` (main section), `hf/org` (community section, organisation with a paid plan:
+   enterprise / team / plus) or `hf/community` (community section, everyone else). They get a topic and show up in post search and as representative posts, but `trend-scoring`
    counts only `hn` + `arxiv` as volume and `hf` as attention, so the ranking and the LSTM do not change. Using
    them as a discussion signal (second ranking) is the next step.
 7. **Article body** (`fetch_body: true`). The list endpoints return titles only and there is no JSON endpoint for
