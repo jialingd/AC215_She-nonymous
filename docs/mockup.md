@@ -77,6 +77,7 @@ API: `GET /api/topics/{id}`, `GET /api/topics/{id}/explain`
 +-----------------------------------------------------------------------------------+
 ```
 
+Screenshot: [ms4_07_researcher_view.png](evidence/screenshots/ms4_07_researcher_view.png) ·
 API: `GET /api/trends`, `GET /api/watchlist`, `POST` / `DELETE /api/watchlist/{topic_id}`. Placeholder logic:
 topics in the persona's area come first, otherwise the model's order is kept; the watchlist is kept in the API
 process for now.
@@ -95,6 +96,7 @@ process for now.
 +-----------------------------------------------------------------------------------+
 ```
 
+Screenshot: [ms4_08_search_evidence.png](evidence/screenshots/ms4_08_search_evidence.png) ·
 API: `GET /api/search?q=` (top-k chunks from ChromaDB). Example output:
 [retrieval_examples.json](evidence/20261018T195109Z-3cdfed/retrieval_examples.json).
 
