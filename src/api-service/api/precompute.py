@@ -53,6 +53,19 @@ def settings() -> dict:
     return cfg
 
 
+def add_parent(manifest: Manifest, stage: str, snapshot_id: str) -> None:
+    """Record an upstream snapshot in the manifest. The api only downloads the data files of a snapshot, so the
+    parent's manifest.json is pulled here; if there is none (an old snapshot) the parent is recorded without its
+    file hashes instead of losing the answers that were just generated."""
+    try:
+        remote.pull(f"{stage}/{snapshot_id}/manifest.json", root=m.DATA_ROOT)
+        manifest.add_parent(stage, snapshot_id, root=m.DATA_ROOT)
+    except Exception as e:  # noqa: BLE001 - lineage detail only; never fail the step after the LLM calls
+        log.warning("no manifest for %s/%s (%s: %s) -> parent recorded without file hashes", stage, snapshot_id,
+                    type(e).__name__, e)
+        manifest.parents.append({"stage": stage, "snapshot_id": snapshot_id, "files": {}})
+
+
 def run(cfg: dict | None = None) -> dict:
     """Build and write the file. Returns the metrics (also in the manifest); status is one of
     written / skipped_no_llm / nothing_to_store / all_failed."""
@@ -93,7 +106,7 @@ def run(cfg: dict | None = None) -> dict:
 
     manifest = Manifest(snapshot_id=sid, stage=m.EXPLAIN_STAGE, params={**cfg, "version": VERSION})
     for stage, parent in (("trends", sid), ("rag", rag_sid)):
-        manifest.add_parent(stage, parent, root=m.DATA_ROOT)
+        add_parent(manifest, stage, parent)
     model = next(iter(topics.values()))["llm"]
     out_dir = stage_dir(m.EXPLAIN_STAGE, sid, root=m.DATA_ROOT)
     path = out_dir / "explanations.json"

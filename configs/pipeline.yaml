@@ -200,6 +200,10 @@ explanations:
   # Gemini on every click. Topics outside the top_n are generated on their first request and cached in memory.
   top_n: 50          # the dashboard lists 50 topics (/api/trends?limit=50)
   k: 4               # evidence papers per answer; must be what the frontend asks for (/explain?k=4)
+  # /explain (live and precomputed): if the best retrieved paper is less similar than this, the LLM is not called
+  # and the answer says the knowledge base has no related paper. First real run: good topics 0.52-0.60, a topic
+  # outside the knowledge base 0.24-0.28. Re-check the value when the rag encoder changes.
+  min_similarity: 0.35
   retries: 1         # per topic; a topic that still fails is not stored (the api tries it live)
   delay_seconds: 0.5 # pause between topics
 

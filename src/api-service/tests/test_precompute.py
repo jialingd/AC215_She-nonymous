@@ -123,3 +123,30 @@ def test_top_n_can_be_overridden_by_the_environment(monkeypatch):
     monkeypatch.setenv("EXPLANATIONS_TOP_N", "3")
     assert precompute.settings()["top_n"] == 3
 
+
+# Regression (first real run, 2026-12-02): the api never downloads trends/<sid>/manifest.json, so reading it for the
+# lineage crashed after the LLM calls. A missing parent manifest must not lose the generated answers.
+@pytest.mark.integration
+def test_missing_parent_manifest_does_not_lose_the_answers(client, snapshot, llm):
+    (snapshot / "trends" / SID / "manifest.json").unlink()
+    assert precompute.run(CFG)["status"] == "written" and set(stored(snapshot)["topics"]) == {"1", "0"}
+    manifest = json.loads((snapshot / "explanations" / SID / "manifest.json").read_text())
+    assert manifest["parents"][0] == {"stage": "trends", "snapshot_id": SID, "files": {}}
+    assert manifest["parents"][1]["stage"] == "rag"
+
+
+# Regression (first real run): papers far from the topic must not be handed to the LLM. Below
+# explanations.min_similarity the answer says so, returns no papers, calls no LLM, and precompute does not store it.
+@pytest.mark.system
+def test_unrelated_papers_are_not_explained(client, snapshot, llm, monkeypatch):
+    weak = [{**EVIDENCE[0], "similarity": 0.28}, {**EVIDENCE[0], "similarity": 0.25}]
+    monkeypatch.setattr(api_main, "retrieve", lambda q, k=5, topic_id=None: weak)
+    body = client.get("/api/topics/1/explain", params={"k": 4}).json()
+    assert body["llm"] is None and body["evidence"] == [] and body["low_similarity"] == 0.28
+    assert "no paper close enough" in body["explanation"] and llm["calls"] == []
+    result = precompute.run(CFG)
+    assert result["status"] == "nothing_to_store" and result["no_evidence"] == 2 and llm["calls"] == []
+    # just above the threshold the LLM is called as before
+    monkeypatch.setattr(api_main, "retrieve", lambda q, k=5, topic_id=None: [{**EVIDENCE[0], "similarity": 0.36}])
+    assert client.get("/api/topics/1/explain", params={"k": 4}).json()["llm"] == "gemini-3.5-flash"
+

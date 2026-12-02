@@ -28,7 +28,8 @@ function Explanation({ id }) {
     return <div id="explain"><span className="err">explanation unavailable: {state.error.message}</span></div>;
   }
   const { e } = state;
-  const llm = e.llm ? e.llm : e.llm_error ? `unavailable (${e.llm_error})` : "not configured";
+  const llm = e.llm ? e.llm : e.llm_error ? `unavailable (${e.llm_error})`
+    : e.low_similarity != null ? "not called (no related papers)" : "not configured";
   return (
     <>
       <div className="explain">{e.explanation}</div>

@@ -34,7 +34,7 @@ the latest snapshot, so a request never runs the model.
 | `GET /api/meta` | – | per stage `{snapshot_id, created_at, metrics, code_version}` + `freshness` `{stale, snapshot_age_hours, data_until, warehouse_vs_snapshot, rows}` |
 | `GET /api/trends` | `limit` 1–100 (default 10) | `{"asof", "ranked_by": "lstm", "topics": [{"rank", "topic_id", "label", "keywords", "confidence", "volume_7d", "growth_wow", "sparkline_28d", ...}]}` |
 | `GET /api/topics/{id}` | path `id` (int) | `{"topic", "trend", "daily": [{"day", "posts", "hn", "arxiv", "hf", ...}], "representative_posts", "recent_posts", "related_topics"}`; `404` for an unknown id |
-| `GET /api/topics/{id}/explain` | `k` papers (default 5) | `{"query", "explanation", "llm": "<model>" or null, "llm_error"?: "<type>", "precomputed": bool, "generated_at", "evidence": [{"similarity", "text", "title", "venue", "year", "url", ...}]}` |
+| `GET /api/topics/{id}/explain` | `k` papers (default 5) | `{"query", "explanation", "llm": "<model>" or null, "llm_error"?: "<type>", "low_similarity"?: <best similarity>, "precomputed": bool, "generated_at", "evidence": [{"similarity", "text", "title", "venue", "year", "url", ...}]}` |
 | `GET /api/search` | `q` (≥ 3 chars), `k` 1–20 | `{"query", "results": [same shape as evidence]}`; `422` on bad parameters |
 | `GET /api/watchlist` | – | `{"topic_ids": [...]}` |
 | `POST /api/watchlist/{id}` / `DELETE …/{id}` | path `id` | the updated watchlist (in memory: lost on restart, per instance on Cloud Run). **403 unless `WATCHLIST_WRITE=true`**: the public deployment is read-only, since the set is shared by every visitor; docker-compose sets it for local demos. `/health` reports `watchlist_writable` and the frontend disables the button |
@@ -99,6 +99,12 @@ the bucket (e.g. as `trainer-sa`; `api-sa` only reads). Without an LLM it writes
 The api reads the file of the trends snapshot it is serving (the folder name is the trends snapshot id, there is no
 `LATEST`), ignores it if it was made for another rag snapshot, and looks again at most once a minute while it is
 missing. `generated_at` is the time the answer was produced; the topic page shows the date for precomputed answers.
+
+**Relevance threshold.** Retrieval always returns its `k` nearest papers, also for a topic the knowledge base does
+not cover. If the best one is below `explanations.min_similarity` (0.35), the LLM is not called and no papers are
+returned: the answer says the knowledge base has no related paper and carries `low_similarity`. First real run
+(2026-12-02, 3 topics): two topics with similarities 0.52-0.60 got good answers; "wireless / channel / csi" got
+papers about channels in vision models (0.24-0.28) and a fluent answer about the wrong subject.
 
 Not automated yet: the step is not part of the Vertex AI pipeline or the nightly workflow (see TODO.md).
 

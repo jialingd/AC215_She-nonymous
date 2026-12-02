@@ -524,6 +524,17 @@ def explain_live(d: dict, topic_id: int, k: int = 5) -> dict:
         return {"topic_id": topic_id, "query": query, "llm": None, "evidence": [],
                 "explanation": "No papers in the knowledge base yet (add files to data/kb/raw/), so there is no "
                                "evidence to ground an explanation."}
+    # Retrieval always returns its k nearest papers, also for a topic the knowledge base does not cover (it holds
+    # NeurIPS / ICML / ICLR papers only). Seen on 2026-12-02: topic "wireless / channel / csi" got papers about
+    # spatial-frequency channels in vision models (similarity 0.24-0.28) and the LLM wrote a fluent answer about
+    # the wrong subject. Below `explanations.min_similarity` the LLM is not called and the papers are not shown.
+    best = max(float(e.get("similarity", 1.0)) for e in evidence)
+    min_sim = float((load_config().get("explanations") or {}).get("min_similarity", 0.35))
+    if best < min_sim:
+        return {"topic_id": topic_id, "query": query, "llm": None, "evidence": [], "low_similarity": round(best, 4),
+                "explanation": "The knowledge base (NeurIPS / ICML / ICLR papers) has no paper close enough to this "
+                               f"topic (best match: similarity {best:.2f}, needed {min_sim:.2f}), so there is no "
+                               "evidence to ground an explanation."}
     prompt = (
         # grounding: the model may only use the retrieved papers and must cite them as [n] (numbered like `evidence`)
         "You explain emerging AI/ML research trends. Using ONLY the evidence papers, write 3-4 sentences: "
