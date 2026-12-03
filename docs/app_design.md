@@ -158,7 +158,7 @@ flowchart LR
 | Backend | FastAPI + uvicorn, pydantic models, Server-Sent Events for the assistant | typed request validation and automatic OpenAPI docs at `/docs`; streaming without WebSockets |
 | ML: topics | MiniLM embeddings (fastembed, ONNX) → BERTopic (UMAP + HDBSCAN + c-TF-IDF) | no PyTorch in the images; embeddings cached by post id |
 | ML: trends | one LSTM shared by all topics, written in JAX + optax; baselines in scikit-learn | sequence model over 28 days of 7 features; small image |
-| RAG | ChromaDB 1.5.9 (server locally, file-based index on Cloud Run), MiniLM fine-tuned on the paper base (MS3; served by rag + api since MS5, ONNX via fastembed) | evidence-grounded explanations with citations |
+| RAG | ChromaDB 1.5.9 (server locally, file-based index on Cloud Run), MiniLM fine-tuned on the paper base (trained in MS3, served by rag + api since MS4 on 2026-12-01, ONNX via fastembed) | evidence-grounded explanations with citations |
 | LLM | Gemini 3.5 Flash on Vertex AI (service account) or with an API key locally; function calling for the assistant | the model never predicts, it only writes from retrieved data |
 | Data | Parquet, JSONL, one GCS bucket; snapshot id + `manifest.json` + `LATEST` per stage | reproducible, versioned hand-off between containers |
 | Packaging | one Docker image per container, `uv.lock` per container, docker compose locally | each stage has different dependencies; `just run` starts everything |
