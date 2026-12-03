@@ -98,7 +98,7 @@ retrieval encoder fine-tuned in MS3 is served as well: the paper index and the a
 | CI: build | every image is built with `docker compose build` on every push / PR | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (job `build`) |
 | CI: lint | ruff (Python, whole repo), ESLint 9 with the react and react-hooks rules, Vitest unit tests for the frontend | `ruff.toml`, `src/frontend-app/eslint.config.mjs`, job `lint` |
 | CI: tests | unit + integration + system tests of every container, KFP compile test, 16 frontend end-to-end tests in a real browser (Playwright) | jobs `test`, `test-ml-workflow`, `e2e` |
-| Coverage ≥ 50 % | pytest-cov on every container; the requirement's 50 % applies to the API / backend code, and the api job fails below it (api: 91 %) | `.coveragerc`, job `test` (summary table on each run) |
+| Coverage ≥ 50 % | pytest-cov on every container; the requirement's 50 % applies to the API / backend code, and the api job fails below it (api: 91 %; other containers in CI run #60: rag 79 %, embedding_tuner 67 %, trends 66 %, ingestion 64 %, preprocessing 46 %, topic_model 14 %) | `.coveragerc`, job `test` (summary table on each run) |
 | Test documentation | tools, test types, how to run them locally | [MS4 tests](#ms4-tests-and-coverage) |
 
 ### Changes from Milestone 3
