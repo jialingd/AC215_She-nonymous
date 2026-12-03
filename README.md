@@ -9,14 +9,16 @@ semantic topics and ranks the topics that are small now but likely to grow, usin
 daily history. Each trend is explained with evidence retrieved from a knowledge base of NeurIPS, ICML and ICLR papers
 and summarized by Gemini.
 
-MS2 delivered a reproducible, containerized pipeline on one VM. **MS3 turns it into a running system on GCP**:
+MS2 delivered a reproducible, containerized pipeline on one VM. MS3 turned it into a running system on GCP, and
+**MS4 makes it a deployable application**: one command starts the whole app locally, and GitHub Actions lints,
+builds and tests every push. The production setup from MS3 is unchanged:
 experiments are tracked in W&B, training and the ML pipeline run on Vertex AI, the API and the web app are served by
 Cloud Run, and production behavior is visible in Cloud Logging (structured request logs, data-freshness rules) and
 Cloud Run metrics.
 
 **Live app:** https://researchpulse-frontend-128092105334.us-east1.run.app · **Live API:** `https://researchpulse-api-128092105334.us-east1.run.app` (public, read-only) · Swagger: `https://researchpulse-api-128092105334.us-east1.run.app/docs`
 
-Both services scale to zero: the first request after idle takes 10–30 s (the api downloads the latest snapshot), later ones a few milliseconds.
+Both services scale to zero: the first request after idle takes 10–60 s (the api downloads the latest snapshot; see [docs/cold_start.md](docs/cold_start.md)), later ones a few milliseconds.
 
 ```mermaid
 flowchart LR
@@ -55,12 +57,12 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 
 ## Contents
 
-- [Milestone 4: CI, lint, tests](#milestone-4)
+- [Milestone 4](#milestone-4): [at a glance](#ms4-at-a-glance-requirement--where) · [changes from MS3](#changes-from-milestone-3) · [CI pipeline](#ci-pipeline) · [tests and coverage](#ms4-tests-and-coverage) · [local quick start](#ms4-local-quick-start)
 - [MS3 at a glance: requirement → where](#ms3-at-a-glance-requirement--where)
 - [Changes from Milestone 2](#changes-from-milestone-2)
 - [1. Reproduce training: W&B + Vertex AI custom job](#1-reproduce-training-wb--vertex-ai-custom-job)
 - [2. Run the ML pipeline on Vertex AI Pipelines](#2-run-the-ml-pipeline-on-vertex-ai-pipelines)
-- [3. Deploy the API to Cloud Run](#3-deploy-the-api-to-cloud-run)
+- [3. Deploy the API and the app to Cloud Run](#3-deploy-the-api-and-the-app-to-cloud-run)
 - [4. Use the API: endpoints and example calls](#4-use-the-api-endpoints-and-example-calls)
 - [5. Monitoring and logs](#5-monitoring-and-logs)
 - [6. Tests](#6-tests)
@@ -96,7 +98,7 @@ retrieval encoder fine-tuned in MS3 is served as well: the paper index and the a
 | CI: build | every image is built with `docker compose build` on every push / PR | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (job `build`) |
 | CI: lint | ruff (Python, whole repo), ESLint 9 with the react and react-hooks rules, Vitest unit tests for the frontend | `ruff.toml`, `src/frontend-app/eslint.config.mjs`, job `lint` |
 | CI: tests | unit + integration + system tests of every container, KFP compile test, 16 frontend end-to-end tests in a real browser (Playwright) | jobs `test`, `test-ml-workflow`, `e2e` |
-| Coverage ≥ 50 % | pytest-cov on every container; the api job fails below 50 % (api: 91 %) | `.coveragerc`, job `test` (summary table on each run) |
+| Coverage ≥ 50 % | pytest-cov on every container; the requirement's 50 % applies to the API / backend code, and the api job fails below it (api: 91 %) | `.coveragerc`, job `test` (summary table on each run) |
 | Test documentation | tools, test types, how to run them locally | [MS4 tests](#ms4-tests-and-coverage) |
 
 ### Changes from Milestone 3
@@ -214,7 +216,7 @@ it works on any machine and never touches the team's data. It serves a bundled s
 by `scripts/make_demo_snapshot.py` from the snapshot served on 2026-11-30): the full ranking of 407 topics with their
 daily series and related topics, and a sample of 22,358 of the 311,883 posts (per topic the representative posts,
 the 10 newest and up to 40 more). Post search uses exact-phrase matching (no post embeddings in the bundle), the
-paper index uses the base MiniLM (`RAG_EMBEDDING_MODEL`: the fine-tuned encoder of MS5 is read from the team bucket), and
+paper index uses the base MiniLM (`RAG_EMBEDDING_MODEL`: the fine-tuned encoder is read from the team bucket), and
 the paper index is built from `data/kb/raw/` on the first start: about 10 minutes on a laptop (building the images,
 then embedding the 41,631 paper chunks, ~6-7 min; MiniLM is downloaded once from Hugging Face). Keep the computer
 awake during the first start, a sleeping laptop pauses it. `just demo-stop` stops the demo and the next `just demo`
@@ -254,6 +256,10 @@ follow it with `just logs` and keep the computer awake.
 - **Two rankings instead of one**: "rising in papers" (arXiv volume) and "rising in discussion" (HN + HF articles),
   a second label and LSTM run on the discussion signal, `ranked_by: discussion` in `trends.json` and a toggle on the
   dashboard. Details in [TODO.md](TODO.md).
+- **Continuous deployment**: a deploy job in `ci.yml` that pushes the images, deploys the api and the frontend on
+merge and runs `just smoke-cloud`.
+- **Operations**: an alerting policy on `severity>=ERROR` and the freshness WARNING, an uptime check.
+- **Coverage**: ingestion and preprocessing above 50 % with recorded API fixtures.
 
 ## MS3 at a glance: requirement → where
 
@@ -376,12 +382,12 @@ EMBTUNE_MAX_TRAIN_PAIRS=2000 EMBTUNE_MAX_EVAL_PAPERS=500 just tune-embedding <si
 Outputs: `models/embedding/<sid>/minilm-ft/` (the model), `metrics.json` and a manifest whose parent is the rag
 snapshot, pushed to the bucket; the W&B run `embedding_tune-<sid>` has the loss per step, a before / after table and
 the model as an artifact. Parameters: `configs/pipeline.yaml` → `embedding_tune`, overridable with `EMBTUNE_<NAME>`.
-Results: [docs/experiments.md](docs/experiments.md#experiment-4-ms3-fine-tuning-the-retrieval-encoder). MS5: the
+Results: [docs/experiments.md](docs/experiments.md#experiment-4-ms3-fine-tuning-the-retrieval-encoder). Since MS4 (2026-12-01) the
 model is exported to ONNX (`models/embedding/<sid>/onnx/`, `just export-embedding-onnx <sid>`) and served by rag and
 api through fastembed; the index is named after the model version and the api embeds queries with the model the rag
 manifest names. On the real index, held-out papers queried by their author keywords in the `/explain` question are
 found at rank 1 for 41.4 % instead of 31.9 % with the base model
-([MS5 results](docs/experiments.md#ms5-serving-the-fine-tuned-encoder-2026-11-30)).
+([results of the served encoder](docs/experiments.md#ms5-serving-the-fine-tuned-encoder-2026-11-30)).
 
 ### Why no multi-GPU training
 
@@ -433,7 +439,7 @@ just deploy-api <tag>            # redeploy a specific image tag (e.g. roll back
 Redeploying means running the same commands. Cloud Run keeps the previous revisions, so a rollback is either
 `just deploy-api <old tag>` or moving traffic back to an older revision in the console.
 
-Since MS5 `just push-images` first copies the rag query encoder (`rag.embedding_model`, the fine-tuned ONNX export)
+Since MS4 `just push-images` first copies the rag query encoder (`rag.embedding_model`, the fine-tuned ONNX export)
 from the bucket into the api image (`scripts/stage_models.py`), so it needs read access to the bucket. Switching the
 encoder: `just export-embedding-onnx <sid>` (once), `just push-images`, `just deploy-api`, then run the rag stage; the
 api follows `rag/LATEST` and its manifest, so index and query encoder switch together (roll back by pointing
@@ -448,7 +454,7 @@ api follows `rag/LATEST` and its manifest, so index and query encoder switch tog
 | service account | `API_SA` (default: the team's data service account) | reads the bucket and calls Gemini through ADC; no key file in the service |
 | access | `--allow-unauthenticated` (`API_PUBLIC=true`) | the teaching staff can call it; write endpoints stay off (`WATCHLIST_WRITE` unset) |
 | resources | `--cpu 2 --memory 4Gi --concurrency 4 --timeout 300` | the api holds the warehouse, the Chroma index and MiniLM in memory; `/explain` waits on retrieval + Gemini |
-| scaling | `--min-instances 0 --max-instances 2` | no cost while idle; a cold start downloads the snapshot (30–60 s) |
+| scaling | `--min-instances 0 --max-instances 2` | no cost while idle; a cold start downloads the snapshot (10–60 s, parallel since the MS4 warm-up) |
 | env | `DATA_BUCKET`, `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION=global`, `GEMINI_MODEL=gemini-3.5-flash` | `CHROMA_HOST` unset → the api opens the file-based index `rag/<sid>/chroma/` |
 | port | not set | uvicorn reads `$PORT` (8080 on Cloud Run) |
 
@@ -570,7 +576,7 @@ count going back to 0, and container memory at ~65 % of 4 Gi (the warehouse + Ch
 
 ![Cloud Run metrics: instances, CPU, memory](docs/evidence/screenshots/ms3_cloud_run_metrics_resources.png)
 
-Not done yet (MS4): an alerting policy on `severity>=ERROR` / the freshness WARNING, an uptime check.
+Planned for MS5: an alerting policy on `severity>=ERROR` / the freshness WARNING, an uptime check.
 
 ## 6. Tests
 
@@ -583,7 +589,8 @@ Not done yet (MS4): an alerting policy on `severity>=ERROR` / the freshness WARN
 | smoke (local) | every endpoint of the running stack + the app + the app→api proxy answer with the right shape | `just smoke` |
 | smoke (deployed) | the same checks against the two Cloud Run URLs (read from gcloud), 120 s per request | `just smoke-cloud` |
 
-`just test` runs 188 tests across the containers (api: 42). The api suite never reaches the bucket or Gemini and
+`just test` runs the unit, integration and system tests of every container; the test and coverage counts per
+container are on each CI run's summary page ([MS4 tests](#ms4-tests-and-coverage)). The api suite never reaches the bucket or Gemini and
 ignores the developer's `.env` (`GEMINI_MODEL`, `GOOGLE_CLOUD_*`), so it asserts the code's defaults.
 
 The api tests cover the Gemini fallback (a failed call returns the template
@@ -635,7 +642,7 @@ Other evidence: the raw backtests of the count-lag comparison (lag 30 / 14 / 7 �
 
 ---
 
-*Sections 8–13 describe the system itself; they are carried over from MS2 and updated where MS3 changed something.*
+*Sections 8–13 describe the system itself; they are carried over from MS2 and updated where MS3 and MS4 changed something.*
 
 ## 8. Repository layout
 
@@ -728,7 +735,7 @@ gs://unique-voice-511517-b8-researchpulse-data/data/
 
 ## 11. Models and experiments
 
-- **Retrieval encoder (MS5):** the MiniLM fine-tuned on the paper knowledge base (MS3) serves rag and the api since
+- **Retrieval encoder (MS4):** the MiniLM fine-tuned on the paper knowledge base (MS3) serves rag and the api since
   2026-12-01: recall@1 of held-out papers for `/explain`-style queries 0.319 → 0.414 ([Experiment 4](docs/experiments.md#ms5-serving-the-fine-tuned-encoder-2026-11-30)).
 - **Topics:** all-MiniLM-L6-v2 embeddings (384-d) → BERTopic (UMAP to 5 dims, HDBSCAN, c-TF-IDF keywords), fitted on
   a 50k sample and applied to every post with `transform()`. KMeans is the baseline.
@@ -738,7 +745,7 @@ gs://unique-voice-511517-b8-researchpulse-data/data/
 - **Evaluation:** time-ordered backtest with a 7-day embargo; metric precision@5. Latest result (snapshot
   `20261023T064636Z-158194`, tracked in W&B): **LSTM 0.674**, logreg 0.572, engagement 0.222, popularity 0.138, with
   a base rate of 0.195.
-- **Count lag 7 vs 30 days (MS5):** collecting 7 days after posting, with HN engagement refreshed at 30 days and read
+- **Count lag 7 vs 30 days (MS4):** collecting 7 days after posting, with HN engagement refreshed at 30 days and read
   only once final, shows no measurable loss in a backtest on one fixed snapshot (LSTM precision@5 0.709 ± 0.014 vs
   0.705 ± 0.014 over 3 seeds; logreg 0.605 vs 0.583, also with its embargo), while the ranking is 23 days fresher.
   The post set at T-7 is not simulated; limits in [Experiment 5](docs/experiments.md#experiment-5-ms5-count-lag-7--14--30-days).
@@ -755,8 +762,8 @@ Datasets, hyperparameters, all results, ablations and known limits: [docs/experi
 
 The knowledge base is a corpus of NeurIPS / ICML / ICLR papers in `data/kb/raw/`, separate from the daily trend
 data. Papers are normalized, deduplicated, chunked (200-word windows, overlap 40), embedded with MiniLM and stored in
-ChromaDB with their metadata. Since MS5 the encoder is the MiniLM fine-tuned on this knowledge base (ONNX export,
-`rag.embedding_model`); `just demo` and rag snapshots built before MS5 use the base `all-MiniLM-L6-v2`. In MS3 the rag stage also exports the collection as a file-based index
+ChromaDB with their metadata. Since MS4 (2026-12-01) the encoder is the MiniLM fine-tuned on this knowledge base (ONNX export,
+`rag.embedding_model`); `just demo` and rag snapshots built before 2026-12-01 use the base `all-MiniLM-L6-v2`. In MS3 the rag stage also exports the collection as a file-based index
 `rag/<sid>/chroma/` to the bucket, and the api on Cloud Run opens it without a Chroma server.
 `GET /api/search` returns the top-k chunks. `GET /api/topics/{id}/explain` retrieves papers for a topic's keywords
 and asks Gemini (Vertex AI) for an explanation grounded in those papers with `[n]` citations. Design:
