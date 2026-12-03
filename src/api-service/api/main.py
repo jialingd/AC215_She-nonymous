@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 from functools import lru_cache
 
@@ -114,12 +115,37 @@ def _load(snapshot_id: str) -> dict:
                 "warehouse/posts.parquet")
     trends = json.loads((DATA_ROOT / "trends" / snapshot_id / "trends.json").read_text())
     topics = {t["topic_id"]: t for t in json.loads((DATA_ROOT / "topics" / snapshot_id / "topics.json").read_text())}
+    for t in list(topics.values()) + list(trends.get("topics", [])):  # trends.json repeats label + keywords
+        clean_topic_words(t)
     daily = pd.read_parquet(DATA_ROOT / "trends" / snapshot_id / "topic_daily.parquet")
     posts = pd.read_parquet(DATA_ROOT / "warehouse" / "posts.parquet").merge(
         pd.read_parquet(DATA_ROOT / "topics" / snapshot_id / "doc_topics.parquet"), on="post_id")
     related = _read_related(snapshot_id)  # None for snapshots made before related.json
     log.info("loaded snapshot %s: %d topics, %d posts", snapshot_id, len(topics), len(posts))
     return {"trends": trends, "topics": topics, "daily": daily, "posts": posts, "related": related}
+
+
+def is_url_debris(keyword: str) -> bool:
+    """True for a topic keyword that is the remains of a link, e.g. "httpswwwthevergecomaiartificialintelligence..."
+    or "carmackstatus2032460578669691171". BERTopic removes punctuation before counting words, so a url in a post
+    used to collapse into one long "word" that could win the c-TF-IDF ranking (fixed in topic_model for new
+    snapshots; this keeps the snapshots that already exist readable)."""
+    return any(len(w) > 22 or w.startswith(("http", "www")) or re.search(r"\d{6,}", w) for w in keyword.split())
+
+
+def clean_topic_words(t: dict) -> None:
+    """Drop url debris from a topic's keywords and, if the label contained any, rebuild it from the first three
+    keywords that are left (the label is "kw1 / kw2 / kw3" by construction). Edits `t` in place."""
+    kws = t.get("keywords")
+    if not isinstance(kws, list) or not any(is_url_debris(k) for k in kws):
+        return
+    kept = [k for k in kws if not is_url_debris(k)]
+    if not kept:
+        return
+    t["keywords"] = kept
+    label = t.get("label") or ""
+    if any(is_url_debris(part) for part in label.split(" / ")):
+        t["label"] = " / ".join(kept[:3])
 
 
 def _read_related(snapshot_id: str) -> dict | None:
@@ -246,7 +272,10 @@ def retrieve(q: str, k: int = 5, topic_id: int | None = None) -> list[dict]:
 
 
 def post_card(r) -> dict:
+    # title: the clean headline (for HN the story title; `text` is title + Ask/Show text + the linked urls)
+    title = getattr(r, "title", None)
     return {"post_id": r.post_id, "platform": r.platform, "community": r.community,
+            "title": title if isinstance(title, str) and title else None,
             "created_at": r.created_at.isoformat(), "text": r.text[:400], "score": int(r.score),
             "num_comments": int(r.num_comments), "url": r.url}
 

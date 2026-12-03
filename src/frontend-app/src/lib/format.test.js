@@ -1,6 +1,8 @@
 // Frontend unit tests (Vitest): the pure helpers the screens use. `npm run test:unit` (CI: lint job).
 import { describe, expect, it } from "vitest";
-import { binDaily, inArea, isPaper, pct, postDate, postText, reasonText, toChartRows, trendSentence } from "./format.js";
+import {
+  binDaily, inArea, isPaper, pct, postDate, postParts, postText, reasonText, sourceLabel, toChartRows, trendSentence,
+} from "./format.js";
 
 describe("pct", () => {
   it("formats a relative change with a sign", () => {
@@ -49,6 +51,54 @@ describe("papers vs posts", () => {
     expect(isPaper(post)).toBe(false);
     expect(postDate(post)).toBe("2026-10-03");
     expect(postText(post)).toBe("hello");
+  });
+});
+
+describe("sourceLabel", () => {
+  it("names the source instead of the warehouse codes", () => {
+    expect(sourceLabel({ platform: "hn", community: "hackernews" })).toBe("Hacker News");
+    expect(sourceLabel({ platform: "arxiv", community: "cs.CL" })).toBe("arXiv · cs.CL");
+    expect(sourceLabel({ platform: "hf", community: "hf/paper" })).toBe("Hugging Face · Daily Papers");
+    expect(sourceLabel({ platform: "hf_article", community: "hf/org" })).toBe("Hugging Face · organisation article");
+    expect(sourceLabel({ platform: "conference", community: "NeurIPS" })).toBe("conference · NeurIPS");
+  });
+});
+
+describe("postParts", () => {
+  const hn = { platform: "hn", created_at: "2026-08-27T00:00:00+00:00", url: "https://news.ycombinator.com/item?id=1" };
+  it("splits a Hacker News story into headline and linked sites, without the leftovers of a tracking url", () => {
+    const text = "Nvidia agrees to acquire Hugging Face for $13B https://www.theinformation.com/articles/nvidia-agrees"
+      + "?utm campaign=article email&utm content=article-17723 (paywalled) https://techcrunch.com/2026/08/24/hf/ "
+      + "https://www.businessinsider.com/nvidia-in-talks".padEnd(260, "x");
+    expect(text.length).toBeGreaterThanOrEqual(400);
+    const parts = postParts({ ...hn, title: "Nvidia agrees to acquire Hugging Face for $13B", text });
+    expect(parts.headline).toBe("Nvidia agrees to acquire Hugging Face for $13B");
+    expect(parts.body).toBe("");
+    // the tracking tail is cut off the first link; the last link is dropped: the 400-character cut may have broken it
+    expect(parts.links).toEqual([
+      { href: "https://www.theinformation.com/articles/nvidia-agrees", host: "theinformation.com" },
+      { href: "https://techcrunch.com/2026/08/24/hf/", host: "techcrunch.com" },
+    ]);
+    expect(parts.href).toBe("https://www.theinformation.com/articles/nvidia-agrees");
+  });
+  it("shows only the title of an Ask HN story: the author's text is not printed, the title links to the post", () => {
+    const parts = postParts({ ...hn, title: "Ask HN: Can we please limit the AI news flood?",
+      text: "Ask HN: Can we please limit the AI news flood? Over past couple months I noticed that HN feed is almost" });
+    expect(parts).toEqual({ headline: "Ask HN: Can we please limit the AI news flood?", body: "", links: [], href: hn.url });
+  });
+  it("without a title (cards stored before the api sent one) the headline is a short start of the text", () => {
+    const short = postParts({ ...hn, text: "Show HN: Q&A bot for AT&T docs https://github.com/a/b" });
+    expect(short).toEqual({ headline: "Show HN: Q&A bot for AT&T docs", body: "",
+      links: [{ href: "https://github.com/a/b", host: "github.com" }], href: "https://github.com/a/b" });
+    const long = postParts({ ...hn, text: `Ask HN: Are you tired too in this AI era? ${"Although AI lets us do much more ".repeat(8)}` });
+    expect(long.headline.length).toBeLessThanOrEqual(121);
+    expect(long.headline.endsWith("…")).toBe(true);
+    expect(long.body).toBe("");
+  });
+  it("keeps the abstract of a paper post and marks it when the card cut it", () => {
+    const paper = { platform: "arxiv", created_at: "2026-10-01T00:00:00+00:00", url: "https://arxiv.org/abs/1", title: "A title" };
+    expect(postParts({ ...paper, text: "A title We study things." }).body).toBe("We study things.");
+    expect(postParts({ ...paper, text: `A title ${"word ".repeat(100)}`.slice(0, 400) }).body.endsWith("…")).toBe(true);
   });
 });
 

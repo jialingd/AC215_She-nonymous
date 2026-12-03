@@ -41,6 +41,68 @@ export function postText(p) {
   return (isPaper(p) && p.chunk_index > 0 ? "… " : "") + t;
 }
 
+// Where a post or paper comes from, as a reader would say it ("Hacker News", not the warehouse codes "hn · hackernews").
+const SOURCES = { hn: "Hacker News", hf: "Hugging Face", hf_article: "Hugging Face", arxiv: "arXiv" };
+const HF_KIND = { "hf/paper": "Daily Papers", "hf/blog": "blog", "hf/org": "organisation article",
+  "hf/community": "community article", "hf/model": "model", "hf/dataset": "dataset" };
+export function sourceLabel(p) {
+  const name = SOURCES[p.platform];
+  if (!name) return [p.platform, p.community].filter(Boolean).join(" · ");
+  if (p.platform === "hn") return name;
+  if (p.platform === "arxiv") return [name, p.community].filter(Boolean).join(" · ");
+  return [name, HF_KIND[p.community]].filter(Boolean).join(" · ");
+}
+
+// A social post as the page shows it. The warehouse text of a Hacker News story is "title + Ask/Show text + the
+// linked urls" in one line, so printed as is it reads "Nvidia agrees to … https://www.theinformation.com/articles/…
+// ?utm campaign=article email&utm content=… https://techcrunch.com/…". This splits it into
+//   headline  the title; for a card without one (stored before the api sent titles) the start of the text
+//             without the links, cut at HEADLINE_MAX characters so a long Ask HN text is never one big link
+//   body      the rest of the text of a paper post (its abstract, "…" when the card cut it), else "". The text an
+//             author adds to an Ask / Show HN story is not shown: the card holds only its first 400 characters,
+//             and the headline already links to the full post.
+//   links     [{ href, host }] of the linked pages, one per site, at most 3
+//   href      where the headline points: the first linked page, else the post itself
+// Text cleaning upstream turns "_" into a space, which cuts tracking parameters off a url ("?utm campaign=…"):
+// such leftovers after a link are dropped, and so is a link cut off by the 400-character limit of the card.
+const host = (u) => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+const HEADLINE_MAX = 120;
+const cut = (s, n) => (s.length > n ? `${s.slice(0, n).replace(/\s+\S*$/, "")}…` : s);
+export function postParts(p) {
+  const raw = String(p.text ?? "").trim();
+  const tokens = raw ? raw.split(/\s+/) : [];
+  const cutOff = raw.length >= 400; // post_card() cuts the text there: the last link may be incomplete
+  const words = [];
+  const links = [];
+  let afterLink = false;
+  tokens.forEach((tok, i) => {
+    const m = tok.match(/^(.*?)(https?:\/\/\S+)$/);
+    if (m) {
+      if (m[1].replace(/[([]/g, "")) words.push(m[1]);
+      afterLink = true;
+      const href = m[2].replace(/[)\].,;]+$/, "").replace(/[?&][^=&]*$/, "");
+      const h = host(href);
+      if (h && !(cutOff && i === tokens.length - 1) && !links.some((l) => l.host === h)) links.push({ href, host: h });
+    } else if (!(afterLink && /[=&]/.test(tok))) {
+      words.push(tok);
+    }
+  });
+  const text = words.join(" ").trim();
+  const title = !isPaper(p) && p.title ? String(p.title).trim() : "";
+  let body = "";
+  if (title && p.platform === "arxiv") {
+    body = (text.toLowerCase().startsWith(title.toLowerCase()) ? text.slice(title.length) : text).trim();
+    if (body && cutOff) body += "…";
+  }
+  return { headline: title || cut(text, HEADLINE_MAX), body, links: links.slice(0, 3), href: links[0]?.href || p.url || "" };
+}
+
 // Related topics: why each one is related (trends/related.py via the api).
 export const REASON = {
   similar_meaning: () => "similar meaning",

@@ -1,7 +1,7 @@
 // Building blocks used on several screens: loading / error / empty states, keyword chips, a post or paper.
 // React escapes every string it renders, so scraped post text cannot inject HTML (the old app needed esc()).
 import { useEffect, useState } from "react";
-import { isPaper, postDate, postText } from "../lib/format.js";
+import { isPaper, postDate, postParts, postText, sourceLabel } from "../lib/format.js";
 
 // After a few seconds of waiting, explain why: the api scales to zero, and a cold instance first loads the data.
 export function Loading({ text = "Loading…", id, slowAfterMs = 4000 }) {
@@ -29,19 +29,39 @@ export const Chips = ({ items = [] }) => (
 
 export function Post({ p }) {
   const paper = isPaper(p);
-  const link = (inner) => (p.url ? <a href={p.url} target="_blank" rel="noreferrer">{inner}</a> : inner);
-  const meta = [p.platform, p.community, postDate(p)].filter(Boolean).join(" · ");
+  const meta = (
+    <div className="meta">
+      {[sourceLabel(p), postDate(p)].filter(Boolean).join(" · ")}
+      {p.score != null && !paper && ` · ▲${p.score}`}
+      {p.similarity != null && ` · sim ${p.similarity}`}
+      {p.match && p.match !== "semantic" && ` · ${p.match === "both" ? "exact + semantic" : "exact match"}`}
+    </div>
+  );
+  if (paper) {
+    const link = (inner) => (p.url ? <a href={p.url} target="_blank" rel="noreferrer">{inner}</a> : inner);
+    return (
+      <div className="post">
+        <div style={{ marginBottom: 4 }}><b>{link(p.title)}</b></div>
+        {meta}
+        {postText(p)}
+      </div>
+    );
+  }
+  // A social post: headline linked to the page it is about, the sites it links to, and the discussion itself.
+  const { headline, body, links, href } = postParts(p);
+  const ext = (to, inner) => <a href={to} target="_blank" rel="noreferrer">{inner}</a>;
+  const discussion = p.url && p.url !== href;
   return (
     <div className="post">
-      {paper && <div style={{ marginBottom: 4 }}><b>{link(p.title)}</b></div>}
-      <div className="meta">
-        {meta}
-        {p.score != null && !paper && ` · ▲${p.score}`}
-        {p.similarity != null && ` · sim ${p.similarity}`}
-        {p.match && p.match !== "semantic" && ` · ${p.match === "both" ? "exact + semantic" : "exact match"}`}
-        {p.url && <> · <a href={p.url} target="_blank" rel="noreferrer">source</a></>}
-      </div>
-      {postText(p)}
+      {meta}
+      <div className="post-title">{href ? ext(href, headline) : headline}</div>
+      {body && <div className="post-body">{body}</div>}
+      {(links.length > 0 || discussion) && (
+        <div className="post-links">
+          {links.map((l) => <span key={l.href}>{ext(l.href, l.host)}</span>)}
+          {discussion && <span>{ext(p.url, p.platform === "hn" ? "discussion on Hacker News" : "source")}</span>}
+        </div>
+      )}
     </div>
   );
 }

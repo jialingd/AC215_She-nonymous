@@ -499,3 +499,44 @@ def test_meta_reports_model_monitoring_and_logs_alerts(client, snapshot, caplog)
     assert mm["status"] == "warning" and mm["drifted_features"] == ["log_growth"] and mm["score_psi"] == 0.05
     assert mm["realized"]["precision_at_k"] == 0.6
     assert any("model monitoring: input drift" in r.getMessage() for r in caplog.records)
+
+
+
+# A url in a post used to become one long "word" in the topic keywords (BERTopic drops punctuation). The api
+# removes such debris from keywords and labels of snapshots that already exist, in /api/trends and /api/topics.
+def test_url_debris_is_removed_from_topic_keywords_and_labels(client, snapshot):
+    import json
+
+    from conftest import SID
+
+    bad = "httpswwwthevergecomaiartificialintelligence1013195aiagentsblockedweb"
+    path = snapshot / "topics" / SID / "topics.json"
+    topics = json.loads(path.read_text())
+    topics[2].update(label=f"websites closing / agents {bad} / doors ai",
+                     keywords=["websites closing", f"agents {bad}", "doors ai", bad, "closing doors",
+                               "carmackstatus2032460578669691171"])
+    path.write_text(json.dumps(topics))
+    tpath = snapshot / "trends" / SID / "trends.json"
+    trends = json.loads(tpath.read_text())
+    trends["topics"][0].update(label=topics[2]["label"], keywords=topics[2]["keywords"])
+    tpath.write_text(json.dumps(trends))
+    api_main._load.cache_clear()
+    topic = client.get("/api/topics/1").json()["topic"]
+    assert topic["label"] == "websites closing / doors ai / closing doors"
+    assert topic["keywords"] == ["websites closing", "doors ai", "closing doors"]
+    card = client.get("/api/trends").json()["topics"][0]
+    assert card["label"] == topic["label"] and card["keywords"] == topic["keywords"]
+    assert client.get("/api/topics/0").json()["topic"]["label"] == "diffusion language models"  # untouched
+
+
+# Post cards carry the clean title next to the raw text (the frontend shows the title, not "title + urls").
+def test_post_cards_carry_the_title(client, snapshot):
+    import pandas as pd
+
+    path = snapshot / "warehouse" / "posts.parquet"
+    posts = pd.read_parquet(path)
+    posts["title"] = posts["text"].str.slice(0, 12)
+    posts.to_parquet(path)
+    api_main._load.cache_clear()
+    card = client.get("/api/topics/1").json()["recent_posts"][0]
+    assert card["title"] == card["text"][:12]
