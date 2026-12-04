@@ -17,8 +17,11 @@
 # Without GCP_SA_KEY everything else still runs; promote is skipped with a notice.
 name: CI
 
+# push only on the long-lived branches: a feature branch with an open PR then runs CI once (pull_request), not twice
+# (two runs of the same commit would race to push the same GHCR image)
 on:
   push:
+    branches: [main, "milestone*"]
   pull_request:
   workflow_dispatch:
 
