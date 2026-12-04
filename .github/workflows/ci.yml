@@ -1,11 +1,20 @@
-# ResearchPulse CI (MS4): on every push and pull request
+# ResearchPulse CI: on every push and pull request
 #
-#   lint ──┬── build (one job per image, docker compose build)
+#   lint ──┬── build (one job per image: docker compose build, then push to GHCR as :<git sha>)
+#          │     └── e2e   (pulls the api + frontend images that build just pushed, Playwright in Chromium)
 #          ├── test  (one job per container: unit + integration + system tests, coverage report)
-#          └── e2e   (api + frontend container on the test snapshot, Playwright in Chromium)
+#          └── test-ml-workflow
+#   promote (push to main only, all of the above green): copy the SAME images (same digest) from GHCR to
+#           Artifact Registry with scripts/promote_images.sh. Nothing is rebuilt after the tests.
 #
-# No deploy job: continuous deployment (Pulumi / deploy-on-merge) is MS5.
-# The tests never reach the GCS bucket or Gemini, so CI needs no secrets.
+# Build once: an image is built in exactly one place (job build), tagged with the commit sha, and that artifact is
+# what e2e tests and what promote hands to Cloud Run / Vertex AI. `just push-images` (local rebuild) is only a
+# fallback now.
+#
+# Secrets: build / e2e only need the automatic GITHUB_TOKEN (GHCR). Optional, for the api model bake-in and promote:
+#   secret   GCP_SA_KEY                       service-account key JSON (bucket read + Artifact Registry write)
+#   vars     GCP_PROJECT, GCP_REGION, GAR_REPO, DATA_BUCKET
+# Without GCP_SA_KEY everything else still runs; promote is skipped with a notice.
 name: CI
 
 on:
@@ -20,6 +29,10 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  # GITHUB_TOKEN may write packages on pushes and on PRs from this repo, not on PRs from forks
+  PUSH_IMAGES: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
   # ---------------------------------------------------------------- lint
@@ -47,15 +60,21 @@ jobs:
           npx eslint .
           npm run test:unit   # Vitest: frontend unit tests (src/**/*.test.js)
 
-  # ---------------------------------------------------------------- build
+  # ---------------------------------------------------------------- build (once) + push
   build:
-    name: Build image (${{ matrix.service }})
+    name: Build + push image (${{ matrix.service }})
     needs: lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest   # linux/amd64 = what Cloud Run and Vertex AI run
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
-        service: [ingestion, preprocessing, topic_model, trends, rag, api, frontend]
+        service: [ingestion, preprocessing, topic_model, trends, rag, api, frontend, embedding_tuner]
+    env:
+      HAS_GCP: ${{ secrets.GCP_SA_KEY != '' }}
+      DATA_BUCKET: ${{ vars.DATA_BUCKET }}
     steps:
       - uses: actions/checkout@v4
 
@@ -63,10 +82,50 @@ jobs:
       - name: Create .env from the template
         run: cp .env.example .env && mkdir -p data/logs secrets
 
+      # api only: bake the fine-tuned query encoder into the image, as push_images.sh does, so the image that is
+      # tested is complete. Needs bucket read access; without GCP_SA_KEY the api pulls the model on first use.
+      - name: GCP auth (api model bake-in)
+        if: matrix.service == 'api' && env.HAS_GCP == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - uses: astral-sh/setup-uv@v5
+        if: matrix.service == 'api' && env.HAS_GCP == 'true'
+        with:
+          python-version: "3.12"
+      - name: Stage the rag query encoder into the api build context
+        if: matrix.service == 'api' && env.HAS_GCP == 'true'
+        run: uv run --locked --project src/rag-indexer python scripts/stage_models.py
+
       - name: docker compose build
         env:
           GIT_COMMIT: ${{ github.sha }}
+          COMPOSE_PROFILES: tuning   # embedding_tuner sits behind a profile
         run: docker compose build ${{ matrix.service }}
+
+      - name: Log in to GHCR
+        if: env.PUSH_IMAGES == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # the :<short sha> tag matches what deploy_api.sh / deploy_frontend.sh / deploy_nightly.sh default to
+      - name: Push ghcr.io/<owner>/researchpulse-${{ matrix.service }}:<sha>
+        if: env.PUSH_IMAGES == 'true'
+        run: |
+          set -euo pipefail
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          IMG="ghcr.io/$OWNER/researchpulse-${{ matrix.service }}"
+          SHORT=$(git rev-parse --short=7 HEAD)
+          LOCAL="researchpulse/${{ matrix.service }}:0.2.0"
+          for tag in "$SHORT" "${{ github.sha }}"; do
+            docker tag "$LOCAL" "$IMG:$tag"
+            docker push --quiet "$IMG:$tag"
+          done
+          DIGEST=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMG:$SHORT")
+          echo "| ${{ matrix.service }} | \`$IMG:$SHORT\` | \`${DIGEST#*@}\` |" >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------- test
   test:
@@ -78,13 +137,13 @@ jobs:
       matrix:
         include:
           # api: the coverage gate (>= 50 %) applies here
-          - { service: api,             dir: src/api-service,     cov: api,          min: 50 }
-          - { service: ingestion,       dir: src/data-collector,  cov: ingestion,    min: 0 }
+          - { service: api,             dir: src/api-service,     cov: api,           min: 50 }
+          - { service: ingestion,       dir: src/data-collector,  cov: ingestion,     min: 0 }
           - { service: preprocessing,   dir: src/data-processor,  cov: preprocessing, min: 0 }
-          - { service: topic_model,     dir: src/model-training,  cov: topic_model,  min: 0 }
-          - { service: trends,          dir: src/trend-scoring,   cov: trends,       min: 0 }
-          - { service: rag,             dir: src/rag-indexer,     cov: rag,          min: 0 }
-          - { service: embedding_tuner, dir: src/embedding-tuner, cov: embtune,      min: 0 }
+          - { service: topic_model,     dir: src/model-training,  cov: topic_model,   min: 0 }
+          - { service: trends,          dir: src/trend-scoring,   cov: trends,        min: 0 }
+          - { service: rag,             dir: src/rag-indexer,     cov: rag,           min: 0 }
+          - { service: embedding_tuner, dir: src/embedding-tuner, cov: embtune,       min: 0 }
     defaults:
       run:
         working-directory: ${{ matrix.dir }}
@@ -142,12 +201,16 @@ jobs:
       - run: uv run --with pytest pytest -q
 
   # ---------------------------------------------------------------- e2e
-  # Frontend end-to-end: the real api serves the tiny test snapshot, the real frontend image proxies to it, and
-  # Playwright clicks through the screens (scripts/e2e.sh, the same as `just e2e` locally).
+  # Frontend end-to-end on the images job build pushed (not a rebuild): the api image serves the tiny test snapshot,
+  # the frontend image proxies to it, Playwright clicks through the screens (scripts/e2e.sh; `just e2e` locally
+  # builds instead). On fork PRs nothing was pushed, so e2e.sh falls back to the local build.
   e2e:
-    name: E2E (frontend + api, Playwright)
-    needs: lint
+    name: E2E (frontend + api images, Playwright)
+    needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@v4
 
@@ -161,8 +224,22 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Log in to GHCR
+        if: env.PUSH_IMAGES == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: api + frontend + Playwright
-        run: bash scripts/e2e.sh
+        run: |
+          if [ "$PUSH_IMAGES" = "true" ]; then
+            OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+            export E2E_API_IMAGE="ghcr.io/$OWNER/researchpulse-api:${{ github.sha }}"
+            export E2E_FRONTEND_IMAGE="ghcr.io/$OWNER/researchpulse-frontend:${{ github.sha }}"
+          fi
+          bash scripts/e2e.sh
 
       - name: Upload Playwright report
         if: always()
@@ -171,3 +248,46 @@ jobs:
           name: playwright-report
           path: src/frontend-app/playwright-report
           if-no-files-found: ignore
+
+  # ---------------------------------------------------------------- promote (CD hand-off)
+  # Only after every test passed on main: copy the tested images by digest to Artifact Registry. Then
+  # `just deploy-api <sha>` / `just deploy-frontend <sha>` / `just deploy-nightly <sha>` deploy exactly that artifact.
+  promote:
+    name: Promote tested images to Artifact Registry
+    needs: [build, test, test-ml-workflow, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      HAS_GCP: ${{ secrets.GCP_SA_KEY != '' }}
+      GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+      GCP_REGION: ${{ vars.GCP_REGION }}
+      GAR_REPO: ${{ vars.GAR_REPO }}
+    steps:
+      - name: Skip without GCP credentials
+        if: env.HAS_GCP != 'true'
+        run: echo "::notice::GCP_SA_KEY not set - images stay in GHCR; run scripts/promote_images.sh by hand"
+
+      - uses: actions/checkout@v4
+        if: env.HAS_GCP == 'true'
+
+      - uses: google-github-actions/auth@v2
+        if: env.HAS_GCP == 'true'
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        if: env.HAS_GCP == 'true'
+
+      # crane copies a manifest between registries without pulling / rebuilding, so the digest stays the same;
+      # setup-crane also logs crane in to ghcr.io with GITHUB_TOKEN
+      - uses: imjasonh/setup-crane@v0.4
+        if: env.HAS_GCP == 'true'
+
+      - name: Copy GHCR -> Artifact Registry (same digest)
+        if: env.HAS_GCP == 'true'
+        run: |
+          gcloud auth configure-docker "${GCP_REGION:-us-east1}-docker.pkg.dev" --quiet
+          GHCR_OWNER="${{ github.repository_owner }}" bash scripts/promote_images.sh "$(git rev-parse --short=7 HEAD)"
