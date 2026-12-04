@@ -9,7 +9,7 @@ import { useChat } from "./useChat.js";
 
 const TOOL_LABEL = {
   get_trends: () => "Checking the current trend ranking",
-  get_topic: (a) => `Opening topic ${a.topic_id}`,
+  get_topic: () => "Opening the topic",
   search_posts: (a) => `Searching all posts for “${a.query}”`,
   search_papers: (a) => `Searching papers for “${a.query}”`,
 };
