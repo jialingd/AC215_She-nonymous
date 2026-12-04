@@ -63,6 +63,11 @@ jobs:
           npx eslint .
           npm run test:unit   # Vitest: frontend unit tests (src/**/*.test.js)
 
+      # the pre-commit hooks (.pre-commit-config.yaml) on every file: catches commits made without
+      # `pre-commit install` or with --no-verify, and keeps the hooks and CI from drifting apart
+      - name: pre-commit (all files)
+        run: uvx pre-commit run --all-files --show-diff-on-failure
+
   # ---------------------------------------------------------------- build (once) + push
   build:
     name: Build + push image (${{ matrix.service }})
