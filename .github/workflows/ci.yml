@@ -1,20 +1,22 @@
-# ResearchPulse CI: on every push and pull request
+# ResearchPulse CI/CD: on every pull request, and on pushes to main / milestone*
 #
 #   lint ──┬── build (one job per image: docker compose build, then push to GHCR as :<git sha>)
-#          │     └── e2e   (pulls the api + frontend images that build just pushed, Playwright in Chromium)
-#          ├── test  (one job per container: unit + integration + system tests, coverage report)
+#          │     ├── e2e              (pulls the api + frontend images build pushed, Playwright in Chromium)
+#          │     └── api-integration  (the api image on the test snapshot, tests/test_live_api.py over HTTP)
+#          ├── test  (one job per container: unit + integration + system tests, coverage report;
+#          │          api + rp_common must reach 70 %)
 #          └── test-ml-workflow
-#   promote (push to main only, all of the above green): copy the SAME images (same digest) from GHCR to
-#           Artifact Registry with scripts/promote_images.sh. Nothing is rebuilt after the tests.
+#   main only, all of the above green:
+#     promote  copy the SAME images (same digest) from GHCR to Artifact Registry (scripts/promote_images.sh)
+#     deploy   roll them out to the GKE cluster by digest, smoke test, automatic rollback (scripts/deploy_k8s.sh)
 #
 # Build once: an image is built in exactly one place (job build), tagged with the commit sha, and that artifact is
-# what e2e tests and what promote hands to Cloud Run / Vertex AI. `just push-images` (local rebuild) is only a
-# fallback now.
+# what e2e and api-integration test, what promote copies and what deploy runs on Kubernetes.
 #
-# Secrets: build / e2e only need the automatic GITHUB_TOKEN (GHCR). Optional, for the api model bake-in and promote:
-#   secret   GCP_SA_KEY                       service-account key JSON (bucket read + Artifact Registry write)
-#   vars     GCP_PROJECT, GCP_REGION, GAR_REPO, DATA_BUCKET
-# Without GCP_SA_KEY everything else still runs; promote is skipped with a notice.
+# GCP access without any key: Workload Identity Federation (created by src/deployment, Pulumi). Repository
+# variables (Settings -> Secrets and variables -> Actions -> Variables), values from `pulumi stack output`:
+#   GCP_WIF_PROVIDER, GCP_DEPLOY_SA, GCP_PROJECT, GCP_REGION, GAR_REPO, DATA_BUCKET
+# Without GCP_WIF_PROVIDER, lint / build / tests still run; the api model bake-in, promote and deploy are skipped.
 name: CI
 
 # push only on the long-lived branches: a feature branch with an open PR then runs CI once (pull_request), not twice
@@ -28,7 +30,7 @@ on:
 # a new push to the same branch cancels the run that is still going
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}   # never cut a deploy on main in half
 
 permissions:
   contents: read
@@ -76,12 +78,13 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write   # OIDC token for Workload Identity Federation (api model bake-in)
     strategy:
       fail-fast: false
       matrix:
         service: [ingestion, preprocessing, topic_model, trends, rag, api, frontend, embedding_tuner]
     env:
-      HAS_GCP: ${{ secrets.GCP_SA_KEY != '' }}
+      USE_GCP: ${{ matrix.service == 'api' && vars.GCP_WIF_PROVIDER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
       DATA_BUCKET: ${{ vars.DATA_BUCKET }}
     steps:
       - uses: actions/checkout@v4
@@ -91,18 +94,20 @@ jobs:
         run: cp .env.example .env && mkdir -p data/logs secrets
 
       # api only: bake the fine-tuned query encoder into the image, as push_images.sh does, so the image that is
-      # tested is complete. Needs bucket read access; without GCP_SA_KEY the api pulls the model on first use.
+      # tested is complete. Needs bucket read access (deployer account via Workload Identity Federation); without it
+      # the api pulls the model on first use.
       - name: GCP auth (api model bake-in)
-        if: matrix.service == 'api' && env.HAS_GCP == 'true'
+        if: env.USE_GCP == 'true'
         uses: google-github-actions/auth@v2
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
       - uses: astral-sh/setup-uv@v5
-        if: matrix.service == 'api' && env.HAS_GCP == 'true'
+        if: env.USE_GCP == 'true'
         with:
           python-version: "3.12"
       - name: Stage the rag query encoder into the api build context
-        if: matrix.service == 'api' && env.HAS_GCP == 'true'
+        if: env.USE_GCP == 'true'
         run: uv run --locked --project src/rag-indexer python scripts/stage_models.py
 
       - name: docker compose build
@@ -144,8 +149,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # api: the coverage gate (>= 50 %) applies here
-          - { service: api,             dir: src/api-service,     cov: api,           min: 50 }
+          # api + the shared library rp_common ("API and backend code"): the 70 % gate applies here
+          - { service: api,             dir: src/api-service,     cov: "api --cov=rp_common", min: 70 }
           - { service: ingestion,       dir: src/data-collector,  cov: ingestion,     min: 0 }
           - { service: preprocessing,   dir: src/data-processor,  cov: preprocessing, min: 0 }
           - { service: topic_model,     dir: src/model-training,  cov: topic_model,   min: 0 }
@@ -257,45 +262,135 @@ jobs:
           path: src/frontend-app/playwright-report
           if-no-files-found: ignore
 
-  # ---------------------------------------------------------------- promote (CD hand-off)
-  # Only after every test passed on main: copy the tested images by digest to Artifact Registry. Then
-  # `just deploy-api <sha>` / `just deploy-frontend <sha>` / `just deploy-nightly <sha>` deploy exactly that artifact.
-  promote:
-    name: Promote tested images to Artifact Registry
-    needs: [build, test, test-ml-workflow, e2e]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  # ---------------------------------------------------------------- api integration
+  # Integration tests across the EXPOSED api on every pull request: the api image that build pushed serves the test
+  # snapshot, tests/test_live_api.py calls every public endpoint over HTTP (status codes, validation, shapes).
+  api-integration:
+    name: API integration (api image, HTTP)
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "src/**/uv.lock"
+
+      - name: Log in to GHCR
+        if: env.PUSH_IMAGES == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: api container + tests/test_live_api.py
+        run: |
+          if [ "$PUSH_IMAGES" = "true" ]; then
+            OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+            export API_IMAGE="ghcr.io/$OWNER/researchpulse-api:${{ github.sha }}"
+          fi
+          bash scripts/api_integration.sh
+
+      - name: Upload integration test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-api-integration
+          path: src/api-service/junit-integration.xml
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------- promote (CD hand-off)
+  # Only after every test passed on main: copy the tested images by digest to Artifact Registry (Cloud Run,
+  # Vertex AI and GKE all pull from there; `just deploy-api <sha>` still deploys the same artifact to Cloud Run).
+  promote:
+    name: Promote tested images to Artifact Registry
+    needs: [build, test, test-ml-workflow, e2e, api-integration]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GCP_WIF_PROVIDER != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
     env:
-      HAS_GCP: ${{ secrets.GCP_SA_KEY != '' }}
       GCP_PROJECT: ${{ vars.GCP_PROJECT }}
       GCP_REGION: ${{ vars.GCP_REGION }}
       GAR_REPO: ${{ vars.GAR_REPO }}
     steps:
-      - name: Skip without GCP credentials
-        if: env.HAS_GCP != 'true'
-        run: echo "::notice::GCP_SA_KEY not set - images stay in GHCR; run scripts/promote_images.sh by hand"
-
       - uses: actions/checkout@v4
-        if: env.HAS_GCP == 'true'
 
       - uses: google-github-actions/auth@v2
-        if: env.HAS_GCP == 'true'
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
 
       - uses: google-github-actions/setup-gcloud@v2
-        if: env.HAS_GCP == 'true'
 
       # crane copies a manifest between registries without pulling / rebuilding, so the digest stays the same;
       # setup-crane also logs crane in to ghcr.io with GITHUB_TOKEN
       - uses: imjasonh/setup-crane@v0.4
-        if: env.HAS_GCP == 'true'
 
       - name: Copy GHCR -> Artifact Registry (same digest)
-        if: env.HAS_GCP == 'true'
         run: |
           gcloud auth configure-docker "${GCP_REGION:-us-east1}-docker.pkg.dev" --quiet
           GHCR_OWNER="${{ github.repository_owner }}" bash scripts/promote_images.sh "$(git rev-parse --short=7 HEAD)"
+
+  # ---------------------------------------------------------------- deploy (CD)
+  # Every merge to main: the promoted images roll out to GKE by digest, then a smoke test against the api and the
+  # public app URL; on failure scripts/deploy_k8s.sh puts the previous images back and the job fails.
+  deploy:
+    name: Deploy to GKE
+    needs: promote
+    runs-on: ubuntu-latest
+    concurrency: {group: deploy-gke, cancel-in-progress: false}   # one rollout at a time
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.app_url }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+      GCP_REGION: ${{ vars.GCP_REGION }}
+      GAR_REPO: ${{ vars.GAR_REPO }}
+      DATA_BUCKET: ${{ vars.DATA_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      # kubeconfig for the cluster (with the auth plugin), so deploy_k8s.sh skips get-credentials
+      - uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: researchpulse
+          location: ${{ vars.GCP_REGION }}
+
+      - uses: imjasonh/setup-crane@v0.4
+
+      - name: kubectl apply + rollout + smoke test (rollback on failure)
+        id: deploy
+        run: |
+          set -o pipefail
+          gcloud auth configure-docker "${GCP_REGION:-us-east1}-docker.pkg.dev" --quiet
+          SKIP_GET_CREDENTIALS=1 bash scripts/deploy_k8s.sh "$(git rev-parse --short=7 HEAD)" | tee deploy.log
+          echo "app_url=$(grep -o 'deployed: http://[^ ]*' deploy.log | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          {
+            echo "### GKE deployment"
+            echo '```'
+            kubectl -n researchpulse get deployments,pods,services -o wide 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
