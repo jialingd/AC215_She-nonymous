@@ -1,0 +1,53 @@
+# frontend: the React app served by nginx, which proxies /api, /docs and /health to the api Service.
+# ${...} are filled in by scripts/deploy_k8s.sh (envsubst); do not kubectl apply this file directly.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: researchpulse
+  labels: {app: frontend, app.kubernetes.io/part-of: researchpulse}
+spec:
+  # no `replicas:` on purpose (see api.yaml): manual scaling survives a redeploy
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {app: frontend}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  template:
+    metadata:
+      labels: {app: frontend}
+    spec:
+      containers:
+        - name: frontend
+          image: ${FRONTEND_IMAGE}
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - {name: PORT, value: "8080"}
+            # nginx.conf.template renders this at start-up: the in-cluster DNS name of the api Service
+            - {name: API_UPSTREAM, value: "http://api.researchpulse.svc.cluster.local:8000"}
+          resources:                 # static files + reverse proxy; Autopilot's minimum per pod
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: 250m, memory: 512Mi}
+          # "/" is served by nginx itself, so the frontend is ready even while the api is still starting
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 30
+---
+# the public entry point: a regional TCP load balancer on the static IP reserved by Pulumi
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: researchpulse
+  labels: {app: frontend}
+spec:
+  type: LoadBalancer
+  loadBalancerIP: ${FRONTEND_IP}
+  selector: {app: frontend}
+  ports:
+    - {name: http, port: 80, targetPort: http}

@@ -1,0 +1,7 @@
+name: researchpulse-infra
+description: ResearchPulse on GCP (MS5) - GKE Autopilot cluster, static IP, Workload Identity for the api and for GitHub Actions
+runtime:
+  name: python
+  options:
+    toolchain: pip
+    virtualenv: venv
