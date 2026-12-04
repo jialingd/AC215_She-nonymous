@@ -1,0 +1,50 @@
+# Pre-commit hooks: the same checks as CI (job lint), run on `git commit` so problems never reach a push.
+#
+#   uv tool install pre-commit      # once per machine (or: pipx install pre-commit / brew install pre-commit)
+#   pre-commit install              # once per clone: installs .git/hooks/pre-commit
+#   pre-commit run --all-files      # run every hook on the whole repo (CI does exactly this)
+#   git commit --no-verify          # emergency skip; CI still runs the hooks
+#
+# Hooks only check staged files, so a commit stays fast. ESLint needs `npm install` in src/frontend-app once.
+repos:
+  # ruff: same version and rules (ruff.toml) as `just lint` and CI
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.4
+    hooks:
+      - id: ruff
+
+  # cheap safety checks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-merge-conflict       # leftover <<<<<<< markers
+      - id: detect-private-key         # e.g. a service-account key pasted into a file
+      - id: check-added-large-files    # data or models belong in the bucket, not in git
+        args: [--maxkb=2000]
+        exclude: ^(demo|data)/
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-toml
+      - id: check-json
+        exclude: ^src/frontend-app/(package-lock\.json|tsconfig.*\.json)$
+
+  - repo: local
+    hooks:
+      # ESLint with src/frontend-app/eslint.config.mjs (same as `just lint`)
+      - id: eslint
+        name: eslint (frontend)
+        language: system
+        entry: bash -c 'cd src/frontend-app && npx --no-install eslint .'
+        files: ^src/frontend-app/.*\.(js|jsx|mjs)$
+        pass_filenames: false
+
+      # the Dockerfiles run `uv sync --locked`, which fails the image build on a stale lock: catch it at commit time
+      # (fix: just lock, then commit the uv.lock files)
+      - id: uv-lock-check
+        name: uv.lock up to date
+        language: system
+        entry: >-
+          bash -c 'for d in src/data-collector src/data-processor src/model-training src/trend-scoring
+          src/rag-indexer src/api-service src/embedding-tuner; do (cd "$d" && uv lock --check -q) || exit 1; done'
+        files: (^|/)(pyproject\.toml|uv\.lock)$
+        pass_filenames: false
