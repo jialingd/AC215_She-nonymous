@@ -158,8 +158,8 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
   - [ ] run it automatically after `trends` + `rag`: a step in `src/ml-workflow/pipeline.py` (api image, as
         `trainer-sa`, Gemini project in the environment) or a Cloud Run Job in the nightly workflow; until then
         `just precompute-explanations` by hand after a pipeline run.
-  - [ ] `just precompute-explanations` was not run in Docker yet (written and unit-tested only); check it once on
-        the VM, and one real run against Gemini (cost and time for 50 topics).
+  - [x] `just precompute-explanations` run in Docker against Gemini (2026-12-03): 50 of 50 topics in about 6.5 min,
+        0 LLM failures, pushed to `explanations/20261201T033143Z-8e337e/`. Cost not measured.
   - [ ] the assistant's answers about a topic (`api/chat.py`) still call the LLM every time.
 
 - [x] **Serve the fine-tuned retrieval encoder** (MS3 result: keyword recall@1 0.689 -> 0.778, `docs/experiments.md`
