@@ -152,6 +152,16 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 
 ## Later (MS4+), not in the MS3 blocks
 
+- [~] **Precomputed explanations** (Bernice, 2026-12-01): `python -m api.precompute` writes
+      `explanations/<trends sid>/explanations.json` for the top 50 topics, `/explain` serves it (`precomputed: true`)
+      and caches live answers in memory; tests in `src/api-service/tests/test_precompute.py`. Still open:
+  - [ ] run it automatically after `trends` + `rag`: a step in `src/ml-workflow/pipeline.py` (api image, as
+        `trainer-sa`, Gemini project in the environment) or a Cloud Run Job in the nightly workflow; until then
+        `just precompute-explanations` by hand after a pipeline run.
+  - [ ] `just precompute-explanations` was not run in Docker yet (written and unit-tested only); check it once on
+        the VM, and one real run against Gemini (cost and time for 50 topics).
+  - [ ] the assistant's answers about a topic (`api/chat.py`) still call the LLM every time.
+
 - [x] **Serve the fine-tuned retrieval encoder** (MS3 result: keyword recall@1 0.689 -> 0.778, `docs/experiments.md`
       Experiment 4; ~1 day): (1) embedding-tuner exports `models/embedding/<sid>/onnx/` with `optimum`; (2)
       `rp_common.embeddings.Embedder` gets a "local fastembed model pulled from the bucket" branch, used by rag and api

@@ -194,6 +194,20 @@ trends:
     min_semantic: 0.35       # "similar meaning" (centered cosine of the topic centroids)
     min_correlation: 0.3     # "moves together" / "leads" / "follows"
 
+explanations:
+  # `python -m api.precompute` (just precompute-explanations), after trends and rag: the "why is it rising" answer of
+  # the top topics is generated once per snapshot and stored in explanations/<trends sid>/, so the api does not call
+  # Gemini on every click. Topics outside the top_n are generated on their first request and cached in memory.
+  top_n: 50          # the dashboard lists 50 topics (/api/trends?limit=50)
+  k: 4               # evidence papers per answer; must be what the frontend asks for (/explain?k=4)
+  # /explain (live and precomputed): if the best retrieved paper is less similar than this, the papers are not
+  # used and the explanation is written from the topic's own posts instead (evidence_type: topic_posts).
+  # Run of 2026-12-02 on 50 topics: on-topic papers from 0.41 up (median 0.50); 0.35-0.38 were still off topic
+  # ("ai bubble" -> a market simulation paper), 0.24-0.28 unrelated. Re-check when the rag encoder changes.
+  min_similarity: 0.4
+  retries: 1         # per topic; a topic that still fails is not stored (the api tries it live)
+  delay_seconds: 0.5 # pause between topics
+
 rag:
   # Knowledge base for evidence-grounded explanations = research PAPERS (not the daily trend data):
   # conference papers (NeurIPS / ICML / ICLR) imported manually as files. The arXiv papers collected by the

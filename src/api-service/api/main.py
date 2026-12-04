@@ -5,14 +5,16 @@ Serves the pipeline outputs to the frontend:
   GET  /api/meta                     data versions (snapshot ids + manifests summary) + data freshness (monitoring)
   GET  /api/trends?limit=10          Screen 1: ranked emerging-topic cards (the LSTM's batch predictions)
   GET  /api/topics/{topic_id}        Screen 2: topic detail (growth curve, posts, papers)
-  GET  /api/topics/{topic_id}/explain  evidence-grounded explanation (RAG retrieval + Gemini, template fallback)
+  GET  /api/topics/{topic_id}/explain  evidence-grounded explanation (RAG retrieval + Gemini, template fallback);
+                                     served from explanations/<sid>/ when the pipeline precomputed it
   GET  /api/search?q=...&k=5         RAG retrieval from the paper knowledge base
   GET/POST/DELETE /api/watchlist     Screen 3: researcher watchlist (in-memory; writes are off on the public URL)
 
 Design points the code below explains in place:
   * Predictions are batch: the pipeline writes trends.json, the api only serves it. Nothing is trained or scored
     per request; the only live model call is Gemini in /explain, and the retriever embeds the query (MiniLM; since
-    MS5 the fine-tuned model the rag manifest names, see query_encoder()).
+    MS5 the fine-tuned model the rag manifest names, see query_encoder()). /explain itself is batch too when
+    `python -m api.precompute` ran for the snapshot: the answer is read from a file (precomputed_explanations()).
   * Data arrives through the shared GCS bucket, never through a redeploy: with DATA_BUCKET set the api re-reads
     each stage's LATEST pointer at most once a minute (latest()) and lru_cache(maxsize=1) keyed by snapshot id
     swaps the data in memory (_load / _retriever).
@@ -27,6 +29,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 from functools import lru_cache
 
@@ -112,12 +115,37 @@ def _load(snapshot_id: str) -> dict:
                 "warehouse/posts.parquet")
     trends = json.loads((DATA_ROOT / "trends" / snapshot_id / "trends.json").read_text())
     topics = {t["topic_id"]: t for t in json.loads((DATA_ROOT / "topics" / snapshot_id / "topics.json").read_text())}
+    for t in list(topics.values()) + list(trends.get("topics", [])):  # trends.json repeats label + keywords
+        clean_topic_words(t)
     daily = pd.read_parquet(DATA_ROOT / "trends" / snapshot_id / "topic_daily.parquet")
     posts = pd.read_parquet(DATA_ROOT / "warehouse" / "posts.parquet").merge(
         pd.read_parquet(DATA_ROOT / "topics" / snapshot_id / "doc_topics.parquet"), on="post_id")
     related = _read_related(snapshot_id)  # None for snapshots made before related.json
     log.info("loaded snapshot %s: %d topics, %d posts", snapshot_id, len(topics), len(posts))
     return {"trends": trends, "topics": topics, "daily": daily, "posts": posts, "related": related}
+
+
+def is_url_debris(keyword: str) -> bool:
+    """True for a topic keyword that is the remains of a link, e.g. "httpswwwthevergecomaiartificialintelligence..."
+    or "carmackstatus2032460578669691171". BERTopic removes punctuation before counting words, so a url in a post
+    used to collapse into one long "word" that could win the c-TF-IDF ranking (fixed in topic_model for new
+    snapshots; this keeps the snapshots that already exist readable)."""
+    return any(len(w) > 22 or w.startswith(("http", "www")) or re.search(r"\d{6,}", w) for w in keyword.split())
+
+
+def clean_topic_words(t: dict) -> None:
+    """Drop url debris from a topic's keywords and, if the label contained any, rebuild it from the first three
+    keywords that are left (the label is "kw1 / kw2 / kw3" by construction). Edits `t` in place."""
+    kws = t.get("keywords")
+    if not isinstance(kws, list) or not any(is_url_debris(k) for k in kws):
+        return
+    kept = [k for k in kws if not is_url_debris(k)]
+    if not kept:
+        return
+    t["keywords"] = kept
+    label = t.get("label") or ""
+    if any(is_url_debris(part) for part in label.split(" / ")):
+        t["label"] = " / ".join(kept[:3])
 
 
 def _read_related(snapshot_id: str) -> dict | None:
@@ -244,7 +272,10 @@ def retrieve(q: str, k: int = 5, topic_id: int | None = None) -> list[dict]:
 
 
 def post_card(r) -> dict:
+    # title: the clean headline (for HN the story title; `text` is title + Ask/Show text + the linked urls)
+    title = getattr(r, "title", None)
     return {"post_id": r.post_id, "platform": r.platform, "community": r.community,
+            "title": title if isinstance(title, str) and title else None,
             "created_at": r.created_at.isoformat(), "text": r.text[:400], "score": int(r.score),
             "num_comments": int(r.num_comments), "url": r.url}
 
@@ -425,11 +456,77 @@ def generate(prompt: str, model: str, backend: str) -> str:
     return r.json()["candidates"][0]["content"]["parts"][0]["text"]
 
 
+# --------------------------------------------------------------------------- explanations: precomputed + cached
+# Between two pipeline runs a topic's explanation cannot change: the trend numbers, the retrieved papers and so the
+# prompt are the same. So it is generated once per snapshot instead of once per click:
+#   1. precomputed  `python -m api.precompute` (api/precompute.py, run after trends + rag) writes
+#                   explanations/<trends sid>/explanations.json for the top topics; the api reads it from the bucket.
+#   2. live cache   a topic that was not precomputed is generated on its first request and kept in memory
+#                   (per instance, lost when Cloud Run scales to zero).
+# Both are tied to (trends snapshot, rag snapshot): a new run of either stage invalidates them.
+EXPLAIN_STAGE = "explanations"
+_PRECOMPUTED: dict = {"key": None, "doc": None, "checked": 0.0}
+_LIVE_EXPLAIN: dict = {"key": None, "answers": {}}
+
+
+def reset_explain_caches() -> None:
+    _PRECOMPUTED.update(key=None, doc=None, checked=0.0)
+    _LIVE_EXPLAIN.update(key=None, answers={})
+
+
+def precomputed_explanations(trends_sid: str, rag_sid: str) -> dict | None:
+    """explanations/<trends sid>/explanations.json, or None if it does not exist or was made for another rag
+    snapshot (then its evidence is not what retrieval returns now). A missing file is looked for again at most
+    once a minute: the precompute step finishes some minutes after trends/LATEST moves."""
+    key, c = (trends_sid, rag_sid), _PRECOMPUTED
+    if c["key"] == key and (c["doc"] is not None or time.time() - c["checked"] < 60):
+        return c["doc"]
+    rel = f"{EXPLAIN_STAGE}/{trends_sid}/explanations.json"
+    try:
+        remote.pull(rel)
+    except Exception as e:  # noqa: BLE001 - bucket unreachable: answer live
+        log.warning("could not pull %s (%s) -> explanations are generated live", rel, e)
+    doc, path = None, DATA_ROOT / rel
+    if path.exists():
+        try:
+            doc = json.loads(path.read_text())
+        except ValueError as e:
+            log.warning("%s is not valid JSON (%s) -> explanations are generated live", rel, e)
+        if doc is not None and doc.get("rag_snapshot") != rag_sid:
+            log.info("%s was made for rag snapshot %s, current is %s -> not used", rel, doc.get("rag_snapshot"), rag_sid)
+            doc = None
+        elif doc is not None:
+            log.info("precomputed explanations for %s: %d topics", trends_sid, len(doc.get("topics", {})))
+    c.update(key=key, doc=doc, checked=time.time())
+    return doc
+
+
 @app.get("/api/topics/{topic_id}/explain")
 def explain(topic_id: int, k: int = 5):
+    """Precomputed answer if there is one for this topic and k, else the cached live answer, else generate it now.
+    `precomputed` and `generated_at` say which one the caller got."""
     d = data()
     if topic_id not in d["topics"]:
         raise HTTPException(404, "unknown topic")
+    key = (latest("trends"), latest("rag"))
+    doc = precomputed_explanations(*key)
+    if doc and doc.get("k") == k and str(topic_id) in doc.get("topics", {}):
+        return {**doc["topics"][str(topic_id)], "precomputed": True, "generated_at": doc.get("created_at")}
+    if _LIVE_EXPLAIN["key"] != key:
+        _LIVE_EXPLAIN.update(key=key, answers={})
+    cached = _LIVE_EXPLAIN["answers"].get((topic_id, k))
+    if cached:
+        return cached
+    out = {**explain_live(d, topic_id, k), "precomputed": False,
+           "generated_at": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds")}
+    if out.get("llm"):  # only a real LLM answer is kept: a template or an error is tried again next time
+        _LIVE_EXPLAIN["answers"][(topic_id, k)] = out
+    return out
+
+
+def explain_live(d: dict, topic_id: int, k: int = 5) -> dict:
+    """Retrieve the evidence and ask Gemini now (used by /explain for a topic that is not precomputed, and by
+    api/precompute.py to build the precomputed file with exactly the same code)."""
     meta = d["topics"][topic_id]
     trend = next((t for t in d["trends"]["topics"] if t["topic_id"] == topic_id), {})
     # retrieval query built from the topic's top-5 c-TF-IDF keywords
@@ -452,10 +549,16 @@ def explain(topic_id: int, k: int = 5):
     if backend is None:
         return {"topic_id": topic_id, "query": query, "explanation": "[LLM not configured - placeholder] " + template,
                 "llm": None, "evidence": evidence}
-    if not evidence:
-        return {"topic_id": topic_id, "query": query, "llm": None, "evidence": [],
-                "explanation": "No papers in the knowledge base yet (add files to data/kb/raw/), so there is no "
-                               "evidence to ground an explanation."}
+    # Retrieval always returns its k nearest papers, also for a topic the knowledge base does not cover (it holds
+    # NeurIPS / ICML / ICLR papers only). First real run (2026-12-02): topic "wireless / channel / csi" got papers
+    # about spatial-frequency channels in vision models (similarity 0.24-0.28) and the LLM wrote a fluent answer
+    # about the wrong subject; "trump signs / executive order" and "ai bubble" have no paper at all. When the best
+    # paper is below `explanations.min_similarity` (or there is none), the explanation is grounded on the topic's
+    # own posts instead (explain_from_posts): what is being discussed, with the posts as the evidence.
+    best = max((float(e.get("similarity", 1.0)) for e in evidence), default=None)
+    min_sim = float((load_config().get("explanations") or {}).get("min_similarity", 0.4))
+    if best is None or best < min_sim:
+        return explain_from_posts(d, topic_id, meta, trend, query, k, backend, template, best)
     prompt = (
         # grounding: the model may only use the retrieved papers and must cite them as [n] (numbered like `evidence`)
         "You explain emerging AI/ML research trends. Using ONLY the evidence papers, write 3-4 sentences: "
@@ -473,7 +576,53 @@ def explain(topic_id: int, k: int = 5):
         log.warning("LLM explanation failed (%s: %s) -> template answer", type(e).__name__, e)
         return {"topic_id": topic_id, "query": query, "explanation": "[LLM unavailable - placeholder] " + template,
                 "llm": None, "llm_error": type(e).__name__, "evidence": evidence}
-    return {"topic_id": topic_id, "query": query, "explanation": text, "llm": model, "evidence": evidence}
+    return {"topic_id": topic_id, "query": query, "explanation": text, "llm": model, "evidence": evidence,
+            "evidence_type": "papers"}
+
+
+def topic_posts_for_explanation(d: dict, topic_id: int, k: int, recent_days: int = 90) -> list[dict]:
+    """Up to k posts of the topic itself to ground an explanation on: first the most upvoted discussion posts (HN,
+    Hugging Face articles) of the last `recent_days` days of data, then the newest papers of the topic. Cards have
+    the same fields as every post in the api (post_card)."""
+    posts = d["posts"][d["posts"]["topic_id"] == topic_id]
+    if posts.empty:
+        return []
+    recent = posts[posts["created_at"] > posts["created_at"].max() - pd.Timedelta(days=recent_days)]
+    talk = recent[recent["platform"].isin(("hn", "hf_article"))].sort_values("score", ascending=False).head(k)
+    rest = posts[~posts["post_id"].isin(talk["post_id"])].sort_values("created_at", ascending=False).head(k - len(talk))
+    return [post_card(r) for r in pd.concat([talk, rest]).itertuples()]
+
+
+def explain_from_posts(d: dict, topic_id: int, meta: dict, trend: dict, query: str, k: int, backend: str,
+                       template: str, best: float | None) -> dict:
+    """The explanation for a topic the paper knowledge base does not cover: what the topic's own posts are about.
+    `evidence` is then those posts (`evidence_type: "topic_posts"`), and `low_similarity` says how far the best
+    paper was (None = the knowledge base returned nothing). HN posts are titles only, so the prompt asks for what
+    is being discussed, not for details the titles do not contain."""
+    out = {"topic_id": topic_id, "query": query, "evidence_type": "topic_posts",
+           "low_similarity": None if best is None else round(best, 4)}
+    cards = topic_posts_for_explanation(d, topic_id, k)
+    if not cards:
+        return {**out, "llm": None, "evidence": [],
+                "explanation": "No papers in the knowledge base yet (add files to data/kb/raw/) and no posts for "
+                               "this topic, so there is no evidence to ground an explanation."}
+    prompt = (
+        "You explain what an online AI/ML community is discussing. Using ONLY the posts below (Hacker News story "
+        "titles with their points, Hugging Face articles, arXiv papers of one topic), write 3-4 sentences: what "
+        "the topic is about and why it is getting attention now. Do not add facts that are not in the posts. "
+        "Cite posts as [1], [2].\n\n"
+        f"Topic keywords: {', '.join(meta['keywords'])}\nTrend stats: {json.dumps({x: trend.get(x) for x in ('volume_7d', 'growth_wow', 'unique_authors_7d', 'cross_platform')})}\n\n"
+        + "\n".join(f"[{i + 1}] ({c['platform']} {c['created_at'][:10]}, {c['score']} points) {c['text'][:300]}"
+                    for i, c in enumerate(cards))
+    )
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
+    try:
+        text = generate(prompt, model, backend)
+    except Exception as e:  # noqa: BLE001 - same policy as the paper path: the page still renders
+        log.warning("LLM explanation from posts failed (%s: %s) -> template answer", type(e).__name__, e)
+        return {**out, "explanation": "[LLM unavailable - placeholder] " + template, "llm": None,
+                "llm_error": type(e).__name__, "evidence": cards}
+    return {**out, "explanation": text, "llm": model, "evidence": cards}
 
 
 @app.get("/api/search")
