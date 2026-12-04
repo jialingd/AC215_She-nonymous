@@ -1,0 +1,79 @@
+# api: FastAPI backend (same image as Cloud Run and docker compose; only the environment differs).
+# ${...} are filled in by scripts/deploy_k8s.sh (envsubst); do not kubectl apply this file directly.
+#
+# Kubernetes service account "api" -> Google service account ${API_GSA} through Workload Identity: the pods read the
+# bucket and call Gemini with short-lived tokens, no key file anywhere (created by src/deployment/__main__.py).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api
+  namespace: researchpulse
+  annotations:
+    iam.gke.io/gcp-service-account: ${API_GSA}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: researchpulse
+  labels: {app: api, app.kubernetes.io/part-of: researchpulse}
+spec:
+  # no `replicas:` on purpose: a new deploy keeps the current count, so `kubectl scale` (scaling demo) is not
+  # undone by the next merge. The first deploy starts 1 replica.
+  revisionHistoryLimit: 5            # kubectl rollout undo can go back this far
+  selector:
+    matchLabels: {app: api}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}   # the old pod serves until the new one is ready
+  template:
+    metadata:
+      labels: {app: api}
+    spec:
+      serviceAccountName: api
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: api
+          image: ${API_IMAGE}        # pinned by digest: the exact image CI tested
+          ports:
+            - {name: http, containerPort: 8000}
+          env:
+            - {name: PORT, value: "8000"}
+            - {name: DATA_BUCKET, value: "${DATA_BUCKET}"}
+            - {name: GOOGLE_CLOUD_PROJECT, value: "${GCP_PROJECT}"}   # /explain + assistant: Gemini on Vertex AI
+            - {name: GOOGLE_CLOUD_LOCATION, value: "${GOOGLE_CLOUD_LOCATION}"}
+            - {name: GEMINI_MODEL, value: "${GEMINI_MODEL}"}
+            - {name: LOG_FORMAT, value: json}                       # Cloud Logging parses severity / httpRequest
+          # Same size as on Cloud Run: the warehouse, the paper index and MiniLM are held in memory; the snapshot is
+          # downloaded to the container's disk (/app/data), hence the ephemeral storage. Autopilot bills requests.
+          resources:
+            requests: {cpu: "2", memory: 4Gi, ephemeral-storage: 8Gi}
+            limits: {cpu: "2", memory: 4Gi, ephemeral-storage: 8Gi}
+          # A new pod first downloads the latest snapshot from the bucket (10-60 s): up to 5 min to start.
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+---
+# internal only: the frontend's nginx proxies /api, /docs, /health to it (no public IP for the api itself)
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: researchpulse
+  labels: {app: api}
+spec:
+  type: ClusterIP
+  selector: {app: api}
+  ports:
+    - {name: http, port: 8000, targetPort: http}

@@ -1,0 +1,7 @@
+# Everything of the app lives in one namespace (kubectl -n researchpulse ...).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: researchpulse
+  labels:
+    app.kubernetes.io/part-of: researchpulse
