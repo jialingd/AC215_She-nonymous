@@ -4,7 +4,7 @@ Complements [README.md](README.md) (cluster, CI/CD). Two additions:
 
 | What | Where | How it works |
 |---|---|---|
-| Autoscaling | `k8s/hpa.yaml` | a HorizontalPodAutoscaler per Deployment, target 60 % of the pod's CPU request: frontend 1–4 pods, api 1–3 pods (each api pod is 2 vCPU / 4 GiB). GKE Autopilot adds and removes the machines for the pods. Scale-down waits 2 min (frontend) / 5 min (api, a new pod first downloads the snapshot). |
+| Autoscaling | `k8s/hpa.yaml` | a HorizontalPodAutoscaler per Deployment, target 40 % of the pod's CPU request (one uvicorn process tops out at ~50 % of the api's 2 vCPU): frontend 1–4 pods, api 1–3 pods (each api pod is 2 vCPU / 4 GiB). GKE Autopilot adds and removes the machines for the pods. Scale-down waits 2 min (frontend) / 5 min (api, a new pod first downloads the snapshot). |
 | HTTPS | `k8s/frontend-https.yaml`, `https_ip.py` | GKE Ingress = global external Application Load Balancer on the global static IP `researchpulse-https`, Google-managed certificate for `<ip-with-dashes>.sslip.io` (sslip.io resolves that name to the IP inside it, so no DNS zone is needed), `http://` redirected to `https://`, backend timeout 300 s for cold starts, Gemini and the streamed assistant. |
 | Scaling demo | `.github/workflows/scaling-demo.yml` | Actions → Scaling demo → Run workflow: `hey` load test on the app, HPA replicas and CPU every 15 s, autoscaler events; all in the run summary and the `scaling-demo` artifact. |
 
@@ -41,7 +41,7 @@ Cost: the global load balancer adds about $0.6 per day; extra api pods cost abou
 
 1. Merge to main (the deploy applies the HPAs), check `kubectl -n researchpulse get hpa`.
 2. Actions → Scaling demo → Run workflow (defaults: 50 clients for 300 s on `/api/trends?limit=50`, then 480 s
-   cool-down). If the api does not pass 60 % CPU, raise `concurrency` or load a heavier path such as
+   cool-down). If the api does not pass 40 % CPU, raise `concurrency` or load a heavier path such as
    `/api/posts/search?q=agents`.
 3. Evidence: the run summary (max replicas per Deployment, HPA / pod table every 15 s, events
    `SuccessfulRescale`), plus a screenshot of Cloud Console → Kubernetes Engine → Workloads during the load, saved as
