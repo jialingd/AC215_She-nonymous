@@ -1,0 +1,66 @@
+# HTTPS for the app (MS5): a global external Application Load Balancer (GKE Ingress) on the static IP
+# "researchpulse-https" (src/deployment/https_ip.py) with a Google-managed certificate for ${APP_DOMAIN}.
+# The domain is <ip with dashes>.sslip.io: a public DNS name that resolves to the IP written in it, so no DNS zone
+# is needed. http:// on that name is redirected to https://. The certificate turns Active 15-60 min after the
+# first deploy (kubectl -n researchpulse describe managedcertificate frontend-cert).
+# The plain-HTTP LoadBalancer Service "frontend" (frontend.yaml) keeps working; CI's smoke test uses it.
+# Applied by scripts/deploy_k8s.sh only when the global address exists; ${...} are filled in by envsubst.
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-web
+  namespace: researchpulse
+  labels: {app: frontend}
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}' # container-native load balancing: the LB sends traffic to the pods
+    cloud.google.com/backend-config: '{"default": "frontend-backend"}'
+spec:
+  type: ClusterIP
+  selector: {app: frontend}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: frontend-backend
+  namespace: researchpulse
+spec:
+  timeoutSec: 300 # the LB's default 30 s is too short for a cold api, a Gemini explanation or the streamed assistant
+  healthCheck:
+    type: HTTP
+    requestPath: /
+    port: 8080
+---
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: frontend-cert
+  namespace: researchpulse
+spec:
+  domains: ["${APP_DOMAIN}"]
+---
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata:
+  name: frontend-https
+  namespace: researchpulse
+spec:
+  redirectToHttps: {enabled: true}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: frontend
+  namespace: researchpulse
+  labels: {app: frontend}
+  annotations:
+    kubernetes.io/ingress.class: gce # global external Application Load Balancer
+    kubernetes.io/ingress.global-static-ip-name: researchpulse-https
+    networking.gke.io/managed-certificates: frontend-cert
+    networking.gke.io/v1beta1.FrontendConfig: frontend-https
+spec:
+  defaultBackend:
+    service:
+      name: frontend-web
+      port: {number: 80}
