@@ -1,0 +1,127 @@
+# MS5 scaling demo: a load test against the app on GKE while the HorizontalPodAutoscalers (src/deployment/k8s/hpa.yaml)
+# scale the api and the frontend up, and back down once the load is gone. Everything is recorded in the job log and
+# the run summary (evidence: replicas and CPU every 15 s, HPA events). Run it from Actions -> Scaling demo -> Run
+# workflow, after the HPAs are deployed (merge to main). Same GCP access as the deploy job: Workload Identity
+# Federation, no key.
+name: Scaling demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: load duration in seconds
+        default: "300"
+      concurrency:
+        description: concurrent clients
+        default: "50"
+      path:
+        description: URL path to load (through the frontend's nginx to the api)
+        default: "/api/trends?limit=50"
+      cooldown:
+        description: seconds to keep watching after the load (scale-down; the api waits 5 min)
+        default: "480"
+
+# never at the same time as a deploy (job deploy in ci.yml uses the same group)
+concurrency: {group: deploy-gke, cancel-in-progress: false}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  scale:
+    name: Load test + autoscaling
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NS: researchpulse
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: researchpulse
+          location: ${{ vars.GCP_REGION }}
+
+      - name: Install hey (HTTP load generator)
+        run: |
+          go install github.com/rakyll/hey@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Load test while watching the autoscalers
+        env:
+          DURATION: ${{ inputs.duration }}
+          CLIENTS: ${{ inputs.concurrency }}
+          LOAD_PATH: ${{ inputs.path }}
+          COOLDOWN: ${{ inputs.cooldown }}
+        run: |
+          set -uo pipefail
+          IP="$(kubectl -n "$NS" get service frontend -o jsonpath='{.status.loadBalancer.ingress[0].ip}')"
+          URL="http://$IP$LOAD_PATH"
+          echo "target: $URL, $CLIENTS clients for $DURATION s, then $COOLDOWN s cool-down"
+          kubectl -n "$NS" get hpa || { echo "no HPA in namespace $NS: deploy hpa.yaml first (merge to main)"; exit 1; }
+
+          # one block every 15 s: time, then per HPA "name cpu% target% replicas desired", then the pods
+          watch_loop() {
+            while true; do
+              echo "=== $(date -u +%H:%M:%S)"
+              kubectl -n "$NS" get hpa --no-headers -o custom-columns='NAME:.metadata.name,CPU:.status.currentMetrics[0].resource.current.averageUtilization,TARGET:.spec.metrics[0].resource.target.averageUtilization,REPLICAS:.status.currentReplicas,DESIRED:.status.desiredReplicas' 2>&1
+              kubectl -n "$NS" get pods --no-headers -o wide 2>&1 | awk '{print "  " $1, $2, $3}'
+              sleep 15
+            done
+          }
+          watch_loop > watch.log 2>&1 &
+          WATCH=$!
+
+          sleep 30 # baseline before the load
+          hey -z "${DURATION}s" -c "$CLIENTS" -t 60 "$URL" | tee hey.txt
+          kubectl -n "$NS" top pods 2>&1 | tee top.txt || true
+          sleep "$COOLDOWN"
+          kill "$WATCH"
+          cat watch.log
+
+          kubectl -n "$NS" describe hpa > hpa_describe.txt 2>&1
+          kubectl -n "$NS" get events --sort-by=.lastTimestamp 2>&1 \
+            | grep -E 'SuccessfulRescale|ScalingReplicaSet|Scheduled|Started' > events.txt || true
+          cat events.txt
+
+          max_replicas() { grep -E "^$1 " watch.log | awk '{print $4}' | sort -n | tail -1; }
+          {
+            echo "## Scaling demo"
+            echo "Load: \`hey -z ${DURATION}s -c $CLIENTS $URL\`, then ${COOLDOWN} s without load."
+            echo
+            echo "| Deployment | max replicas seen | replicas at the end |"
+            echo "|---|---|---|"
+            for d in frontend api; do
+              echo "| $d | $(max_replicas "$d") | $(kubectl -n "$NS" get deploy "$d" -o jsonpath='{.status.replicas}') |"
+            done
+            echo
+            echo "### hey summary"
+            echo '```'
+            sed -n '1,25p' hey.txt
+            echo '```'
+            echo "### Autoscaler events"
+            echo '```'
+            cat events.txt
+            echo '```'
+            echo "### HPA and pods every 15 s"
+            echo '```'
+            cat watch.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scaling-demo
+          path: |
+            watch.log
+            hey.txt
+            top.txt
+            hpa_describe.txt
+            events.txt
