@@ -123,3 +123,6 @@ pulumi.export("app_url", frontend_ip.address.apply(lambda ip: f"http://{ip}"))
 pulumi.export("api_service_account", api_sa.email)
 pulumi.export("GCP_WIF_PROVIDER", provider.name)
 pulumi.export("GCP_DEPLOY_SA", deployer.email)
+
+# global static IP of the HTTPS Ingress (MS5), in a module of its own: src/deployment/https_ip.py
+import https_ip  # noqa: E402, F401
