@@ -1,6 +1,6 @@
 """ResearchPulse training pipeline on Vertex AI Pipelines (KFP v2).
 
-    resolve-snapshot -> preprocessing -> topic-model -> trends
+    resolve-snapshot -> preprocessing -> topic-model -> trends -> validate
 
 Each step runs the SAME container image as `just run` (pushed by `just push-images`) through its ENTRYPOINT
 (src/<service>/docker-entrypoint.sh -> `uv run python "$@"`), called as `-m <stage>.main --snapshot-id <sid>`;
@@ -40,6 +40,8 @@ RESOURCES = {
     "preprocessing": {"cpu": "2", "memory": "8G"},
     "topic-model": {"cpu": "4", "memory": "16G"},
     "trends": {"cpu": "2", "memory": "8G"},
+    # MS5 validation gate: reads backtest.json, writes validation.json, moves trends/LATEST if every check passes
+    "validate": {"cpu": "1", "memory": "4G"},
 }
 STEPS = tuple(RESOURCES)
 
@@ -94,17 +96,19 @@ def build_pipeline(registry: str, tag: str, env: dict[str, str], a2_steps=STEPS)
         return dsl.ContainerSpec(image=f"{registry}/preprocessing:{tag}",
                                  args=["-c", RESOLVE_PY, snapshot_id, resolved])
 
-    def stage(service: str, module: str):
+    def stage(service: str, module: str, name: str | None = None):
         # python -m <stage>.main --snapshot-id <sid>: the id comes from resolve-snapshot at run time
         def component(snapshot_id: str):
             return dsl.ContainerSpec(image=f"{registry}/{service}:{tag}",
                                      args=["-m", module, "--snapshot-id", snapshot_id])
-        component.__name__ = service.replace("_", "-")
+        component.__name__ = (name or service).replace("_", "-")
         return dsl.container_component(component)
 
     preprocessing = stage("preprocessing", "preprocessing.main")
     topic_model = stage("topic_model", "topic_model.main")
     trends = stage("trends", "trends.main")
+    # same image as trends, module trends/validation.py: the gate between training and serving (MS5)
+    validate = stage("trends", "trends.validation", name="validate")
 
     def configure(task, name: str, extra_env: dict[str, str] | None = None):
         task.set_display_name(name)
@@ -117,13 +121,15 @@ def build_pipeline(registry: str, tag: str, env: dict[str, str], a2_steps=STEPS)
         return task
 
     @dsl.pipeline(name="researchpulse-training",
-                  description="preprocessing -> topic model (BERTopic) -> trends (LSTM) on one data snapshot")
+                  description="preprocessing -> topic model (BERTopic) -> trends (LSTM) -> gate on one data snapshot")
     def pipeline(snapshot_id: str = ""):
         r = configure(resolve_snapshot(snapshot_id=snapshot_id), "resolve-snapshot")
         sid = r.outputs["resolved"]
         p = configure(preprocessing(snapshot_id=sid), "preprocessing", {"REQUIRE_SECRETS": "1"})
         t = configure(topic_model(snapshot_id=sid), "topic-model").after(p)
-        configure(trends(snapshot_id=sid), "trends").after(t)
+        # trends writes trends/<sid>/ but not trends/LATEST; validate promotes it only if the model passes the gate
+        tr = configure(trends(snapshot_id=sid), "trends", {"TRENDS_PROMOTE": "0"}).after(t)
+        configure(validate(snapshot_id=sid), "validate").after(tr)
 
     return pipeline
 
