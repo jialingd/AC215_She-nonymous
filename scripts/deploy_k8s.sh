@@ -68,7 +68,19 @@ if [ -n "$APP_DOMAIN" ]; then MANIFESTS="$MANIFESTS frontend-https"; fi
 for f in $MANIFESTS; do envsubst "$VARS" < "src/deployment/k8s/$f.yaml"; echo "---"; done \
   | kubectl apply -f -
 
+diagnose() { # what the failed rollout left behind, printed BEFORE the rollback removes it
+  echo "== diagnostics"
+  kubectl -n "$NS" get deployments,replicasets,pods,hpa -o wide || true
+  kubectl -n "$NS" describe pods -l app=api | grep -E '^Name:|^Status:|^Node:|State:|Reason:|Exit Code:|Ready|Restart Count|Warning|Normal' || true
+  kubectl -n "$NS" get events --sort-by=.lastTimestamp | tail -40 || true
+  for p in $(kubectl -n "$NS" get pods -l app=api -o jsonpath='{.items[*].metadata.name}'); do
+    echo "--- logs $p (last 40 lines)"; kubectl -n "$NS" logs "$p" --tail=40 || true
+    echo "--- previous container of $p"; kubectl -n "$NS" logs "$p" --previous --tail=40 2>/dev/null || true
+  done
+}
+
 rollback() {
+  diagnose
   echo "== $1: rolling back to the previous revision"
   if [ -n "$PREV_API" ]; then
     kubectl -n "$NS" set image deployment/api "api=$PREV_API"
