@@ -59,7 +59,6 @@ from rp_common import (
     get_logger,
     load_config,
     resolve_snapshot,
-    set_latest,
     stage_dir,
     write_manifest,
 )
@@ -469,12 +468,24 @@ def main() -> None:
         log.info("experiment %s done (served trends/%s untouched)", experiment, snapshot_id)
         return
 
+    # ---- validation gate (trends/validation.py, thresholds: pipeline.yaml trends.validation): trends/LATEST, which
+    # the api serves, moves only if this model passes. TRENDS_PROMOTE=0 (the Vertex AI pipeline): write trends/<sid>/
+    # only and leave the gate + promotion to the pipeline's own validate step.
+    promote_here = os.environ.get("TRENDS_PROMOTE", "1") != "0"
+    validation = None
+    if promote_here:
+        from trends.validation import run_gate
+
+        validation = run_gate(snapshot_id, bt, cfg, out_dir, DATA_ROOT, log, pull=remote.pull)
+
     m = Manifest(snapshot_id=snapshot_id, stage="trends",
                  params={**cfg, "model_version": MODEL_VERSION, "ranked_by": ranked_by})
     m.add_parent("topics", snapshot_id)
     m.add_file(out_dir / "topic_daily.parquet", rows=len(daily))
     m.add_file(out_dir / "trends.json", rows=len(ranked))
     m.add_file(out_dir / "backtest.json")
+    if validation is not None:
+        m.add_file(out_dir / "validation.json")
     if monitoring is not None:
         m.add_file(out_dir / "monitoring.json")
     if related is not None:
@@ -487,9 +498,17 @@ def main() -> None:
                                    "max_feature_psi": monitoring["feature_drift"]["max_psi"],
                                    "score_psi": monitoring["prediction_drift"]["psi"],
                                    "realized": monitoring["realized"]}
+    if validation is not None:
+        m.metrics["validation"] = {"passed": validation["passed"], "value": validation["value"],
+                                   "failed": [c["check"] for c in validation["checks"] if not c["passed"]]}
     write_manifest(m)
-    set_latest("trends", snapshot_id)
-    remote.push(f"trends/{snapshot_id}", "experiments/trends.jsonl", "trends/LATEST")
+    from trends.validation import promote
+
+    passed = validation is not None and validation["passed"]
+    promote(snapshot_id, passed, "experiments/trends.jsonl")  # LATEST only if the gate passed
+    if not promote_here:
+        log.info("TRENDS_PROMOTE=0: trends/%s written; the validate step decides about trends/LATEST", snapshot_id)
+    tracker.summary({"validation_passed": passed if promote_here else None})
     if seq is not None:
         tracker.artifact(out_dir / "lstm.npz", name="trends-lstm", type="model",
                          metadata={"snapshot_id": snapshot_id, "model_version": MODEL_VERSION})
