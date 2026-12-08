@@ -1,0 +1,138 @@
+# Automated retraining + model deployment (MS5 ML workflow).
+#
+# Runs the Vertex AI training pipeline (src/ml-workflow/pipeline.py) on the newest data snapshot:
+#
+#   resolve-snapshot -> preprocessing -> topic-model -> trends (LSTM + backtest) -> validate
+#
+# and lets its last step, the validation gate (src/trend-scoring/trends/validation.py, thresholds in
+# configs/pipeline.yaml -> trends.validation), decide whether the new model is served: only if every check passes does
+# trends/LATEST move to the new snapshot, and the api (GKE and Cloud Run) follows trends/LATEST within a minute, with
+# no redeploy. A failed gate fails the pipeline run and this job; the served model stays as it was.
+#
+# Triggers
+#   new data     every Monday: retrain only if the nightly runs collected data the served model has not seen
+#                (raw/LATEST != trends/LATEST in the bucket; every stage of one run shares the raw snapshot id)
+#   code change  CI finished green on main for a commit that touches the ML code or its config (the images of that
+#                commit are then in Artifact Registry, promoted by CI)
+#   by hand      Actions -> Retrain -> Run workflow (force = retrain even without new data; optional snapshot id)
+#
+# GCP access as in ci.yml: Workload Identity Federation, no key (deployer account; it needs roles/aiplatform.user in
+# the Vertex AI project and roles/iam.serviceAccountUser on trainer-sa, both in src/deployment/__main__.py).
+# Repository variables: GCP_WIF_PROVIDER, GCP_DEPLOY_SA, GCP_PROJECT, GCP_REGION, GAR_REPO, DATA_BUCKET; optional
+# VERTEX_PROJECT, VERTEX_REGION, VERTEX_A2 (as in .env).
+name: Retrain
+
+on:
+  schedule:
+    - cron: "17 9 * * 1" # Mondays 09:17 UTC, after the nightly data run
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: retrain even if there is no new data
+        type: boolean
+        default: false
+      snapshot_id:
+        description: pin a raw snapshot id (empty = raw/LATEST)
+        default: ""
+
+# one training run at a time; a newer trigger waits instead of cancelling a running pipeline
+concurrency: {group: retrain, cancel-in-progress: false}
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for Workload Identity Federation
+
+jobs:
+  retrain:
+    name: Retrain on Vertex AI + validation gate
+    # workflow_run: only after a green CI run of a push to main (that is when promote put the images in GAR)
+    if: >-
+      vars.GCP_WIF_PROVIDER != '' && (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 300 # a full run takes ~1.5 h (topic model ~25 min, trends ~40 min)
+    env:
+      GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+      GCP_REGION: ${{ vars.GCP_REGION }}
+      GAR_REPO: ${{ vars.GAR_REPO }}
+      DATA_BUCKET: ${{ vars.DATA_BUCKET }}
+      VERTEX_PROJECT: ${{ vars.VERTEX_PROJECT }}
+      VERTEX_REGION: ${{ vars.VERTEX_REGION }}
+      VERTEX_A2: ${{ vars.VERTEX_A2 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 2
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Decide (new data / ML code changed / forced)
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -uo pipefail
+          RAW=$(gcloud storage cat "$DATA_BUCKET/raw/LATEST" 2>/dev/null | tr -d '[:space:]')
+          SERVED=$(gcloud storage cat "$DATA_BUCKET/trends/LATEST" 2>/dev/null | tr -d '[:space:]')
+          echo "raw/LATEST=${RAW:-none} trends/LATEST (served)=${SERVED:-none}"
+          RUN=false
+          case "$EVENT" in
+            workflow_run)
+              # the ML code: stages the pipeline runs, their shared library, the pipeline and the parameters
+              CHANGED=$(git diff --name-only HEAD~1 HEAD \
+                | grep -E '^(src/(data-processor|model-training|trend-scoring|shared|ml-workflow)/|configs/pipeline\.yaml)' || true)
+              if [ -n "$CHANGED" ]; then RUN=true; REASON="ML code changed: $(echo $CHANGED | head -c 300)"; else REASON="no ML code change"; fi ;;
+            workflow_dispatch)
+              if [ "$FORCE" = "true" ]; then RUN=true; REASON="forced by hand"; fi ;;
+          esac
+          if [ "$RUN" = false ] && [ "$EVENT" != workflow_run ]; then
+            if [ -n "$RAW" ] && [ "$RAW" != "$SERVED" ]; then RUN=true; REASON="new data: raw $RAW, served $SERVED"
+            else REASON="no new data since the served model ($SERVED)"; fi
+          fi
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+          echo "raw=$RAW" >> "$GITHUB_OUTPUT"
+          echo "tag=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+          echo "decision: run=$RUN ($REASON)"
+          { echo "## Retrain"; echo "Decision: **run=$RUN** ($REASON)"; echo; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: astral-sh/setup-uv@v5
+        if: steps.decide.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Vertex AI pipeline (waits for the result)
+        if: steps.decide.outputs.run == 'true'
+        env:
+          TAG: ${{ steps.decide.outputs.tag }}
+          SNAPSHOT_ID: ${{ inputs.snapshot_id }}
+        run: |
+          set -o pipefail
+          ARGS=(--wait --image-tag "$TAG")
+          if [ -n "${SNAPSHOT_ID:-}" ]; then ARGS+=(--snapshot-id "$SNAPSHOT_ID"); fi
+          uv run --locked --project src/ml-workflow python src/ml-workflow/pipeline.py "${ARGS[@]}" | tee pipeline.log
+
+      - name: Validation result
+        if: always() && steps.decide.outputs.run == 'true'
+        env:
+          SID: ${{ inputs.snapshot_id || steps.decide.outputs.raw }}
+        run: |
+          SERVED=$(gcloud storage cat "$DATA_BUCKET/trends/LATEST" 2>/dev/null | tr -d '[:space:]')
+          {
+            echo "Trained snapshot: \`$SID\` · served now (trends/LATEST): \`$SERVED\`"
+            echo
+            echo "### validation.json"
+            echo '```json'
+            gcloud storage cat "$DATA_BUCKET/trends/$SID/validation.json" 2>&1 || echo "(no validation.json: the pipeline stopped before the gate)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
