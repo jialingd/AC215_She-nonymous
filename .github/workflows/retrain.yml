@@ -19,7 +19,9 @@
 # GCP access as in ci.yml: Workload Identity Federation, no key (deployer account; it needs roles/aiplatform.user in
 # the Vertex AI project and roles/iam.serviceAccountUser on trainer-sa, both in src/deployment/__main__.py).
 # Repository variables: GCP_WIF_PROVIDER, GCP_DEPLOY_SA, GCP_PROJECT, GCP_REGION, GAR_REPO, DATA_BUCKET; optional
-# VERTEX_PROJECT, VERTEX_REGION, VERTEX_A2 (as in .env).
+# VERTEX_PROJECT, VERTEX_REGION, VERTEX_A2 (as in .env; defaults below: project-ec19a50b-e077-4ca2-a63, us-east1,
+# none). The two deployer roles in that project were granted by hand on 2026-12-08 (the training project's Owner);
+# `pulumi config set vertexProject project-ec19a50b-e077-4ca2-a63` makes src/deployment manage the same bindings.
 name: Retrain
 
 on:
@@ -60,9 +62,12 @@ jobs:
       GCP_REGION: ${{ vars.GCP_REGION }}
       GAR_REPO: ${{ vars.GAR_REPO }}
       DATA_BUCKET: ${{ vars.DATA_BUCKET }}
-      VERTEX_PROJECT: ${{ vars.VERTEX_PROJECT }}
-      VERTEX_REGION: ${{ vars.VERTEX_REGION }}
-      VERTEX_A2: ${{ vars.VERTEX_A2 }}
+      # defaults = where training has run since MS3: the project with Vertex AI CPU quota, on E2 / N1 machines. Unset
+      # VERTEX_A2 would make pipeline.py ask for A100s (no quota: RESOURCE_EXHAUSTED); unset VERTEX_PROJECT would run
+      # in GCP_PROJECT, which has no training quota. Repository variables of the same name still override these.
+      VERTEX_PROJECT: ${{ vars.VERTEX_PROJECT || 'project-ec19a50b-e077-4ca2-a63' }}
+      VERTEX_REGION: ${{ vars.VERTEX_REGION || 'us-east1' }}
+      VERTEX_A2: ${{ vars.VERTEX_A2 || 'none' }}
     steps:
       - uses: actions/checkout@v4
         with:
