@@ -108,8 +108,9 @@ cd src/deployment && pulumi destroy        # cluster, IP, service accounts, iden
 
 ## Known limitations
 
-- The app is served over plain **HTTP** on the static IP (no domain, so no managed certificate). The Cloud Run
-  deployment (MS3, https) stays available as before.
+- The app is served over HTTPS at https://136-82-142-208.sslip.io via a GKE Ingress with a Google-managed
+  certificate (global static IP `researchpulse-https`); the plain-HTTP LoadBalancer at http://34.75.247.35 stays for
+  CI's smoke test. The Cloud Run deployment (MS3, https) stays available as before.
 - One api replica downloads the latest snapshot at start-up (10–60 s), so a new pod becomes ready only after that;
   the rolling update keeps the old pod serving meanwhile.
 - The deploy job deploys api + frontend. The nightly data jobs and Vertex AI training still run as in MS3
