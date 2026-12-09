@@ -20,7 +20,7 @@ Cloud Run metrics.
 merge to main after unit, integration and end-to-end tests, and retraining on Vertex AI is automated. A validation
 gate decides whether a new model is served ([Milestone 5](#milestone-5)).
 
-**Live app (GKE, MS5):** http://34.75.247.35 (HTTPS: [MS5 usage](#ms5-usage)) · **Cloud Run (MS3):** https://researchpulse-frontend-128092105334.us-east1.run.app · **Live API:** `https://researchpulse-api-128092105334.us-east1.run.app` (public, read-only) · Swagger: `https://researchpulse-api-128092105334.us-east1.run.app/docs`
+**Live app (GKE, MS5):** https://136-82-142-208.sslip.io (HTTP: http://34.75.247.35) · **Cloud Run (MS3):** https://researchpulse-frontend-128092105334.us-east1.run.app · **Live API:** `https://researchpulse-api-128092105334.us-east1.run.app` (public, read-only) · Swagger: `https://researchpulse-api-128092105334.us-east1.run.app/docs`
 
 On Cloud Run, both services scale to zero: the first request after idle takes 10–60 s (the api downloads the latest snapshot; see [docs/cold_start.md](docs/cold_start.md)), later ones a few milliseconds.
 
@@ -250,11 +250,14 @@ One-time setup for the Retrain workflow: run `pulumi up` again. It gives the dep
 
 ### MS5 usage
 
-- **App:** the GKE deployment is at `http://34.75.247.35`, and over HTTPS at `https://<ip-with-dashes>.sslip.io`
+- **App:** the GKE deployment is at `http://34.75.247.35`, and over HTTPS at `https://136-82-142-208.sslip.io`
   (see `kubectl -n researchpulse get ingress frontend`). The Cloud Run deployment from MS3 stays up at the URLs at
   the top of this README. The app has five screens: a dashboard of emerging topics, a topic page with a
   Gemini explanation and paper evidence, a researcher view, evidence search and "explore a term". An assistant is
   available on every page.
+- **QR code** for the HTTPS app:
+
+  ![QR](docs/evidence/qr_app.png)
 - **API:** the same endpoints behind both deployments ([§4](#4-use-the-api-endpoints-and-example-calls)), for
   example:
 
