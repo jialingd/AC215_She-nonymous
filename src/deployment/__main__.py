@@ -115,6 +115,20 @@ gcp.serviceaccount.IAMMember(
     member=pool.name.apply(lambda n: f"principalSet://iam.googleapis.com/{n}/attribute.repository/{github_repo}"),
 )
 
+# ---------------------------------------------------------------- automated retraining (MS5, retrain.yml)
+# The deployer submits the Vertex AI training pipeline as trainer-sa (created by scripts/setup_vertex_project.sh) in
+# the project that has the training quota (pulumi config set vertexProject <id>; default: this project).
+vertex_project = cfg.get("vertexProject") or project
+trainer_sa = f"trainer-sa@{vertex_project}.iam.gserviceaccount.com"
+gcp.projects.IAMMember(
+    "deployer-vertex-user", project=vertex_project, role="roles/aiplatform.user", member=sa_member(deployer))
+gcp.serviceaccount.IAMMember(
+    "deployer-actas-trainer",
+    service_account_id=f"projects/{vertex_project}/serviceAccounts/{trainer_sa}",
+    role="roles/iam.serviceAccountUser",
+    member=sa_member(deployer),
+)
+
 # ---------------------------------------------------------------- outputs (-> GitHub repository variables)
 pulumi.export("cluster_name", cluster.name)
 pulumi.export("cluster_location", cluster.location)

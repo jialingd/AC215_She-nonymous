@@ -1,8 +1,8 @@
 # ResearchPulse: Early Detection of Emerging AI/ML Research Trends
 
-**AC215 Milestone 4: Design & Development** · Haoyang Yu, Esther Li, Bernice Yuan, Jialing Deng
+**AC215 Milestone 5: Deployment & Final Project Delivery** · Haoyang Yu, Esther Li, Bernice Yuan, Jialing Deng
 
-[![CI](https://github.com/jialingd/AC215_She-nonymous/actions/workflows/ci.yml/badge.svg?branch=milestone4)](https://github.com/jialingd/AC215_She-nonymous/actions/workflows/ci.yml)
+[![CI](https://github.com/jialingd/AC215_She-nonymous/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jialingd/AC215_She-nonymous/actions/workflows/ci.yml)
 
 ResearchPulse collects public AI/ML activity from Hacker News, arXiv and Hugging Face. It groups the documents into
 semantic topics and ranks the topics that are small now but likely to grow, using an LSTM trained on every topic's
@@ -16,9 +16,13 @@ experiments are tracked in W&B, training and the ML pipeline run on Vertex AI, t
 Cloud Run, and production behavior is visible in Cloud Logging (structured request logs, data-freshness rules) and
 Cloud Run metrics.
 
-**Live app:** https://researchpulse-frontend-128092105334.us-east1.run.app · **Live API:** `https://researchpulse-api-128092105334.us-east1.run.app` (public, read-only) · Swagger: `https://researchpulse-api-128092105334.us-east1.run.app/docs`
+**MS5 takes it to production on Kubernetes**: the app runs on GKE Autopilot with autoscaling, CI/CD deploys every
+merge to main after unit, integration and end-to-end tests, and retraining on Vertex AI is automated. A validation
+gate decides whether a new model is served ([Milestone 5](#milestone-5)).
 
-Both services scale to zero: the first request after idle takes 10–60 s (the api downloads the latest snapshot; see [docs/cold_start.md](docs/cold_start.md)), later ones a few milliseconds.
+**Live app (GKE, MS5):** http://34.75.247.35 (HTTPS: [MS5 usage](#ms5-usage)) · **Cloud Run (MS3):** https://researchpulse-frontend-128092105334.us-east1.run.app · **Live API:** `https://researchpulse-api-128092105334.us-east1.run.app` (public, read-only) · Swagger: `https://researchpulse-api-128092105334.us-east1.run.app/docs`
+
+On Cloud Run, both services scale to zero: the first request after idle takes 10–60 s (the api downloads the latest snapshot; see [docs/cold_start.md](docs/cold_start.md)), later ones a few milliseconds.
 
 ```mermaid
 flowchart LR
@@ -57,6 +61,7 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 
 ## Contents
 
+- [Milestone 5](#milestone-5): [at a glance](#ms5-at-a-glance-requirement--where) · [prerequisites](#ms5-prerequisites-and-setup) · [deployment](#ms5-deployment) · [scaling](#ms5-scaling) · [ML workflow + validation gate](#ms5-ml-workflow-retraining-and-the-validation-gate) · [usage](#ms5-usage) · [known issues](#ms5-known-issues-and-limitations)
 - [Milestone 4](#milestone-4): [at a glance](#ms4-at-a-glance-requirement--where) · [changes from MS3](#changes-from-milestone-3) · [CI pipeline](#ci-pipeline) · [tests and coverage](#ms4-tests-and-coverage) · [local quick start](#ms4-local-quick-start)
 - [MS3 at a glance: requirement → where](#ms3-at-a-glance-requirement--where)
 - [Changes from Milestone 2](#changes-from-milestone-2)
@@ -70,6 +75,219 @@ new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest
 - [8. Repository layout](#8-repository-layout) · [9. Local quick start](#9-local-quick-start-docker-compose) ·
   [10. Data versioning](#10-data-versioning) · [11. Models](#11-models-and-experiments) · [12. RAG](#12-rag-pipeline-llm-track) ·
   [13. Responsible data use](#13-responsible-data-use)
+
+## Milestone 5
+
+MS5 moves production onto **Kubernetes** and closes the loop from code and data to the served model:
+
+- **Deployment.** The app runs on a GKE Autopilot cluster. Pulumi creates the infrastructure and the manifests are in
+  `src/deployment/k8s/`. HorizontalPodAutoscalers scale the api and the frontend with the load.
+- **CI/CD.** Every pull request runs the unit tests of every container and integration tests against the exposed
+  API. Every merge to main promotes the tested images and rolls them out to the cluster, with a smoke test and
+  automatic rollback.
+- **ML workflow.** Retraining is automated: new data or a change to the ML code starts the Vertex AI pipeline.
+  A **validation gate** at its end lets a new model reach users only if it beats fixed thresholds, the baselines and
+  the model that is served now.
+
+### MS5 at a glance: requirement → where
+
+| MS5 requirement | What we built | Where |
+|---|---|---|
+| Deploy to a Kubernetes cluster | GKE Autopilot cluster `researchpulse` (Pulumi: cluster, static IPs, Workload Identity for the api pods and for GitHub Actions); Deployments + Services for api and frontend, HTTPS Ingress with a Google-managed certificate | [src/deployment/](src/deployment/README.md), `src/deployment/k8s/`, [MS5 deployment](#ms5-deployment) |
+| Scaling up and down, documented, with evidence | `kubectl scale` by hand, HPAs (CPU target 40 %, frontend 1–4 pods, api 1–3 pods), a load-test workflow that records replicas and autoscaler events | [MS5 scaling](#ms5-scaling), [SCALING_AND_HTTPS.md](src/deployment/SCALING_AND_HTTPS.md), `.github/workflows/scaling-demo.yml`, `docs/evidence/screenshots/ms5_k8s_scale_*.png` |
+| CI: unit tests of every container | job `test`: one job per container (pytest: unit + integration + system), frontend Vitest + 16 Playwright tests | `.github/workflows/ci.yml` |
+| CI: integration tests against the exposed API on every PR | job `api-integration`: the api **image** serves a test snapshot, every public endpoint is called over HTTP | `tests/test_live_api.py`, `scripts/api_integration.sh` |
+| CD: deploy to the cluster on merge to main | jobs `promote` (same image digest GHCR → Artifact Registry) and `deploy` (kubectl apply by digest → rollout → smoke test → rollback on failure) | `ci.yml`, `scripts/deploy_k8s.sh`, `scripts/promote_images.sh` |
+| Coverage ≥ 70 % of API / backend code, gaps documented | gate `--cov-fail-under=70` on `api` + `rp_common`: **87 %**; every module's gaps listed | [docs/coverage.md](docs/coverage.md) |
+| ML workflow: preprocessing, training, evaluation in the pipeline | Vertex AI pipeline `resolve-snapshot → preprocessing → topic-model → trends (LSTM + backtest) → validate` | `src/ml-workflow/pipeline.py` |
+| Automated retraining on new data or code changes | GitHub Actions `Retrain`: weekly when the nightly runs brought new data, after every green CI run on main that changes ML code, or by hand | `.github/workflows/retrain.yml`, [MS5 ML workflow](#ms5-ml-workflow-retraining-and-the-validation-gate) |
+| Only models above thresholds are deployed; metrics and thresholds documented | validation gate: six checks on precision@5, `trends/LATEST` (what the api serves) moves only if all pass | `src/trend-scoring/trends/validation.py`, `configs/pipeline.yaml` → `trends.validation` |
+
+```mermaid
+flowchart LR
+  subgraph gh["GitHub Actions"]
+    CI["CI: lint → build once → unit / integration / e2e tests"]
+    CD["CD (main): promote → deploy → smoke → rollback"]
+    RT["Retrain: new data · ML code change · by hand"]
+  end
+  subgraph gke["GKE Autopilot · namespace researchpulse"]
+    ING["Ingress (HTTPS)<br/>+ LoadBalancer"] --> FE["frontend pods<br/>(HPA 1–4)"] --> API["api pods<br/>(HPA 1–3)"]
+  end
+  subgraph vertex["Vertex AI Pipelines"]
+    P["preprocessing → topic-model → trends → <b>validate</b>"]
+  end
+  NIGHT["Nightly data run<br/>(Cloud Run Jobs)"] --> GCS[("GCS bucket<br/>snapshots + LATEST pointers")]
+  CI --> CD -->|kubectl apply| gke
+  RT --> P
+  GCS <--> P
+  P -->|"trends/LATEST moves<br/>only if the gate passes"| GCS
+  GCS -->|"latest snapshot<br/>(checked every minute)"| API
+  U(("users")) --> ING
+```
+
+### MS5 prerequisites and setup
+
+| To … | You need |
+|---|---|
+| run the app locally on bundled data | Docker and [just](https://github.com/casey/just): `just demo` ([MS4 local quick start](#ms4-local-quick-start)) |
+| run the tests and linters | [uv](https://docs.astral.sh/uv/), Node 20: `just test-local`, `just lint`, `just e2e` ([MS4 tests](#ms4-tests-and-coverage)) |
+| deploy and operate the cluster | a GCP project with billing, `gcloud`, `kubectl` + `gke-gcloud-auth-plugin`, [Pulumi](https://www.pulumi.com/docs/install/) 3 with Python, and the project's `.env` (`just setup`: `GCP_PROJECT`, `GCP_REGION`, `GAR_REPO`, `DATA_BUCKET`, optional `VERTEX_PROJECT` / `VERTEX_REGION` / `VERTEX_A2`) |
+| run the training pipeline | the MS3 setup: images in Artifact Registry (`just push-images` or CI's `promote`), `trainer-sa` (`just setup-vertex-project`), quota for A2 machines ([§2](#2-run-the-ml-pipeline-on-vertex-ai-pipelines)) |
+
+### MS5 deployment
+
+Full instructions: [src/deployment/README.md](src/deployment/README.md). In short:
+
+```bash
+# 1. infrastructure, once (~10 min): cluster, static IPs, service accounts, Workload Identity for pods and GitHub
+cd src/deployment
+pulumi login gs://<project>-pulumi-state && pulumi stack init dev
+pulumi config set gcp:project $GCP_PROJECT && pulumi config set gcp:region $GCP_REGION
+pulumi config set dataBucket $DATA_BUCKET
+pulumi config set vertexProject $VERTEX_PROJECT   # only if Vertex AI runs in another project (retraining)
+pulumi up
+pulumi stack output                               # GCP_WIF_PROVIDER, GCP_DEPLOY_SA, app_url, ...
+
+# 2. GitHub → Settings → Secrets and variables → Actions → Variables (no secrets: there is no key):
+#    GCP_WIF_PROVIDER, GCP_DEPLOY_SA (from pulumi stack output), GCP_PROJECT, GCP_REGION, GAR_REPO, DATA_BUCKET
+
+# 3. deploy: automatic on every merge to main (CI → promote → deploy). By hand, e.g. the first time or a rollback:
+bash scripts/promote_images.sh <sha>              # only if CI has not promoted that commit
+bash scripts/deploy_k8s.sh <sha>                  # apply by digest, wait for the rollout, smoke test, print the URL
+kubectl -n researchpulse get deployments,pods,services,hpa,ingress
+kubectl -n researchpulse rollout undo deployment/api   # or: bash scripts/deploy_k8s.sh <older sha>
+```
+
+HTTPS needs a global static IP, created once by a project owner, and a Google-managed certificate for
+`<ip-with-dashes>.sslip.io`, which takes 15–60 min after the first deploy. Steps: [SCALING_AND_HTTPS.md](src/deployment/SCALING_AND_HTTPS.md).
+Cost and teardown: about $3 per day for one api pod, one frontend pod and the load balancers. After the course, run
+`kubectl delete namespace researchpulse` and then `pulumi destroy`.
+
+### MS5 scaling
+
+By hand, the commands the requirement asks for:
+
+```bash
+kubectl -n researchpulse get deploy,hpa                               # 1/1 each
+kubectl -n researchpulse scale deployment/frontend --replicas=3       # scale up
+kubectl -n researchpulse scale deployment/api --replicas=2
+kubectl -n researchpulse get pods -w                                  # Pending -> Running -> Ready
+hey -z 60s -c 20 "http://<app IP>/api/trends?limit=50"                # optional load while scaled up
+kubectl -n researchpulse top pods
+kubectl -n researchpulse scale deployment/frontend --replicas=1       # scale down
+kubectl -n researchpulse scale deployment/api --replicas=1
+kubectl -n researchpulse get events --sort-by=.lastTimestamp | grep -E 'ScalingReplicaSet|SuccessfulRescale'
+```
+
+The HPAs in `src/deployment/k8s/hpa.yaml` own the replica count: a manual `kubectl scale` holds for about a minute,
+and then the autoscaler takes over again. For a longer manual demo, run `kubectl -n researchpulse delete hpa --all`
+first; the next deploy puts the HPAs back.
+
+Automatic scaling under load: run **Actions → Scaling demo → Run workflow**. It sends 50 clients for 300 s and then
+watches a 480 s cool-down. The run summary records the replicas and CPU of every HPA every 15 s, the `hey` latency
+summary and the `SuccessfulRescale` events. Evidence: Scaling demo runs #1 and #2 in the Actions tab, and
+`docs/evidence/screenshots/ms5_k8s_scale_*.png`.
+
+### MS5 ML workflow: retraining and the validation gate
+
+```
+GitHub Actions "Retrain" ── weekly, if raw/LATEST != trends/LATEST (new nightly data the served model has not seen)
+                         ├─ after a green CI run on main that changes src/{data-processor,model-training,trend-scoring,
+                         │  shared,ml-workflow}/ or configs/pipeline.yaml (the images of that commit are in GAR)
+                         └─ by hand (force, optional pinned snapshot id)
+        │  python src/ml-workflow/pipeline.py --wait --image-tag <sha>
+        ▼
+Vertex AI pipeline:  resolve-snapshot → preprocessing → topic-model → trends → validate
+                                                                       │          │
+                       writes trends/<sid>/ (ranking, backtest.json,   │          │ checks backtest.json, writes
+                       LSTM weights) but NOT trends/LATEST ────────────┘          │ validation.json; if every check
+                       (TRENDS_PROMOTE=0)                                         │ passes: trends/LATEST -> <sid>
+                                                                                  ▼
+                       api pods (GKE) and Cloud Run read trends/LATEST at most once a minute → new model live
+                       gate failed → step exits 1 → pipeline and Retrain job red, ERROR log, served model unchanged
+```
+
+**Metric.** All checks use the backtest of the trends stage. It measures **precision@5** on held-out as-of dates:
+the share of the 5 top-ranked topics that grew ≥ 1.3× in the following 7 days. The split is by time, with a 7-day
+embargo. The checks and thresholds are in `configs/pipeline.yaml` → `trends.validation`. The last column shows the
+values of the model served since 2026-11-30 (snapshot `20261130T213629Z-2b0a21`):
+
+| Check | Passes when | Threshold | Served model |
+|---|---|---|---|
+| `primary_model` | the LSTM trained (a fallback ranking by the hand-made `rule_score` is never promoted) | `lstm` | lstm |
+| `min_test_dates` | enough held-out as-of dates | ≥ 60 | 461 |
+| `precision_at_5` | absolute quality floor | ≥ 0.60 | 0.700 |
+| `lift_over_base_rate` | precision ÷ share of topics that grew (a random ranking scores 1) | ≥ 2.0 | 3.50 (base rate 0.200) |
+| `beats_baselines` | margin over the best baseline in the same backtest (logreg, popularity, engagement, growth, z-score, rule score) | ≥ +0.02 | +0.098 (logreg 0.603) |
+| `no_regression` | drop vs. the model served now (its own `backtest.json`) | ≤ 0.05 | — (first gated model) |
+
+We set the floor at 0.60, about the level of our best non-LSTM model (logreg 0.60). It sits well below the
+LSTM's results across seeds and runs (0.70–0.73, Experiments 2c and 5), so normal retraining noise does not block a deploy, while a
+broken model does. For example, a broken model would be one that trained on a gap in the data, that fell back to
+`rule_score` (0.08), or that does no better than chance.
+
+Where the result is recorded:
+
+- `trends/<sid>/validation.json` in the bucket: every check with its value, threshold and note.
+- `metrics.validation` in the trends manifest.
+- An ERROR line `validation gate FAILED ...` in Cloud Logging (alert policies: `scripts/setup_alerts.sh`).
+- The Retrain job's summary page in the Actions tab, which shows the decision and `validation.json`.
+
+Locally (`just run`), the trends stage runs the same gate before it moves `LATEST`. A failure there logs an ERROR
+and keeps the old ranking, but the stack still starts.
+
+```bash
+# by hand: the same pipeline the Retrain workflow runs
+just push-images && just pipeline-vertex --wait        # newest data; exit code 1 if the gate fails
+just pipeline-vertex --snapshot-id <sid> --wait        # re-run an exact data version
+# or: Actions → Retrain → Run workflow (force: true)
+gcloud storage cat $DATA_BUCKET/trends/<sid>/validation.json
+cd src/trend-scoring && uv run --locked --with pytest pytest tests/test_validation.py -q   # gate unit tests
+```
+
+One-time setup for the Retrain workflow: run `pulumi up` again. It gives the deployer account
+`roles/aiplatform.user` in the Vertex AI project and `roles/iam.serviceAccountUser` on `trainer-sa`.
+
+### MS5 usage
+
+- **App:** the GKE deployment is at `http://34.75.247.35`, and over HTTPS at `https://<ip-with-dashes>.sslip.io`
+  (see `kubectl -n researchpulse get ingress frontend`). The Cloud Run deployment from MS3 stays up at the URLs at
+  the top of this README. The app has five screens: a dashboard of emerging topics, a topic page with a
+  Gemini explanation and paper evidence, a researcher view, evidence search and "explore a term". An assistant is
+  available on every page.
+- **API:** the same endpoints behind both deployments ([§4](#4-use-the-api-endpoints-and-example-calls)), for
+  example:
+
+```bash
+APP=http://34.75.247.35                       # the frontend proxies /api, /docs and /health to the api
+curl -s $APP/health
+curl -s "$APP/api/trends?limit=3" | python3 -m json.tool | head -30
+curl -s "$APP/api/meta" | python3 -c "import json,sys; m=json.load(sys.stdin); print(m['freshness'])"
+curl -s "$APP/api/search?q=diffusion+language+models&k=3"
+```
+
+### MS5 known issues and limitations
+
+- **No custom domain.** The plain-HTTP address is a bare IP, and HTTPS uses an `sslip.io` name with a managed
+  certificate. A new global IP needs a new certificate, which takes 15–60 min.
+- **Slow scale-up.** A new api pod downloads the latest snapshot before it is ready (10–60 s). Scaling up is not
+  instant, so the api HPA waits 5 min before it removes pods.
+- **One process per api pod.** Each api pod runs one uvicorn process, which uses at most about half of its 2 vCPU.
+  That is why the HPA target is 40 % CPU and not the usual 60–80 %.
+- **Manual scaling is temporary.** While the HPAs exist, a `kubectl scale` holds only until the autoscaler next acts
+  (see [MS5 scaling](#ms5-scaling)).
+- **Retraining is slow and runs on GPU machines.** A pipeline run takes about 1.5 h. Our Vertex AI quota is only on
+  A2 machines, so every step gets an A100 that it does not use.
+- **`no_regression` is approximate.** It compares two backtests whose test periods differ by the new data. The
+  absolute floor and the baseline margin do not have this problem.
+- **The topic model is not gated.** It moves `topics/LATEST` before the gate runs. The api reads topics by the trends
+  snapshot id, so a failed gate still serves a consistent pair. Topic ids are not stable across runs, which is why
+  the LSTM is retrained on every run.
+- **Lower test coverage outside the API.** Coverage is lower for the pipeline containers (topic_model 14 %,
+  preprocessing 46 %) because their batch entry points are checked by real pipeline runs, not by unit tests
+  ([docs/coverage.md](docs/coverage.md)).
+- **Data and service limits.** Data lags 7 days, and engagement is final only after 30 days. Without Gemini quota,
+  explanations and the assistant fall back to template answers. The public watchlist is read-only.
 
 ## Milestone 4
 
@@ -670,7 +888,7 @@ has four additional containers: `trend-scoring`, `rag-indexer`, `embedding-tuner
 │   ├── shared/               # rp_common: snapshot ids, manifests, GCS store, logging (JSON on Cloud Run), embeddings, W&B tracking
 │   ├── model-deploy/         # Cloud Run deploy lives in scripts/deploy_api.sh + deploy_frontend.sh (see its README)
 │   ├── mcp-service/          # placeholder (later milestone)
-│   └── deployment/           # placeholder (MS5: Kubernetes / Ansible)
+│   └── deployment/           # MS5: Pulumi (GKE, IAM) + Kubernetes manifests (k8s/)
 ├── scripts/                  # deploy_api.sh · deploy_frontend.sh · deploy_nightly.sh · setup_vertex_project.sh · push_images.sh · smoke_test.sh · ...
 ├── notebooks/                # eda.ipynb: interactive EDA on the real pipeline data
 ├── data/kb/raw/              # RAG knowledge base: conference paper files (committed to git)
