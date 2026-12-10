@@ -94,11 +94,11 @@ MS5 moves production onto **Kubernetes** and closes the loop from code and data 
 | MS5 requirement | What we built | Where |
 |---|---|---|
 | Deploy to a Kubernetes cluster | GKE Autopilot cluster `researchpulse` (Pulumi: cluster, static IPs, Workload Identity for the api pods and for GitHub Actions); Deployments + Services for api and frontend, HTTPS Ingress with a Google-managed certificate | [src/deployment/](src/deployment/README.md), `src/deployment/k8s/`, [MS5 deployment](#ms5-deployment) |
-| Scaling up and down, documented, with evidence | `kubectl scale` by hand, HPAs (CPU target 40 %, frontend 1–4 pods, api 1–3 pods), a load-test workflow that records replicas and autoscaler events | [MS5 scaling](#ms5-scaling), [SCALING_AND_HTTPS.md](src/deployment/SCALING_AND_HTTPS.md), `.github/workflows/scaling-demo.yml`, `docs/evidence/screenshots/ms5_k8s_scale_*.png` |
+| Scaling up and down, documented, with evidence | `kubectl scale` by hand, HPAs (CPU target 40 %, frontend 1–4 pods, api 1–3 pods), a load-test workflow that records replicas and autoscaler events | [MS5 scaling](#ms5-scaling), [SCALING_AND_HTTPS.md](src/deployment/SCALING_AND_HTTPS.md), `.github/workflows/scaling-demo.yml`, [scaling demo screenshot](docs/evidence/screenshots/ms5_k8s_scale_hpa_demo.png) |
 | CI: unit tests of every container | job `test`: one job per container (pytest: unit + integration + system), frontend Vitest + 16 Playwright tests | `.github/workflows/ci.yml` |
 | CI: integration tests against the exposed API on every PR | job `api-integration`: the api **image** serves a test snapshot, every public endpoint is called over HTTP | `tests/test_live_api.py`, `scripts/api_integration.sh` |
-| CD: deploy to the cluster on merge to main | jobs `promote` (same image digest GHCR → Artifact Registry) and `deploy` (kubectl apply by digest → rollout → smoke test → rollback on failure) | `ci.yml`, `scripts/deploy_k8s.sh`, `scripts/promote_images.sh` |
-| Coverage ≥ 70 % of API / backend code, gaps documented | gate `--cov-fail-under=70` on `api` + `rp_common`: **87 %**; every module's gaps listed | [docs/coverage.md](docs/coverage.md) |
+| CD: deploy to the cluster on merge to main | jobs `promote` (same image digest GHCR → Artifact Registry) and `deploy` (kubectl apply by digest → rollout → smoke test → rollback on failure) | `ci.yml`, `scripts/deploy_k8s.sh`, `scripts/promote_images.sh`, [CI run #92 screenshot](docs/evidence/screenshots/ms5_cd_promote_deploy_gke.png) |
+| Coverage ≥ 70 % of API / backend code, gaps documented | gate `--cov-fail-under=70` on `api` + `rp_common`: **87 %**; every module's gaps listed | [docs/coverage.md](docs/coverage.md), [coverage screenshot](docs/evidence/screenshots/ms5_ci_coverage_api.png) |
 | ML workflow: preprocessing, training, evaluation in the pipeline | Vertex AI pipeline `resolve-snapshot → preprocessing → topic-model → trends (LSTM + backtest) → validate` | `src/ml-workflow/pipeline.py` |
 | Automated retraining on new data or code changes | GitHub Actions `Retrain`: weekly when the nightly runs brought new data, after every green CI run on main that changes ML code, or by hand | `.github/workflows/retrain.yml`, [MS5 ML workflow](#ms5-ml-workflow-retraining-and-the-validation-gate) |
 | Only models above thresholds are deployed; metrics and thresholds documented | validation gate: six checks on precision@5, `trends/LATEST` (what the api serves) moves only if all pass | `src/trend-scoring/trends/validation.py`, `configs/pipeline.yaml` → `trends.validation` |
@@ -185,8 +185,12 @@ first; the next deploy puts the HPAs back.
 
 Automatic scaling under load: run **Actions → Scaling demo → Run workflow**. It sends 50 clients for 300 s and then
 watches a 480 s cool-down. The run summary records the replicas and CPU of every HPA every 15 s, the `hey` latency
-summary and the `SuccessfulRescale` events. Evidence: Scaling demo runs #1 and #2 in the Actions tab, and
-`docs/evidence/screenshots/ms5_k8s_scale_*.png`.
+summary and the `SuccessfulRescale` events. Evidence: Scaling demo runs #1 and #2 in the Actions tab. In run #2
+(100 clients for 300 s) the api passed its 40 % target (52 % CPU), the HPA scaled it from 1 to 2 replicas, and back to 1
+about 5 min after the load stopped. The second pod stayed `Pending` during the load while Autopilot added a node,
+so the scale-up decision is visible but the extra pod did not get to serve traffic in this run:
+
+![Scaling demo #2: HPA scales the api from 1 to 2 replicas and back](docs/evidence/screenshots/ms5_k8s_scale_hpa_demo.png)
 
 ### MS5 ML workflow: retraining and the validation gate
 
@@ -194,7 +198,7 @@ summary and the `SuccessfulRescale` events. Evidence: Scaling demo runs #1 and #
 GitHub Actions "Retrain" ── weekly, if raw/LATEST != trends/LATEST (new nightly data the served model has not seen)
                          ├─ after a green CI run on main that changes src/{data-processor,model-training,trend-scoring,
                          │  shared,ml-workflow}/ or configs/pipeline.yaml (the images of that commit are in GAR)
-                         └─ by hand (force, optional pinned snapshot id)
+                         └─ by hand (force, optional pinned snapshot id, or gate_override for a rejection demo)
         │  python src/ml-workflow/pipeline.py --wait --image-tag <sha>
         ▼
 Vertex AI pipeline:  resolve-snapshot → preprocessing → topic-model → trends → validate
@@ -210,19 +214,19 @@ Vertex AI pipeline:  resolve-snapshot → preprocessing → topic-model → tren
 **Metric.** All checks use the backtest of the trends stage. It measures **precision@5** on held-out as-of dates:
 the share of the 5 top-ranked topics that grew ≥ 1.3× in the following 7 days. The split is by time, with a 7-day
 embargo. The checks and thresholds are in `configs/pipeline.yaml` → `trends.validation`. The last column shows the
-values of the model served since 2026-11-30 (snapshot `20261130T213629Z-2b0a21`):
+values of the first model the gate promoted (2026-12-08): snapshot `20261208T033023Z-d46614` ([Retrain #2](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48208983457)); the model served now came from Retrain #8 (see "Runs so far"). It replaced `20261201T033143Z-8e337e` (precision@5 0.681):
 
-| Check | Passes when | Threshold | Served model |
+| Check | Passes when | Threshold | Retrain #2 |
 |---|---|---|---|
 | `primary_model` | the LSTM trained (a fallback ranking by the hand-made `rule_score` is never promoted) | `lstm` | lstm |
-| `min_test_dates` | enough held-out as-of dates | ≥ 60 | 461 |
-| `precision_at_5` | absolute quality floor | ≥ 0.60 | 0.700 |
-| `lift_over_base_rate` | precision ÷ share of topics that grew (a random ranking scores 1) | ≥ 2.0 | 3.50 (base rate 0.200) |
-| `beats_baselines` | margin over the best baseline in the same backtest (logreg, popularity, engagement, growth, z-score, rule score) | ≥ +0.02 | +0.098 (logreg 0.603) |
-| `no_regression` | drop vs. the model served now (its own `backtest.json`) | ≤ 0.05 | — (first gated model) |
+| `min_test_dates` | enough held-out as-of dates | ≥ 60 | 464 |
+| `precision_at_5` | absolute quality floor | ≥ 0.60 | 0.695 |
+| `lift_over_base_rate` | precision ÷ share of topics that grew (a random ranking scores 1) | ≥ 2.0 | 3.28 (base rate 0.212) |
+| `beats_baselines` | margin over the best baseline in the same backtest (logreg, popularity, engagement, growth, z-score, rule score) | ≥ +0.02 | +0.099 (logreg 0.596) |
+| `no_regression` | drop vs. the model served now (its own `backtest.json`) | ≤ 0.05 | −0.015 (0.695 vs 0.681 of the model it replaced: better, not worse) |
 
 We set the floor at 0.60, about the level of our best non-LSTM model (logreg 0.60). It sits well below the
-LSTM's results across seeds and runs (0.70–0.73, Experiments 2c and 5), so normal retraining noise does not block a deploy, while a
+LSTM's results across seeds, runs and data snapshots (0.68–0.73: Experiments 2c and 5, the December runs), so normal retraining noise does not block a deploy, while a
 broken model does. For example, a broken model would be one that trained on a gap in the data, that fell back to
 `rule_score` (0.08), or that does no better than chance.
 
@@ -233,6 +237,19 @@ Where the result is recorded:
 - An ERROR line `validation gate FAILED ...` in Cloud Logging (alert policies: `scripts/setup_alerts.sh`).
 - The Retrain job's summary page in the Actions tab, which shows the decision and `validation.json`.
 
+Runs so far (Actions → Retrain; the decision line and `validation.json` are on each run's summary page):
+
+- **Passed and promoted:** [Retrain #2](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48208983457) ([screenshot](docs/evidence/screenshots/ms5_retrain2_gate_passed.png)), started by CI after the merge of #19 ("ML code changed"), trained
+  `20261208T033023Z-d46614`. All six checks passed and `trends/LATEST` moved to it; the live app served it until Retrain #8.
+- **Passed and promoted, new data:** [Retrain #8](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48657900137)
+  ([decision](docs/evidence/screenshots/ms5_retrain8_new_data.png), [validation.json](docs/evidence/screenshots/ms5_retrain8_validation.png)),
+  started by hand without `force`, so it took the same decision as the weekly schedule: "new data: raw
+  `20261210T033016Z-79aeb6`, served `20261208T033023Z-d46614`". It trained `20261210T033016Z-79aeb6` (precision@5
+  0.710, lift 3.32, +0.088 over logreg, no_regression −0.014); all six checks passed and the live app serves it
+  (data until 2026-12-03).
+- **Skipped:** Retrain #5–#7, started by CI runs on main that changed only docs or deployment files
+  (decision: "no ML code change").
+
 Locally (`just run`), the trends stage runs the same gate before it moves `LATEST`. A failure there logs an ERROR
 and keeps the old ranking, but the stack still starts.
 
@@ -241,12 +258,24 @@ and keeps the old ranking, but the stack still starts.
 just push-images && just pipeline-vertex --wait        # newest data; exit code 1 if the gate fails
 just pipeline-vertex --snapshot-id <sid> --wait        # re-run an exact data version
 # or: Actions → Retrain → Run workflow (force: true)
+# rejection demo: Actions → Retrain → Run workflow, gate_override "min_precision=0.9" → red run, passed: false
 gcloud storage cat $DATA_BUCKET/trends/<sid>/validation.json
 cd src/trend-scoring && uv run --locked --with pytest pytest tests/test_validation.py -q   # gate unit tests
 ```
 
 One-time setup for the Retrain workflow: run `pulumi up` again. It gives the deployer account
 `roles/aiplatform.user` in the Vertex AI project and `roles/iam.serviceAccountUser` on `trainer-sa`.
+
+### MS5 evidence
+
+| Screenshot | Shows |
+|---|---|
+| [ms5_k8s_scale_hpa_demo.png](docs/evidence/screenshots/ms5_k8s_scale_hpa_demo.png) | Scaling demo #2: load test, HPA scales the api 1 → 2 → 1, autoscaler events |
+| [ms5_cd_promote_deploy_gke.png](docs/evidence/screenshots/ms5_cd_promote_deploy_gke.png) | CI run #92 on main: lint → build → tests / e2e / API integration → promote → deploy to GKE, and the deploy job's `kubectl get` output |
+| [ms5_retrain2_gate_passed.png](docs/evidence/screenshots/ms5_retrain2_gate_passed.png) | Retrain #2: decision "ML code changed", `validation.json` with all six checks passed |
+| [ms5_retrain8_new_data.png](docs/evidence/screenshots/ms5_retrain8_new_data.png) | Retrain #8, started without `force`: decision "new data" (raw 12-10 vs served 12-08), trained snapshot = served snapshot |
+| [ms5_retrain8_validation.png](docs/evidence/screenshots/ms5_retrain8_validation.png) | Retrain #8 `validation.json`: passed, precision@5 0.7097 |
+| [ms5_ci_coverage_api.png](docs/evidence/screenshots/ms5_ci_coverage_api.png) | coverage of `api` + `rp_common` in CI: 87 % (gate 70 %) |
 
 ### MS5 usage
 

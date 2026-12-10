@@ -59,6 +59,22 @@ def test_thresholds_come_from_the_config():
     assert failed(r) == {"precision_at_5"} and r["thresholds"]["min_precision"] == 0.75
 
 
+def test_environment_overrides_one_run_and_are_recorded(monkeypatch):
+    """Retrain's gate_override input (TRENDS_VALIDATION_<KEY>): the served model is rejected at min_precision=0.9."""
+    monkeypatch.setenv("TRENDS_VALIDATION_MIN_PRECISION", "0.9")
+    monkeypatch.setenv("TRENDS_VALIDATION_MIN_TEST_DATES", "500")
+    r = evaluate(backtest(), CFG)
+    assert not r["passed"] and failed(r) == {"precision_at_5", "min_test_dates"}
+    assert r["thresholds"]["min_precision"] == 0.9 and r["thresholds"]["min_test_dates"] == 500
+    assert r["overridden"] == ["min_test_dates", "min_precision"]
+    monkeypatch.setenv("TRENDS_VALIDATION_ENABLED", "false")
+    assert evaluate(backtest(), CFG)["passed"]
+
+
+def test_no_override_by_default():
+    assert evaluate(backtest(), CFG)["overridden"] == []
+
+
 def test_disabled_gate_reports_but_never_blocks():
     r = evaluate(backtest(lstm=0.30), {"top_k": 5, "validation": {"enabled": False}})
     assert r["passed"] and not r["enabled"] and "precision_at_5" in failed(r)

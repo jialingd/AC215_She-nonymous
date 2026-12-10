@@ -82,7 +82,10 @@ def read_env_file(path: Path) -> dict[str, str]:
     return out
 
 
-def build_pipeline(registry: str, tag: str, env: dict[str, str], a2_steps=STEPS):
+# gate_env: TRENDS_VALIDATION_<KEY> overrides for the validate step only (--gate-override, one run; recorded in
+# validation.json), e.g. {"TRENDS_VALIDATION_MIN_PRECISION": "0.9"} to show that the gate rejects a model
+def build_pipeline(registry: str, tag: str, env: dict[str, str], a2_steps=STEPS,
+                   gate_env: dict[str, str] | None = None):
     """Return the @dsl.pipeline function with images, static env vars and machine family fixed at compile time.
 
     a2_steps: the steps that run on an A2 machine (one A100, see A2_ACCELERATOR); all others on E2 / N1."""
@@ -129,7 +132,7 @@ def build_pipeline(registry: str, tag: str, env: dict[str, str], a2_steps=STEPS)
         t = configure(topic_model(snapshot_id=sid), "topic-model").after(p)
         # trends writes trends/<sid>/ but not trends/LATEST; validate promotes it only if the model passes the gate
         tr = configure(trends(snapshot_id=sid), "trends", {"TRENDS_PROMOTE": "0"}).after(t)
-        configure(validate(snapshot_id=sid), "validate").after(tr)
+        configure(validate(snapshot_id=sid), "validate", gate_env).after(tr)
 
     return pipeline
 
@@ -176,6 +179,9 @@ def main() -> int:
                     help="steps on A2 machines (1 x A100, course quota): all (default), topic-model, or none "
                          "(E2 / N1, needs custom_model_training_cpus quota); also VERTEX_A2 in .env")
     ap.add_argument("--compile-only", action="store_true", help="write the pipeline spec and stop (no GCP calls)")
+    ap.add_argument("--gate-override", action="append", default=[], metavar="KEY=VALUE",
+                    help="change one threshold of trends.validation for this run only, e.g. min_precision=0.9 "
+                         "(repeatable; recorded in validation.json)")
     ap.add_argument("--output", default="researchpulse_pipeline.yaml", help="compiled pipeline spec path")
     ap.add_argument("--wait", action="store_true", help="block until the run finishes and exit with its status")
     a = ap.parse_args()
@@ -205,8 +211,17 @@ def main() -> int:
     if a.salt_secret:
         env["AUTHOR_HASH_SALT_SECRET"] = f"projects/{a.project}/secrets/{a.salt_secret}/versions/latest"
 
+    gate_env = {}
+    for item in a.gate_override:
+        key, sep, value = item.partition("=")
+        if not sep or not re.fullmatch(r"[a-z_]+", key.strip()) or not value.strip():
+            print(f"--gate-override expects KEY=VALUE with a key of trends.validation, got {item!r}")
+            return 2
+        gate_env[f"TRENDS_VALIDATION_{key.strip().upper()}"] = value.strip()
+    if gate_env:
+        print(f"validation thresholds overridden for this run: {gate_env}")
     a2_steps = A2_CHOICES[a.a2]
-    compiler.Compiler().compile(build_pipeline(registry, a.image_tag, env, a2_steps), a.output)
+    compiler.Compiler().compile(build_pipeline(registry, a.image_tag, env, a2_steps, gate_env), a.output)
     print(f"compiled {a.output}  (images {registry}/<service>:{a.image_tag})")
     print("machines: " + ", ".join(f"{s}={'A2 (1 x A100)' if s in a2_steps else 'E2/N1'}" for s in STEPS))
     if a.compile_only:

@@ -14,7 +14,8 @@
 #                (raw/LATEST != trends/LATEST in the bucket; every stage of one run shares the raw snapshot id)
 #   code change  CI finished green on main for a commit that touches the ML code or its config (the images of that
 #                commit are then in Artifact Registry, promoted by CI)
-#   by hand      Actions -> Retrain -> Run workflow (force = retrain even without new data; optional snapshot id)
+#   by hand      Actions -> Retrain -> Run workflow (force = retrain even without new data; optional snapshot id;
+#                gate_override = a demo run with changed thresholds, e.g. min_precision=0.9, that the gate must reject)
 #
 # GCP access as in ci.yml: Workload Identity Federation, no key (deployer account; it needs roles/aiplatform.user in
 # the Vertex AI project and roles/iam.serviceAccountUser on trainer-sa, both in src/deployment/__main__.py).
@@ -39,6 +40,9 @@ on:
         default: false
       snapshot_id:
         description: pin a raw snapshot id (empty = raw/LATEST)
+        default: ""
+      gate_override:
+        description: "demo: change validation thresholds for this run only (KEY=VALUE, space-separated), e.g. min_precision=0.9; starts a run"
         default: ""
 
 # one training run at a time; a newer trigger waits instead of cancelling a running pipeline
@@ -86,6 +90,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           FORCE: ${{ inputs.force }}
+          GATE_OVERRIDE: ${{ inputs.gate_override }}
         run: |
           set -uo pipefail
           RAW=$(gcloud storage cat "$DATA_BUCKET/raw/LATEST" 2>/dev/null | tr -d '[:space:]')
@@ -99,7 +104,8 @@ jobs:
                 | grep -E '^(src/(data-processor|model-training|trend-scoring|shared|ml-workflow)/|configs/pipeline\.yaml)' || true)
               if [ -n "$CHANGED" ]; then RUN=true; REASON="ML code changed: $(echo $CHANGED | head -c 300)"; else REASON="no ML code change"; fi ;;
             workflow_dispatch)
-              if [ "$FORCE" = "true" ]; then RUN=true; REASON="forced by hand"; fi ;;
+              if [ "$FORCE" = "true" ]; then RUN=true; REASON="forced by hand"; fi
+              if [ -n "${GATE_OVERRIDE:-}" ]; then RUN=true; REASON="gate demo, thresholds overridden: $GATE_OVERRIDE"; fi ;;
           esac
           if [ "$RUN" = false ] && [ "$EVENT" != workflow_run ]; then
             if [ -n "$RAW" ] && [ "$RAW" != "$SERVED" ]; then RUN=true; REASON="new data: raw $RAW, served $SERVED"
@@ -121,23 +127,28 @@ jobs:
         env:
           TAG: ${{ steps.decide.outputs.tag }}
           SNAPSHOT_ID: ${{ inputs.snapshot_id }}
+          GATE_OVERRIDE: ${{ inputs.gate_override }}
         run: |
           set -o pipefail
           ARGS=(--wait --image-tag "$TAG")
           if [ -n "${SNAPSHOT_ID:-}" ]; then ARGS+=(--snapshot-id "$SNAPSHOT_ID"); fi
+          for kv in ${GATE_OVERRIDE:-}; do ARGS+=(--gate-override "$kv"); done
           uv run --locked --project src/ml-workflow python src/ml-workflow/pipeline.py "${ARGS[@]}" | tee pipeline.log
 
       - name: Validation result
         if: always() && steps.decide.outputs.run == 'true'
         env:
           SID: ${{ inputs.snapshot_id || steps.decide.outputs.raw }}
+          GATE_OVERRIDE: ${{ inputs.gate_override }}
         run: |
           SERVED=$(gcloud storage cat "$DATA_BUCKET/trends/LATEST" 2>/dev/null | tr -d '[:space:]')
           {
             echo "Trained snapshot: \`$SID\` · served now (trends/LATEST): \`$SERVED\`"
+            if [ -n "${GATE_OVERRIDE:-}" ]; then echo; echo "**Gate demo: thresholds overridden for this run only:** \`$GATE_OVERRIDE\`"; fi
             echo
             echo "### validation.json"
             echo '```json'
             gcloud storage cat "$DATA_BUCKET/trends/$SID/validation.json" 2>&1 || echo "(no validation.json: the pipeline stopped before the gate)"
+            echo   # validation.json has no final newline: keep the closing fence on its own line
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

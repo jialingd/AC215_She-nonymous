@@ -24,6 +24,7 @@ Two ways to run it:
 from __future__ import annotations
 
 import json
+import os
 import sys
 from datetime import date
 from pathlib import Path
@@ -40,8 +41,30 @@ DEFAULTS = {
 
 
 def settings(cfg: dict) -> dict:
-    """trends.validation from pipeline.yaml on top of DEFAULTS."""
-    return {**DEFAULTS, **((cfg or {}).get("validation") or {})}
+    """trends.validation from pipeline.yaml on top of DEFAULTS, then TRENDS_VALIDATION_<KEY> environment overrides.
+
+    The overrides are for one run only: the Retrain workflow's gate_override input (pipeline.py --gate-override), e.g.
+    min_precision=0.9 to show that the gate rejects a model. They end up in validation.json ("thresholds",
+    "overridden"), so a run with changed thresholds is never mistaken for a normal one."""
+    v = {**DEFAULTS, **((cfg or {}).get("validation") or {})}
+    for key, default in DEFAULTS.items():
+        raw = os.environ.get(f"TRENDS_VALIDATION_{key.upper()}", "").strip()
+        if not raw:
+            continue
+        if isinstance(default, bool):  # before int: bool is an int
+            v[key] = raw.lower() in ("1", "true", "yes")
+        elif isinstance(default, int):
+            v[key] = int(float(raw))
+        elif isinstance(default, float):
+            v[key] = float(raw)
+        else:
+            v[key] = raw
+    return v
+
+
+def overridden_keys() -> list[str]:
+    """The thresholds changed for this run through TRENDS_VALIDATION_<KEY> (see settings())."""
+    return [k for k in DEFAULTS if os.environ.get(f"TRENDS_VALIDATION_{k.upper()}", "").strip()]
 
 
 def n_test_dates(bt: dict) -> int:
@@ -110,6 +133,7 @@ def evaluate(bt: dict, cfg: dict, served: dict | None = None) -> dict:
         "value": score,
         "checks": checks,
         "thresholds": {key: v[key] for key in DEFAULTS},
+        "overridden": overridden_keys(),
     }
 
 
@@ -145,6 +169,9 @@ def run_gate(snapshot_id: str, bt: dict, cfg: dict, out_dir: Path, data_root: Pa
     for c in result["checks"]:
         log.info("validation %-20s %s value=%s threshold=%s %s", c["check"], "PASS" if c["passed"] else "FAIL",
                  c["value"], c["threshold"], c["note"])
+    if result["overridden"]:
+        log.warning("validation thresholds overridden for this run: %s",
+                    {k: result["thresholds"][k] for k in result["overridden"]})
     if result["passed"]:
         log.info("validation gate PASSED for %s (%s=%s)", snapshot_id, result["metric"], result["value"])
     else:
