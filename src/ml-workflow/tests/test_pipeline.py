@@ -120,3 +120,15 @@ def test_trends_defers_promotion_to_the_validate_step(spec):
             for k, v in spec["deploymentSpec"]["executors"].items()}
     assert envs["exec-trends"]["TRENDS_PROMOTE"] == "0"
     assert "TRENDS_PROMOTE" not in envs["exec-validate"]
+
+# Retrain's gate_override input: thresholds changed for one run reach the validate step only.
+def test_gate_overrides_reach_only_the_validate_step(tmp_path):
+    from kfp import compiler
+
+    out = tmp_path / "p.yaml"
+    gate = {"TRENDS_VALIDATION_MIN_PRECISION": "0.9"}
+    compiler.Compiler().compile(pipeline.build_pipeline(REGISTRY, "abc1234", ENV, gate_env=gate), str(out))
+    envs = {k: {e["name"]: e["value"] for e in v["container"].get("env", [])}
+            for k, v in yaml.safe_load(out.read_text())["deploymentSpec"]["executors"].items()}
+    assert envs["exec-validate"]["TRENDS_VALIDATION_MIN_PRECISION"] == "0.9"
+    assert all("TRENDS_VALIDATION_MIN_PRECISION" not in e for k, e in envs.items() if k != "exec-validate")
