@@ -94,11 +94,11 @@ MS5 moves production onto **Kubernetes** and closes the loop from code and data 
 | MS5 requirement | What we built | Where |
 |---|---|---|
 | Deploy to a Kubernetes cluster | GKE Autopilot cluster `researchpulse` (Pulumi: cluster, static IPs, Workload Identity for the api pods and for GitHub Actions); Deployments + Services for api and frontend, HTTPS Ingress with a Google-managed certificate | [src/deployment/](src/deployment/README.md), `src/deployment/k8s/`, [MS5 deployment](#ms5-deployment) |
-| Scaling up and down, documented, with evidence | `kubectl scale` by hand, HPAs (CPU target 40 %, frontend 1–4 pods, api 1–3 pods), a load-test workflow that records replicas and autoscaler events | [MS5 scaling](#ms5-scaling), [SCALING_AND_HTTPS.md](src/deployment/SCALING_AND_HTTPS.md), `.github/workflows/scaling-demo.yml`, `docs/evidence/screenshots/ms5_k8s_scale_*.png` |
+| Scaling up and down, documented, with evidence | `kubectl scale` by hand, HPAs (CPU target 40 %, frontend 1–4 pods, api 1–3 pods), a load-test workflow that records replicas and autoscaler events | [MS5 scaling](#ms5-scaling), [SCALING_AND_HTTPS.md](src/deployment/SCALING_AND_HTTPS.md), `.github/workflows/scaling-demo.yml`, [scaling demo screenshot](docs/evidence/screenshots/ms5_k8s_scale_hpa_demo.png) |
 | CI: unit tests of every container | job `test`: one job per container (pytest: unit + integration + system), frontend Vitest + 16 Playwright tests | `.github/workflows/ci.yml` |
 | CI: integration tests against the exposed API on every PR | job `api-integration`: the api **image** serves a test snapshot, every public endpoint is called over HTTP | `tests/test_live_api.py`, `scripts/api_integration.sh` |
-| CD: deploy to the cluster on merge to main | jobs `promote` (same image digest GHCR → Artifact Registry) and `deploy` (kubectl apply by digest → rollout → smoke test → rollback on failure) | `ci.yml`, `scripts/deploy_k8s.sh`, `scripts/promote_images.sh` |
-| Coverage ≥ 70 % of API / backend code, gaps documented | gate `--cov-fail-under=70` on `api` + `rp_common`: **87 %**; every module's gaps listed | [docs/coverage.md](docs/coverage.md) |
+| CD: deploy to the cluster on merge to main | jobs `promote` (same image digest GHCR → Artifact Registry) and `deploy` (kubectl apply by digest → rollout → smoke test → rollback on failure) | `ci.yml`, `scripts/deploy_k8s.sh`, `scripts/promote_images.sh`, [CI run #92 screenshot](docs/evidence/screenshots/ms5_cd_promote_deploy_gke.png) |
+| Coverage ≥ 70 % of API / backend code, gaps documented | gate `--cov-fail-under=70` on `api` + `rp_common`: **87 %**; every module's gaps listed | [docs/coverage.md](docs/coverage.md), [coverage screenshot](docs/evidence/screenshots/ms5_ci_coverage_api.png) |
 | ML workflow: preprocessing, training, evaluation in the pipeline | Vertex AI pipeline `resolve-snapshot → preprocessing → topic-model → trends (LSTM + backtest) → validate` | `src/ml-workflow/pipeline.py` |
 | Automated retraining on new data or code changes | GitHub Actions `Retrain`: weekly when the nightly runs brought new data, after every green CI run on main that changes ML code, or by hand | `.github/workflows/retrain.yml`, [MS5 ML workflow](#ms5-ml-workflow-retraining-and-the-validation-gate) |
 | Only models above thresholds are deployed; metrics and thresholds documented | validation gate: six checks on precision@5, `trends/LATEST` (what the api serves) moves only if all pass | `src/trend-scoring/trends/validation.py`, `configs/pipeline.yaml` → `trends.validation` |
@@ -185,8 +185,12 @@ first; the next deploy puts the HPAs back.
 
 Automatic scaling under load: run **Actions → Scaling demo → Run workflow**. It sends 50 clients for 300 s and then
 watches a 480 s cool-down. The run summary records the replicas and CPU of every HPA every 15 s, the `hey` latency
-summary and the `SuccessfulRescale` events. Evidence: Scaling demo runs #1 and #2 in the Actions tab, and
-`docs/evidence/screenshots/ms5_k8s_scale_*.png`.
+summary and the `SuccessfulRescale` events. Evidence: Scaling demo runs #1 and #2 in the Actions tab. In run #2
+(100 clients for 300 s) the api passed its 40 % target (52 % CPU), the HPA scaled it from 1 to 2 replicas, and back to 1
+about 5 min after the load stopped. The second pod stayed `Pending` during the load while Autopilot added a node,
+so the scale-up decision is visible but the extra pod did not get to serve traffic in this run:
+
+![Scaling demo #2: HPA scales the api from 1 to 2 replicas and back](docs/evidence/screenshots/ms5_k8s_scale_hpa_demo.png)
 
 ### MS5 ML workflow: retraining and the validation gate
 
@@ -235,7 +239,7 @@ Where the result is recorded:
 
 Runs so far (Actions → Retrain; the decision line and `validation.json` are on each run's summary page):
 
-- **Passed and promoted:** [Retrain #2](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48208983457), started by CI after the merge of #19 ("ML code changed"), trained
+- **Passed and promoted:** [Retrain #2](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48208983457) ([screenshot](docs/evidence/screenshots/ms5_retrain2_gate_passed.png)), started by CI after the merge of #19 ("ML code changed"), trained
   `20261208T033023Z-d46614`. All six checks passed and `trends/LATEST` moved to it; the live app serves it.
 - **Skipped:** Retrain #5–#7, started by CI runs on main that changed only docs or deployment files
   (decision: "no ML code change").
@@ -255,6 +259,15 @@ cd src/trend-scoring && uv run --locked --with pytest pytest tests/test_validati
 
 One-time setup for the Retrain workflow: run `pulumi up` again. It gives the deployer account
 `roles/aiplatform.user` in the Vertex AI project and `roles/iam.serviceAccountUser` on `trainer-sa`.
+
+### MS5 evidence
+
+| Screenshot | Shows |
+|---|---|
+| [ms5_k8s_scale_hpa_demo.png](docs/evidence/screenshots/ms5_k8s_scale_hpa_demo.png) | Scaling demo #2: load test, HPA scales the api 1 → 2 → 1, autoscaler events |
+| [ms5_cd_promote_deploy_gke.png](docs/evidence/screenshots/ms5_cd_promote_deploy_gke.png) | CI run #92 on main: lint → build → tests / e2e / API integration → promote → deploy to GKE, and the deploy job's `kubectl get` output |
+| [ms5_retrain2_gate_passed.png](docs/evidence/screenshots/ms5_retrain2_gate_passed.png) | Retrain #2: decision "ML code changed", `validation.json` with all six checks passed |
+| [ms5_ci_coverage_api.png](docs/evidence/screenshots/ms5_ci_coverage_api.png) | coverage of `api` + `rp_common` in CI: 87 % (gate 70 %) |
 
 ### MS5 usage
 
