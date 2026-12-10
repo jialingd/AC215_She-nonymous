@@ -194,7 +194,7 @@ summary and the `SuccessfulRescale` events. Evidence: Scaling demo runs #1 and #
 GitHub Actions "Retrain" ── weekly, if raw/LATEST != trends/LATEST (new nightly data the served model has not seen)
                          ├─ after a green CI run on main that changes src/{data-processor,model-training,trend-scoring,
                          │  shared,ml-workflow}/ or configs/pipeline.yaml (the images of that commit are in GAR)
-                         └─ by hand (force, optional pinned snapshot id)
+                         └─ by hand (force, optional pinned snapshot id, or gate_override for a rejection demo)
         │  python src/ml-workflow/pipeline.py --wait --image-tag <sha>
         ▼
 Vertex AI pipeline:  resolve-snapshot → preprocessing → topic-model → trends → validate
@@ -210,19 +210,19 @@ Vertex AI pipeline:  resolve-snapshot → preprocessing → topic-model → tren
 **Metric.** All checks use the backtest of the trends stage. It measures **precision@5** on held-out as-of dates:
 the share of the 5 top-ranked topics that grew ≥ 1.3× in the following 7 days. The split is by time, with a 7-day
 embargo. The checks and thresholds are in `configs/pipeline.yaml` → `trends.validation`. The last column shows the
-values of the model served since 2026-11-30 (snapshot `20261130T213629Z-2b0a21`):
+values of the model served since 2026-12-08: snapshot `20261208T033023Z-d46614`, the first model the gate promoted ([Retrain #2](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48208983457)). It replaced `20261201T033143Z-8e337e` (precision@5 0.681):
 
 | Check | Passes when | Threshold | Served model |
 |---|---|---|---|
 | `primary_model` | the LSTM trained (a fallback ranking by the hand-made `rule_score` is never promoted) | `lstm` | lstm |
-| `min_test_dates` | enough held-out as-of dates | ≥ 60 | 461 |
-| `precision_at_5` | absolute quality floor | ≥ 0.60 | 0.700 |
-| `lift_over_base_rate` | precision ÷ share of topics that grew (a random ranking scores 1) | ≥ 2.0 | 3.50 (base rate 0.200) |
-| `beats_baselines` | margin over the best baseline in the same backtest (logreg, popularity, engagement, growth, z-score, rule score) | ≥ +0.02 | +0.098 (logreg 0.603) |
-| `no_regression` | drop vs. the model served now (its own `backtest.json`) | ≤ 0.05 | — (first gated model) |
+| `min_test_dates` | enough held-out as-of dates | ≥ 60 | 464 |
+| `precision_at_5` | absolute quality floor | ≥ 0.60 | 0.695 |
+| `lift_over_base_rate` | precision ÷ share of topics that grew (a random ranking scores 1) | ≥ 2.0 | 3.28 (base rate 0.212) |
+| `beats_baselines` | margin over the best baseline in the same backtest (logreg, popularity, engagement, growth, z-score, rule score) | ≥ +0.02 | +0.099 (logreg 0.596) |
+| `no_regression` | drop vs. the model served now (its own `backtest.json`) | ≤ 0.05 | −0.015 (0.695 vs 0.681 of the model it replaced: better, not worse) |
 
 We set the floor at 0.60, about the level of our best non-LSTM model (logreg 0.60). It sits well below the
-LSTM's results across seeds and runs (0.70–0.73, Experiments 2c and 5), so normal retraining noise does not block a deploy, while a
+LSTM's results across seeds, runs and data snapshots (0.68–0.73: Experiments 2c and 5, the December runs), so normal retraining noise does not block a deploy, while a
 broken model does. For example, a broken model would be one that trained on a gap in the data, that fell back to
 `rule_score` (0.08), or that does no better than chance.
 
@@ -233,6 +233,13 @@ Where the result is recorded:
 - An ERROR line `validation gate FAILED ...` in Cloud Logging (alert policies: `scripts/setup_alerts.sh`).
 - The Retrain job's summary page in the Actions tab, which shows the decision and `validation.json`.
 
+Runs so far (Actions → Retrain; the decision line and `validation.json` are on each run's summary page):
+
+- **Passed and promoted:** [Retrain #2](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48208983457), started by CI after the merge of #19 ("ML code changed"), trained
+  `20261208T033023Z-d46614`. All six checks passed and `trends/LATEST` moved to it; the live app serves it.
+- **Skipped:** Retrain #5–#7, started by CI runs on main that changed only docs or deployment files
+  (decision: "no ML code change").
+
 Locally (`just run`), the trends stage runs the same gate before it moves `LATEST`. A failure there logs an ERROR
 and keeps the old ranking, but the stack still starts.
 
@@ -241,6 +248,7 @@ and keeps the old ranking, but the stack still starts.
 just push-images && just pipeline-vertex --wait        # newest data; exit code 1 if the gate fails
 just pipeline-vertex --snapshot-id <sid> --wait        # re-run an exact data version
 # or: Actions → Retrain → Run workflow (force: true)
+# rejection demo: Actions → Retrain → Run workflow, gate_override "min_precision=0.9" → red run, passed: false
 gcloud storage cat $DATA_BUCKET/trends/<sid>/validation.json
 cd src/trend-scoring && uv run --locked --with pytest pytest tests/test_validation.py -q   # gate unit tests
 ```
