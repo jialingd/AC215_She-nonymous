@@ -183,6 +183,12 @@ The HPAs in `src/deployment/k8s/hpa.yaml` own the replica count: a manual `kubec
 and then the autoscaler takes over again. For a longer manual demo, run `kubectl -n researchpulse delete hpa --all`
 first; the next deploy puts the HPAs back.
 
+Manual run on 2026-12-10 (frontend, whose pods start in seconds; an api pod waits minutes for Autopilot to add a
+2-vCPU node): 1 → 3 replicas, all three `Running` within 15 s, then back to 1, with the `ScalingReplicaSet` events.
+Full output: [docs/evidence/ms5_k8s_scale_manual.log](docs/evidence/ms5_k8s_scale_manual.log).
+
+![kubectl scale by hand: frontend 1 -> 3 -> 1, pods Running, ScalingReplicaSet events](docs/evidence/screenshots/ms5_k8s_scale_manual.png)
+
 Automatic scaling under load: run **Actions → Scaling demo → Run workflow**. It sends 50 clients for 300 s and then
 watches a 480 s cool-down. The run summary records the replicas and CPU of every HPA every 15 s, the `hey` latency
 summary and the `SuccessfulRescale` events. Evidence: Scaling demo runs #1 and #2 in the Actions tab. In run #2
@@ -270,7 +276,10 @@ One-time setup for the Retrain workflow: run `pulumi up` again. It gives the dep
 
 | Screenshot | Shows |
 |---|---|
+| [ms5_k8s_scale_manual.png](docs/evidence/screenshots/ms5_k8s_scale_manual.png) | `kubectl scale` by hand on 2026-12-10: frontend 1 → 3 → 1, pods Running, `ScalingReplicaSet` events (output of [ms5_k8s_scale_manual.log](docs/evidence/ms5_k8s_scale_manual.log)) |
 | [ms5_k8s_scale_hpa_demo.png](docs/evidence/screenshots/ms5_k8s_scale_hpa_demo.png) | Scaling demo #2: load test, HPA scales the api 1 → 2 → 1, autoscaler events |
+| [ms5_gke_workloads.png](docs/evidence/screenshots/ms5_gke_workloads.png) | Cloud Console → Kubernetes Engine → Workloads: Deployments `api` and `frontend` OK, Autopilot-managed |
+| [ms5_gke_ingress.png](docs/evidence/screenshots/ms5_gke_ingress.png) | Cloud Console → Gateways, Services & Ingress: Ingress `frontend` OK, external HTTP(S) load balancer on 136.82.142.208 (the HTTPS app) |
 | [ms5_cd_promote_deploy_gke.png](docs/evidence/screenshots/ms5_cd_promote_deploy_gke.png) | CI run #92 on main: lint → build → tests / e2e / API integration → promote → deploy to GKE, and the deploy job's `kubectl get` output |
 | [ms5_retrain2_gate_passed.png](docs/evidence/screenshots/ms5_retrain2_gate_passed.png) | Retrain #2: decision "ML code changed", `validation.json` with all six checks passed |
 | [ms5_retrain8_new_data.png](docs/evidence/screenshots/ms5_retrain8_new_data.png) | Retrain #8, started without `force`: decision "new data" (raw 12-10 vs served 12-08), trained snapshot = served snapshot |
