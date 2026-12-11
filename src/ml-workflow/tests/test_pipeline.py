@@ -25,20 +25,21 @@ def spec(tmp_path_factory):
 
 
 @pytest.mark.smoke
-def test_compiles_with_four_steps(spec):
-    assert set(spec["root"]["dag"]["tasks"]) == {"resolve-snapshot", "preprocessing", "topic-model", "trends"}
+def test_compiles_with_five_steps(spec):
+    assert set(spec["root"]["dag"]["tasks"]) == {"resolve-snapshot", "preprocessing", "topic-model", "trends", "validate"}
 
 
 @pytest.mark.parametrize("task, upstream", [
     ("preprocessing", {"resolve-snapshot"}),
     ("topic-model", {"resolve-snapshot", "preprocessing"}),
     ("trends", {"resolve-snapshot", "topic-model"}),
+    ("validate", {"resolve-snapshot", "trends"}),
 ])
 def test_step_order(spec, task, upstream):
     assert set(spec["root"]["dag"]["tasks"][task].get("dependentTasks", [])) == upstream
 
 
-@pytest.mark.parametrize("task", ["preprocessing", "topic-model", "trends"])
+@pytest.mark.parametrize("task", ["preprocessing", "topic-model", "trends", "validate"])
 def test_every_stage_gets_the_resolved_snapshot_id(spec, task):
     src = spec["root"]["dag"]["tasks"][task]["inputs"]["parameters"]["snapshot_id"]["taskOutputParameter"]
     assert src == {"outputParameterKey": "resolved", "producerTask": "resolve-snapshot"}
@@ -48,6 +49,7 @@ def test_every_stage_gets_the_resolved_snapshot_id(spec, task):
     ("exec-preprocessing", "preprocessing", "2", "8G"),
     ("exec-topic-model", "topic_model", "4", "16G"),
     ("exec-trends", "trends", "2", "8G"),
+    ("exec-validate", "trends", "1", "4G"),
 ])
 def test_images_and_resources(spec, executor, image, cpu, memory):
     c = spec["deploymentSpec"]["executors"][executor]["container"]
@@ -75,6 +77,7 @@ def test_read_env_file_skips_comments_and_quotes(tmp_path):
     ("exec-preprocessing", "preprocessing.main"),
     ("exec-topic-model", "topic_model.main"),
     ("exec-trends", "trends.main"),
+    ("exec-validate", "trends.validation"),
 ])
 def test_stages_use_the_image_entrypoint_with_module_and_snapshot_args(spec, executor, module):
     c = spec["deploymentSpec"]["executors"][executor]["container"]
@@ -84,7 +87,7 @@ def test_stages_use_the_image_entrypoint_with_module_and_snapshot_args(spec, exe
 
 def test_resolve_snapshot_runs_python_inline_through_the_entrypoint(spec):
     c = spec["deploymentSpec"]["executors"]["exec-resolve-snapshot"]["container"]
-    assert "command" not in c and c["args"][0] == "-c" and "resolve_snapshot" in c["args"][1]
+    assert "command" not in c and c["args"][0] == "-c" and "run_snapshot" in c["args"][1]
 
 
 def _accelerators(spec):
@@ -109,3 +112,23 @@ def test_a2_choice_selects_the_steps(tmp_path, choice, on_a2):
     compiler.Compiler().compile(pipeline.build_pipeline(REGISTRY, "abc1234", ENV, pipeline.A2_CHOICES[choice]), str(out))
     acc = _accelerators(yaml.safe_load(out.read_text()))
     assert {k for k, (typ, _) in acc.items() if typ} == on_a2
+
+
+# MS5: the trends step leaves trends/LATEST alone; the validate step (the gate) is the only one that moves it.
+def test_trends_defers_promotion_to_the_validate_step(spec):
+    envs = {k: {e["name"]: e["value"] for e in v["container"].get("env", [])}
+            for k, v in spec["deploymentSpec"]["executors"].items()}
+    assert envs["exec-trends"]["TRENDS_PROMOTE"] == "0"
+    assert "TRENDS_PROMOTE" not in envs["exec-validate"]
+
+# Retrain's gate_override input: thresholds changed for one run reach the validate step only.
+def test_gate_overrides_reach_only_the_validate_step(tmp_path):
+    from kfp import compiler
+
+    out = tmp_path / "p.yaml"
+    gate = {"TRENDS_VALIDATION_MIN_PRECISION": "0.9"}
+    compiler.Compiler().compile(pipeline.build_pipeline(REGISTRY, "abc1234", ENV, gate_env=gate), str(out))
+    envs = {k: {e["name"]: e["value"] for e in v["container"].get("env", [])}
+            for k, v in yaml.safe_load(out.read_text())["deploymentSpec"]["executors"].items()}
+    assert envs["exec-validate"]["TRENDS_VALIDATION_MIN_PRECISION"] == "0.9"
+    assert all("TRENDS_VALIDATION_MIN_PRECISION" not in e for k, e in envs.items() if k != "exec-validate")

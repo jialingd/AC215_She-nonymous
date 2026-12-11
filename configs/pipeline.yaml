@@ -214,6 +214,17 @@ trends:
     weight_correlation: 0.4
     min_semantic: 0.35       # "similar meaning" (centered cosine of the topic centroids)
     min_correlation: 0.3     # "moves together" / "leads" / "follows"
+  # MS5 validation gate (src/trend-scoring/trends/validation.py): a new ranking is served (trends/LATEST moves) only
+  # if every check passes. Metric: precision@top_k of the backtest on held-out dates. Served model (2026-11-30):
+  # LSTM 0.700, best baseline logreg 0.603, base rate 0.200, 461 test dates.
+  validation:
+    enabled: true                     # false: checks are still written to validation.json but never block
+    require_primary: lstm             # the LSTM trained; a rule_score fallback ranking is never promoted
+    min_test_dates: 60                # held-out as-of dates in the backtest
+    min_precision: 0.60               # absolute floor for precision@top_k
+    min_lift_over_base_rate: 2.0      # precision / share of topics that grew (random ranking = 1)
+    min_margin_over_baselines: 0.02   # must beat the best baseline of the same backtest by this much
+    max_regression: 0.05              # at most this much below the model that is served now
 
 explanations:
   # `python -m api.precompute` (just precompute-explanations), after trends and rag: the "why is it rising" answer of

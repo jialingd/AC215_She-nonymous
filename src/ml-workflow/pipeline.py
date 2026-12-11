@@ -1,6 +1,6 @@
 """ResearchPulse training pipeline on Vertex AI Pipelines (KFP v2).
 
-    resolve-snapshot -> preprocessing -> topic-model -> trends
+    resolve-snapshot -> preprocessing -> topic-model -> trends -> validate
 
 Each step runs the SAME container image as `just run` (pushed by `just push-images`) through its ENTRYPOINT
 (src/<service>/docker-entrypoint.sh -> `uv run python "$@"`), called as `-m <stage>.main --snapshot-id <sid>`;
@@ -40,6 +40,8 @@ RESOURCES = {
     "preprocessing": {"cpu": "2", "memory": "8G"},
     "topic-model": {"cpu": "4", "memory": "16G"},
     "trends": {"cpu": "2", "memory": "8G"},
+    # MS5 validation gate: reads backtest.json, writes validation.json, moves trends/LATEST if every check passes
+    "validate": {"cpu": "1", "memory": "4G"},
 }
 STEPS = tuple(RESOURCES)
 
@@ -52,19 +54,16 @@ STEPS = tuple(RESOURCES)
 A2_ACCELERATOR = "NVIDIA_TESLA_A100"
 A2_CHOICES = {"all": STEPS, "topic-model": ("topic-model",), "none": ()}  # --a2 / VERTEX_A2
 
-# Prints the snapshot id every step will use: the pinned one, or the raw stage's LATEST pointer in the bucket.
+# Prints the snapshot id every step will use: the pinned one or raw/LATEST, or a fresh re-run id when that is the
+# raw data of the served model (rp_common/rerun.py: a re-run must never write into the served snapshot's folders).
 RESOLVE_PY = """
 import pathlib, sys
+from rp_common.rerun import run_snapshot
 pinned, out = sys.argv[1].strip(), pathlib.Path(sys.argv[2])
-if pinned:
-    sid = pinned
-else:
-    from rp_common import remote, resolve_snapshot
-    remote.pull_latest("raw")
-    sid = resolve_snapshot("raw")
+sid, why = run_snapshot(pinned)
 out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(sid)
-print("snapshot_id:", sid, "(pinned)" if pinned else "(raw/LATEST)")
+print("snapshot_id:", sid, f"({why})")
 """
 
 
@@ -80,7 +79,10 @@ def read_env_file(path: Path) -> dict[str, str]:
     return out
 
 
-def build_pipeline(registry: str, tag: str, env: dict[str, str], a2_steps=STEPS):
+# gate_env: TRENDS_VALIDATION_<KEY> overrides for the validate step only (--gate-override, one run; recorded in
+# validation.json), e.g. {"TRENDS_VALIDATION_MIN_PRECISION": "0.9"} to show that the gate rejects a model
+def build_pipeline(registry: str, tag: str, env: dict[str, str], a2_steps=STEPS,
+                   gate_env: dict[str, str] | None = None):
     """Return the @dsl.pipeline function with images, static env vars and machine family fixed at compile time.
 
     a2_steps: the steps that run on an A2 machine (one A100, see A2_ACCELERATOR); all others on E2 / N1."""
@@ -94,17 +96,19 @@ def build_pipeline(registry: str, tag: str, env: dict[str, str], a2_steps=STEPS)
         return dsl.ContainerSpec(image=f"{registry}/preprocessing:{tag}",
                                  args=["-c", RESOLVE_PY, snapshot_id, resolved])
 
-    def stage(service: str, module: str):
+    def stage(service: str, module: str, name: str | None = None):
         # python -m <stage>.main --snapshot-id <sid>: the id comes from resolve-snapshot at run time
         def component(snapshot_id: str):
             return dsl.ContainerSpec(image=f"{registry}/{service}:{tag}",
                                      args=["-m", module, "--snapshot-id", snapshot_id])
-        component.__name__ = service.replace("_", "-")
+        component.__name__ = (name or service).replace("_", "-")
         return dsl.container_component(component)
 
     preprocessing = stage("preprocessing", "preprocessing.main")
     topic_model = stage("topic_model", "topic_model.main")
     trends = stage("trends", "trends.main")
+    # same image as trends, module trends/validation.py: the gate between training and serving (MS5)
+    validate = stage("trends", "trends.validation", name="validate")
 
     def configure(task, name: str, extra_env: dict[str, str] | None = None):
         task.set_display_name(name)
@@ -117,13 +121,15 @@ def build_pipeline(registry: str, tag: str, env: dict[str, str], a2_steps=STEPS)
         return task
 
     @dsl.pipeline(name="researchpulse-training",
-                  description="preprocessing -> topic model (BERTopic) -> trends (LSTM) on one data snapshot")
+                  description="preprocessing -> topic model (BERTopic) -> trends (LSTM) -> gate on one data snapshot")
     def pipeline(snapshot_id: str = ""):
         r = configure(resolve_snapshot(snapshot_id=snapshot_id), "resolve-snapshot")
         sid = r.outputs["resolved"]
         p = configure(preprocessing(snapshot_id=sid), "preprocessing", {"REQUIRE_SECRETS": "1"})
         t = configure(topic_model(snapshot_id=sid), "topic-model").after(p)
-        configure(trends(snapshot_id=sid), "trends").after(t)
+        # trends writes trends/<sid>/ but not trends/LATEST; validate promotes it only if the model passes the gate
+        tr = configure(trends(snapshot_id=sid), "trends", {"TRENDS_PROMOTE": "0"}).after(t)
+        configure(validate(snapshot_id=sid), "validate", gate_env).after(tr)
 
     return pipeline
 
@@ -170,6 +176,9 @@ def main() -> int:
                     help="steps on A2 machines (1 x A100, course quota): all (default), topic-model, or none "
                          "(E2 / N1, needs custom_model_training_cpus quota); also VERTEX_A2 in .env")
     ap.add_argument("--compile-only", action="store_true", help="write the pipeline spec and stop (no GCP calls)")
+    ap.add_argument("--gate-override", action="append", default=[], metavar="KEY=VALUE",
+                    help="change one threshold of trends.validation for this run only, e.g. min_precision=0.9 "
+                         "(repeatable; recorded in validation.json)")
     ap.add_argument("--output", default="researchpulse_pipeline.yaml", help="compiled pipeline spec path")
     ap.add_argument("--wait", action="store_true", help="block until the run finishes and exit with its status")
     a = ap.parse_args()
@@ -199,8 +208,17 @@ def main() -> int:
     if a.salt_secret:
         env["AUTHOR_HASH_SALT_SECRET"] = f"projects/{a.project}/secrets/{a.salt_secret}/versions/latest"
 
+    gate_env = {}
+    for item in a.gate_override:
+        key, sep, value = item.partition("=")
+        if not sep or not re.fullmatch(r"[a-z_]+", key.strip()) or not value.strip():
+            print(f"--gate-override expects KEY=VALUE with a key of trends.validation, got {item!r}")
+            return 2
+        gate_env[f"TRENDS_VALIDATION_{key.strip().upper()}"] = value.strip()
+    if gate_env:
+        print(f"validation thresholds overridden for this run: {gate_env}")
     a2_steps = A2_CHOICES[a.a2]
-    compiler.Compiler().compile(build_pipeline(registry, a.image_tag, env, a2_steps), a.output)
+    compiler.Compiler().compile(build_pipeline(registry, a.image_tag, env, a2_steps, gate_env), a.output)
     print(f"compiled {a.output}  (images {registry}/<service>:{a.image_tag})")
     print("machines: " + ", ".join(f"{s}={'A2 (1 x A100)' if s in a2_steps else 'E2/N1'}" for s in STEPS))
     if a.compile_only:

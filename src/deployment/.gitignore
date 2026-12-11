@@ -1,0 +1,3 @@
+# Pulumi's Python virtualenv (Pulumi.yaml: virtualenv: venv)
+venv/
+__pycache__/

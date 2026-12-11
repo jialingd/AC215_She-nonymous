@@ -1,0 +1,44 @@
+2026-12-10 23:06:05 UTC
+
+$ kubectl -n researchpulse get deployments
+NAME       READY   UP-TO-DATE   AVAILABLE   AGE
+api        1/1     1            1           5d22h
+frontend   1/1     1            1           5d22h
+
+$ kubectl -n researchpulse scale deployment/frontend --replicas=3
+deployment.apps/frontend scaled
+
+$ kubectl -n researchpulse rollout status deployment/frontend --timeout=180s
+Waiting for deployment "frontend" rollout to finish: 1 of 3 updated replicas are available...
+Waiting for deployment "frontend" rollout to finish: 2 of 3 updated replicas are available...
+deployment "frontend" successfully rolled out
+
+$ kubectl -n researchpulse get pods -l app=frontend -o wide
+NAME                       READY   STATUS    RESTARTS   AGE     IP             NODE                                           NOMINATED NODE   READINESS GATES
+frontend-85686d987-8vfwh   1/1     Running   0          3h58m   10.63.128.24   gk3-researchpulse-nap-14ixg3ne-dd5f9ea6-l7k2   <none>           1/1
+frontend-85686d987-hqcmx   1/1     Running   0          13s     10.63.128.26   gk3-researchpulse-nap-14ixg3ne-dd5f9ea6-l7k2   <none>           1/1
+frontend-85686d987-tnbs7   1/1     Running   0          12s     10.63.128.27   gk3-researchpulse-nap-14ixg3ne-dd5f9ea6-l7k2   <none>           1/1
+
+$ kubectl -n researchpulse scale deployment/frontend --replicas=1
+deployment.apps/frontend scaled
+
+$ kubectl -n researchpulse get pods -l app=frontend
+NAME                       READY   STATUS    RESTARTS   AGE
+frontend-85686d987-8vfwh   1/1     Running   0          3h59m
+
+$ kubectl -n researchpulse get deployments
+NAME       READY   UP-TO-DATE   AVAILABLE   AGE
+api        1/1     1            1           5d22h
+frontend   1/1     1            1           5d22h
+
+$ kubectl -n researchpulse get events --sort-by=.lastTimestamp | grep -E 'ScalingReplicaSet|Scheduled|Started|Killing' | tail -15
+53s         Normal    Sync                      ingress/frontend                Scheduled for sync
+35s         Normal    ScalingReplicaSet         deployment/frontend             Scaled up replica set frontend-85686d987 from 1 to 3
+30s         Normal    Scheduled                 pod/frontend-85686d987-tnbs7    Successfully assigned researchpulse/frontend-85686d987-tnbs7 to gk3-researchpulse-nap-14ixg3ne-dd5f9ea6-l7k2
+30s         Normal    Scheduled                 pod/frontend-85686d987-hqcmx    Successfully assigned researchpulse/frontend-85686d987-hqcmx to gk3-researchpulse-nap-14ixg3ne-dd5f9ea6-l7k2
+28s         Normal    Started                   pod/frontend-85686d987-tnbs7    Container started
+28s         Normal    Started                   pod/frontend-85686d987-hqcmx    Container started
+22s         Normal    ScalingReplicaSet         deployment/frontend             Scaled down replica set frontend-85686d987 from 3 to 1
+21s         Normal    Killing                   pod/frontend-85686d987-tnbs7    Stopping container frontend
+21s         Normal    Killing                   pod/frontend-85686d987-hqcmx    Stopping container frontend
+2026-12-10 23:06:41 UTC

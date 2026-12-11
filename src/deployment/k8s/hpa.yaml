@@ -1,0 +1,45 @@
+# Horizontal Pod Autoscalers (MS5): Kubernetes adds pods when a Deployment's average CPU passes the target and
+# removes them again when the load is gone; GKE Autopilot then adds or removes the machines for those pods.
+# The HPA owns the replica count (the Deployments in api.yaml / frontend.yaml set none), so a redeploy never resets it.
+# Targets are a share of each pod's CPU request (frontend 250m, api 2 vCPU). 40 %, not the usual 60-80 %: the api runs
+# ONE uvicorn process, which cannot use more than ~1 of its 2 vCPU, so a saturated api pod reports ~50 % (measured:
+# 52 % under 50 clients, Scaling demo run #1) and a 60 % target would never trigger. 40 % = ~80 % of what one process
+# can do. The frontend (nginx proxy) measured 46 % under the same load.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: frontend
+  namespace: researchpulse
+  labels: {app: frontend}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: frontend}
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 40}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 120 # wait 2 min of low load before removing pods
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api
+  namespace: researchpulse
+  labels: {app: api}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: api}
+  minReplicas: 1
+  maxReplicas: 3 # each api pod is 2 vCPU / 4 GiB (Autopilot bills requests): cap the cost
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 40}
+  behavior:
+    scaleDown:
+      # a new api pod downloads the snapshot first (10-60 s): keep added pods for 5 min instead of flapping
+      stabilizationWindowSeconds: 300
