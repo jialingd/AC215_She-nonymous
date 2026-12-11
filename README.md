@@ -220,7 +220,7 @@ Vertex AI pipeline:  resolve-snapshot → preprocessing → topic-model → tren
 **Metric.** All checks use the backtest of the trends stage. It measures **precision@5** on held-out as-of dates:
 the share of the 5 top-ranked topics that grew ≥ 1.3× in the following 7 days. The split is by time, with a 7-day
 embargo. The checks and thresholds are in `configs/pipeline.yaml` → `trends.validation`. The last column shows the
-values of the first model the gate promoted (2026-12-08): snapshot `20261208T033023Z-d46614` ([Retrain #2](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48208983457)); the model served now came from Retrain #8 (see "Runs so far"). It replaced `20261201T033143Z-8e337e` (precision@5 0.681):
+values of the first model the gate promoted (2026-12-08): snapshot `20261208T033023Z-d46614` ([Retrain #2](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48208983457)); the model served now came from Retrain #14 (see "Runs so far"). It replaced `20261201T033143Z-8e337e` (precision@5 0.681):
 
 | Check | Passes when | Threshold | Retrain #2 |
 |---|---|---|---|
@@ -251,8 +251,8 @@ Runs so far (Actions → Retrain; the decision line and `validation.json` are on
   ([decision](docs/evidence/screenshots/ms5_retrain8_new_data.png), [validation.json](docs/evidence/screenshots/ms5_retrain8_validation.png)),
   started by hand without `force`, so it took the same decision as the weekly schedule: "new data: raw
   `20261210T033016Z-79aeb6`, served `20261208T033023Z-d46614`". It trained `20261210T033016Z-79aeb6` (precision@5
-  0.710, lift 3.32, +0.088 over logreg, no_regression −0.014); all six checks passed and the live app serves it
-  (data until 2026-12-03).
+  0.710, lift 3.32, +0.088 over logreg, no_regression −0.014); all six checks passed and the live app served this snapshot
+  (data until 2026-12-03) until Retrain #14.
 - **Passed, code change:** [Retrain #9](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48672770896),
   started by CI after the merge of #21 ("ML code changed"), on the same data: precision@5 0.700, all six checks passed.
 - **Rejected (gate demo):** [Retrain #10](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48680750357)
@@ -261,8 +261,14 @@ Runs so far (Actions → Retrain; the decision line and `validation.json` are on
   `min_precision=0.9`: the model reached precision@5 0.677, so `precision_at_5` failed (`passed: false`,
   `overridden: ["min_precision"]`), the validate step exited 1, the run is red and GitHub e-mailed the team.
   `trends/LATEST` did not move.
-- **Skipped:** Retrain #5–#7, started by CI runs on main that changed only docs or deployment files
-  (decision: "no ML code change").
+- **Passed and promoted, code change and new data:** [Retrain #14](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48724882503),
+  started by CI after the merge of #23 ("ML code changed": `src/ml-workflow/pipeline.py`, `src/shared/rp_common/rerun.py`).
+  The nightly run had brought new data (raw `20261211T033011Z-497cce`, served `20261210T033016Z-79aeb6`), so it trained
+  `20261211T033011Z-497cce` (precision@5 0.703, lift 3.36, +0.091 over logreg 0.612, no_regression −0.003, 466 test
+  dates); all six checks passed and the live app serves it (data until 2026-12-04).
+- **Skipped:** Retrain #5–#7 and #13, started by CI runs on main that changed only docs, evidence or deployment files
+  (decision: "no ML code change"). Retrain #11 and #12 did not start the job: the CI run they followed had failed,
+  and Retrain runs only after a green CI run.
 
 Locally (`just run`), the trends stage runs the same gate before it moves `LATEST`. A failure there logs an ERROR
 and keeps the old ranking, but the stack still starts.
