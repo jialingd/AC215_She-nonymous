@@ -18,6 +18,8 @@ picked up automatically. This is the "model deploy" step of our pipeline.
 | POST | `/api/chat` | assistant (chat widget, MS4) | Server-Sent Events from a tool-using agent: `meta`, `tool`, `card`, `text`, `done` |
 | GET | `/api/posts/search?q=…` | Explore a term (MS4) | weekly mention curve of any term over every warehouse post, topics, example posts |
 | GET | `/api/warmup` | monitoring (MS4) | progress of the cold-start warm-up |
+| GET | `/api/hot` | "Hot right now" panel | discussion hot list: top topics of the last 7 days on Hacker News + Hugging Face articles, from `trends/<sid>/hot.json` (a description, not a forecast) |
+| GET | `/api/hot/hf-trending` | "Hot right now" panel | Hugging Face's own trending community articles, fetched from huggingface.co and cached for 1 h |
 
 Interactive docs: http://localhost:8000/docs (also proxied by the frontend at `:8080/docs`).
 If the pipeline has not finished yet, data endpoints return `503 No '<stage>' data yet`.
@@ -65,6 +67,8 @@ Example (`/api/search`, shortened):
 | `POST /api/chat` | JSON body `{"messages": [{"role": "user" \| "assistant", "content": "…"}], "context": {"page": "/topic/3", "topic_id": 3}}`: 1–40 messages, the last one from the user, each at most 4000 characters; `context` optional | `text/event-stream`: `meta {llm}` first; `tool {name, args}` when a tool is called; `card {type: post_trend \| topics \| topic \| papers, …}` with a tool result for the UI; `text {delta}` pieces of the answer as Gemini streams them; `done {llm, llm_error?, steps}` last. 422 on an invalid body |
 | `GET /api/posts/search` | `q` 3–200 chars (required), `mode` `hybrid` (default) \| `semantic` \| `lexical`, `min_sim` 0.2–0.95 (default 0.45), `k` 1–50 example posts (default 10) | `{query, mode, min_sim, snapshot_id, semantic_available, matches {total, semantic, lexical, searched}, summary {mentions, peak_week, peak_mentions, recent_vs_prior_share, window_weeks}, partial_last_week, weekly: [{week, mentions, total, share, hn, arxiv, hf}], topics: [{topic_id, label, posts, share_of_matches}], posts: [...]}`. 422 on bad parameters, 503 before the first pipeline run |
 | `GET /api/warmup` | – | warm-up progress: whether it is ready, seconds per step, files downloaded |
+| `GET /api/hot` | `limit` 1–50 (default 10) | `{available, snapshot_id, asof, window_days, n_topics, topics: [{label, heat, hn_stories, hf_articles, vs_usual, stories, articles, further_reading}]}`; a snapshot without `hot.json` answers 200 with `available: false` and no topics |
+| `GET /api/hot/hf-trending` | `limit` 1–20 (default 5) | `{articles: [{title, url, author, upvotes, published_at}], fetched_at, stale}`; if huggingface.co does not answer: the last list with `stale: true`, or an empty list with `error` (never a 5xx). `HF_TRENDING_TTL` (seconds, default 3600) sets the cache time |
 
 How they work: the assistant ([docs/assistant.md](../../docs/assistant.md)) lets Gemini call four read-only
 functions of this api as tools (`get_trends`, `get_topic`, `search_posts`, `search_papers`), at most `CHAT_MAX_STEPS`

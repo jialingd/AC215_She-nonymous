@@ -1,7 +1,9 @@
-// Screen 1: Emerging AI/ML research trends (the LSTM's ranking, /api/trends).
+// Screen 1: Emerging AI/ML research trends (the LSTM's ranking, /api/trends), with the "Hot right now" panel
+// (what Hacker News and Hugging Face discuss now, /api/hot) above the cards.
 import { useState } from "react";
 import { get, useApi } from "../api.js";
 import { Loading } from "../components/Common.jsx";
+import HotPanel from "../components/HotPanel.jsx";
 import LoadError from "../components/LoadError.jsx";
 import TrendCard from "../components/TrendCard.jsx";
 import { AREAS, inArea } from "../lib/format.js";
@@ -22,6 +24,7 @@ export default function Dashboard() {
       <div className="muted">
         as of {data.asof} · model {data.model_version} · ranked by {ranking} · snapshot {data.snapshot_id} · sources {sources}
       </div>
+      <HotPanel />
       <div className="filters">
         <label>
           Research area{" "}

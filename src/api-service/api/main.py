@@ -9,6 +9,8 @@ Serves the pipeline outputs to the frontend:
                                      served from explanations/<sid>/ when the pipeline precomputed it
   GET  /api/search?q=...&k=5         RAG retrieval from the paper knowledge base
   GET/POST/DELETE /api/watchlist     Screen 3: researcher watchlist (in-memory; writes are off on the public URL)
+  GET  /api/hot?limit=10             "Hot right now" panel: discussion topics of the last 7 days (trends/<sid>/hot.json)
+  GET  /api/hot/hf-trending?limit=5  the same panel: Hugging Face's own trending articles (fetched, cached 1 h; api/hot.py)
 
 Design points the code below explains in place:
   * Predictions are batch: the pipeline writes trends.json, the api only serves it. Nothing is trained or scored
@@ -672,6 +674,9 @@ from api import warmup  # noqa: E402
 from api.chat import router as chat_router  # noqa: E402
 
 app.include_router(chat_router)  # POST /api/chat: the assistant (api/chat.py)
+from api.hot import router as hot_router  # noqa: E402
+
+app.include_router(hot_router)  # GET /api/hot, /api/hot/hf-trending: the "Hot right now" panel (api/hot.py)
 app.include_router(warmup.router)  # GET /api/warmup: warm-up progress
 # the first request starts the warm-up; requests wait for the data they need instead of loading it twice
 app.middleware("http")(warmup.wait_until_ready)

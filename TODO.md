@@ -192,7 +192,20 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
       Done (Bernice, 2026-11-30): collector `hf_articles.py` (blog + community articles since 2023-09-01, titles,
       body text, upvotes, tags; ~2,900 articles), `normalize_hf_articles`, tests, `src/data-collector/README.md`. The rows are
       in the warehouse and get a topic, but trends does not count them yet. Still open:
-  - [ ] **Discussion ranking = a hot list, not a prediction** (decided 2026-12-01): (1) a separate topic model
+  - [~] **Discussion ranking = a hot list, not a prediction** (decided 2026-12-01; built 2026-12-11, Bernice):
+        `trends/hot.py` writes `trends/<sid>/hot.json` in the trends stage (k-means on the MiniLM embeddings of HN +
+        `hf_article` posts, top 10 by 7-day heat, Hugging Face weight 2, burst limit, further reading at cosine
+        >= 0.7; settings: `pipeline.yaml` -> `trends.hot`), `GET /api/hot` + `GET /api/hot/hf-trending` (`api/hot.py`),
+        "Hot right now" panel on the dashboard (`HotPanel.jsx`). Run on the 2026-12-01 snapshot: 10 topics from
+        51,334 HN stories in 12 s. Still open:
+    - [ ] the hot list uses the 7-day-lagged warehouse ("as of" = today - 7): feed it the last days from a fresher
+          nightly fetch (build_hot() already takes plain frames + fitted centroids).
+    - [ ] no `hf_article` rows in the warehouse until the nightly job runs the `hf_articles` collector (first run
+          pages through the whole history, ~280 requests); until then the list is Hacker News only.
+    - [ ] snapshots made before this change have no `hot.json`: the panel shows its empty state until the next
+          retrain; `just demo` (bundled snapshot) too.
+    - [ ] k-means puts every post in a cluster, so some topics are mixed and labels are c-TF-IDF terms.
+        Original plan, for reference: (1) a separate topic model
         fitted on HN + `hf_article` only (today's topics are fitted on a mostly-arXiv sample: one topic holds 24 % of
         all HN stories, only ~26 topics have >= 5 raw HN stories in a week); (2) top 10 topics by the last 7 days'
         activity, HN weighted more than Hugging Face, raw story counts (not `sample_weight`: 47 % of the positive

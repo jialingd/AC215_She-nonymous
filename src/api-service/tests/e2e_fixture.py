@@ -4,7 +4,8 @@ It starts from the snapshot the api's own tests use (write_snapshot in tests/con
 topic_daily, 5 posts, an empty knowledge base, so /explain returns the template answer and /search an empty list
 without ChromaDB, the bucket or Gemini). That snapshot only has the fields the api reads; the frontend also renders
 fields the api passes through unchanged from trends.json and topics.json (rank, sparkline, rule score, platforms,
-communities, ...), so they are added here with the same names and types the pipeline writes.
+communities, ...), so they are added here with the same names and types the pipeline writes. It also adds
+trends/<sid>/hot.json (the "Hot right now" panel), in the shape trends/hot.py writes.
 
     cd src/api-service && uv run --locked --with pytest python tests/e2e_fixture.py /tmp/rp-e2e-data
 
@@ -47,6 +48,34 @@ def complete_for_frontend(root: Path) -> None:
 
     topics_path.write_text(json.dumps(topics))
     trends_path.write_text(json.dumps(trends))
+    (root / "trends" / SID / "hot.json").write_text(json.dumps(hot_list()))
+
+
+def hot_list() -> dict:
+    """A small hot.json: two discussion topics, with every kind of line the panel renders (HN stories, a Hugging
+    Face article, further reading, the "vs usual" badge)."""
+    def card(post_id, platform, community, title, score):
+        return {"post_id": post_id, "platform": platform, "community": community, "title": title, "score": score,
+                "url": f"https://example.org/{post_id.replace(':', '/')}", "created_at": "2026-10-03T00:00:00+00:00"}
+
+    return {"version": "hot-v1", "asof": "2026-10-04", "window_days": 7, "n_topics": 2,
+            "params": {"n_topics": 300, "hf_weight": 2.0, "max_per_author_day_topic": 2,
+                       "reading_min_similarity": 0.7, "reading_days": 60},
+            "topics": [
+                {"hot_topic_id": 1, "label": "vlm / phone / edge", "heat": 3.4, "hn_heat": 1.6, "hf_heat": 1.8,
+                 "hn_stories": 2, "hf_articles": 1, "authors": 3, "vs_usual": 4.0,
+                 "stories": [card("hn:1", "hn", "hn/research", "Show HN: tiny VLM on a phone", 120),
+                             card("hn:2", "hn", "hn/web", "VLMs at the edge", 15)],
+                 "articles": [card("hf:article:ada/small-vlm", "hf_article", "hf/community", "A small VLM, step by step", 9)],
+                 "further_reading": [{**card("hf:article:org/edge-guide", "hf_article", "hf/org", "Edge deployment guide", 30),
+                                      "similarity": 0.74}]},
+                {"hot_topic_id": 0, "label": "chips / export", "heat": 0.9, "hn_heat": 0.9, "hf_heat": 0.0,
+                 "hn_stories": 1, "hf_articles": 0, "authors": 1, "vs_usual": None,
+                 "stories": [card("hn:7", "hn", "hn/web", "New export rules for AI chips", 80)],
+                 "articles": [], "further_reading": []},
+            ],
+            "counts": {"docs": 3, "hn_in_window": 3, "hn_notable_in_window": 3, "hf_in_window": 1,
+                       "hf_not_counted_burst_limit": 0}}
 
 
 if __name__ == "__main__":

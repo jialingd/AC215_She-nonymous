@@ -214,6 +214,20 @@ trends:
     weight_correlation: 0.4
     min_semantic: 0.35       # "similar meaning" (centered cosine of the topic centroids)
     min_correlation: 0.3     # "moves together" / "leads" / "follows"
+  hot:                       # discussion hot list, trends/<sid>/hot.json (src/trend-scoring/trends/hot.py, GET /api/hot)
+    enabled: true            # a description of the last 7 days, not a forecast: no label, no model, no backtest
+    top_n: 10                # hot topics kept
+    window_days: 7
+    n_topics: 300            # k-means clusters over HN stories + Hugging Face articles (capped at docs / min_docs_per_topic)
+    min_docs_per_topic: 20
+    hf_weight: 2.0           # heat = sum of HN points percentiles + hf_weight * sum of HF upvote percentiles
+    max_per_author_day_topic: 2   # burst limit, hf/community only (0 = off); hf/blog and paid organisations are exempt
+    stories_per_topic: 3
+    reading_days: 60         # further reading: Hugging Face articles of the last 60 days ...
+    reading_min_similarity: 0.7   # ... at least this similar to the topic centroid; below it nothing is shown
+    reading_per_topic: 2
+    baseline_weeks: 8        # vs_usual = heat / the topic's mean weekly heat over these weeks
+    random_state: 42
   # MS5 validation gate (src/trend-scoring/trends/validation.py): a new ranking is served (trends/LATEST moves) only
   # if every check passes. Metric: precision@top_k of the backtest on held-out dates. Served model (2026-11-30):
   # LSTM 0.700, best baseline logreg 0.603, base rate 0.200, 461 test dates.

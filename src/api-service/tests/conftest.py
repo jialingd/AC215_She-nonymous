@@ -113,6 +113,9 @@ def _make_client(monkeypatch, data_root: Path):
     api_main._retriever.cache_clear()
     api_main._LATEST_CHECKED.clear()
     api_main.reset_explain_caches()  # precomputed file + live answers are per snapshot, never shared by tests
+    from api import hot
+
+    hot.reset_caches()  # hot.json of a snapshot and the Hugging Face trending list are cached in memory too
     api_main.WATCHLIST.clear()
     return TestClient(api_main.app)
 

@@ -774,6 +774,8 @@ never runs the trend model. `/explain` does call the retriever and Gemini live.
 | POST | `/api/chat` (MS4) | body `{messages, context?}` | Server-Sent Events: `meta`, `tool`, `card`, `text` (answer in pieces), `done`; see [docs/assistant.md](docs/assistant.md) |
 | GET | `/api/posts/search` (MS4) | `q` (3–200 chars), `mode`, `min_sim`, `k` | `{query, matches, summary, weekly: [{week, mentions, share, hn, arxiv, hf}], topics, posts}`; see [docs/post_search.md](docs/post_search.md) |
 | GET | `/api/warmup` (MS4) | – | warm-up progress (ready, seconds per step, files downloaded); see [docs/cold_start.md](docs/cold_start.md) |
+| GET | `/api/hot` | `limit` (1–50, default 10) | discussion hot list (not a forecast): `{available, asof, window_days, topics: [{label, heat, hn_stories, hf_articles, vs_usual, stories, articles, further_reading}]}` from `trends/<sid>/hot.json`; `available: false` for a snapshot without it |
+| GET | `/api/hot/hf-trending` | `limit` (1–20, default 5) | Hugging Face's own trending community articles (cached 1 h): `{articles: [{title, url, author, upvotes}], fetched_at, stale}` |
 
 Errors: `503 No '<stage>' data yet` before the first pipeline run; `404` for an unknown topic; `422` for invalid
 parameters. An LLM failure never returns a 500: the response carries the template text and `llm_error`.

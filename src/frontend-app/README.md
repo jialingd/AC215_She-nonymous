@@ -6,7 +6,7 @@ FastAPI service, so the browser talks to one origin and the api needs no CORS (`
 
 | Route | Screen | API calls |
 |---|---|---|
-| `#/` | Emerging trends: ranked topic cards, research-area filter | `/api/trends?limit=50` |
+| `#/` | Emerging trends: ranked topic cards, research-area filter; above them the **"Hot right now" panel** (`components/HotPanel.jsx`): tab 1 = top 10 discussion topics of the last 7 days (Hacker News + Hugging Face articles), tab 2 = Hugging Face's trending articles (loaded when the tab is opened) | `/api/trends?limit=50`, `/api/hot`, `/api/hot/hf-trending` |
 | `#/topic/:id` | Topic detail: growth curve, "why is it rising?" (RAG + Gemini), posts, related topics | `/api/topics/{id}`, `/api/topics/{id}/explain` |
 | `#/explore?q=…` | **Explore a term (MS4)**: any phrase → weekly mention curve over every warehouse post, example posts, which topics the matches sit in | `/api/posts/search` |
 | `#/researcher` | Persona re-ranking + watchlist | `/api/trends`, `/api/watchlist`, `/health` |

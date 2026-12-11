@@ -87,6 +87,47 @@ test("empty state: no topics to show", async ({ page }) => {
   await expect(page.getByText("No topics in this area.")).toBeVisible();
 });
 
+// ---------------------------------------------------------------- "Hot right now" panel (/api/hot)
+// The e2e snapshot has a hot.json with two discussion topics (tests/e2e_fixture.py, hot_list). The Hugging Face
+// trending tab reads huggingface.co through the api; here that one call is answered in the browser instead.
+test("hot panel: discussion topics from the api, then the Hugging Face trending tab", async ({ page, request }) => {
+  const hot = await (await request.get("/api/hot?limit=10")).json();
+  expect(hot.available).toBeTruthy();
+  await page.route("**/api/hot/hf-trending**", (route) =>
+    route.fulfill({ json: { source: "test", fetched_at: "2026-10-04T09:00:00Z", stale: false, articles: [
+      { title: "A trending article", url: "https://huggingface.co/blog/ada/trending", author: "ada", upvotes: 12,
+        published_at: "2026-10-03T08:00:00.000Z" },
+    ] } }),
+  );
+  await page.goto("/");
+  const panel = page.locator("#hot-panel");
+  await expect(panel.getByRole("heading", { name: "Hot right now" })).toBeVisible();
+  await expect(panel.locator("#hot-topics .hot-item")).toHaveCount(hot.topics.length);
+  await expect(panel.locator("#hot-topics .label").first()).toHaveText(hot.topics[0].label);
+  const story = hot.topics[0].stories[0];
+  await expect(panel.getByRole("link", { name: story.title })).toHaveAttribute("href", story.url);
+  await expect(panel.locator(".hot-read").first()).toContainText("further reading");
+  await expect(page.locator(".grid .card").first()).toBeVisible(); // the forecast cards are still below it
+
+  await panel.getByRole("tab", { name: "Hugging Face trending" }).click();
+  await expect(panel.locator("#hf-trending .hot-item")).toHaveCount(1);
+  await expect(panel.getByRole("link", { name: "A trending article" }))
+    .toHaveAttribute("href", "https://huggingface.co/blog/ada/trending");
+  await expect(panel.locator("#hot-topics")).toHaveCount(0);
+});
+
+test("hot panel: error and empty states stay inside the panel", async ({ page }) => {
+  await page.route(/\/api\/hot(\?|$)/, (route) => route.fulfill({ status: 503, body: "no hot list" }));
+  await page.route("**/api/hot/hf-trending**", (route) =>
+    route.fulfill({ json: { source: "test", fetched_at: null, stale: false, articles: [], error: "TimeoutError" } }),
+  );
+  await page.goto("/");
+  await expect(page.locator("#hot-error")).toContainText("Hot topics unavailable: 503");
+  await expect(page.locator(".grid .card").first()).toBeVisible(); // the dashboard itself is not affected
+  await page.getByRole("tab", { name: "Hugging Face trending" }).click();
+  await expect(page.locator("#hf-empty")).toBeVisible();
+});
+
 // ---------------------------------------------------------------- explore a term (/api/posts/search)
 // The test snapshot has no embeddings.npy, so the api matches the exact phrase only: "VLM" is in two HN posts
 // ("Show HN: tiny VLM on a phone", "VLMs at the edge"), both in the topic "small vision language models".
