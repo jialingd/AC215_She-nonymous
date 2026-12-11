@@ -22,6 +22,10 @@ Paper record (column names; aliases in brackets are accepted):
     url       [link, pdf_url]      optional
 
 Input : data/kb/raw/*
+Encoder: rag.embedding_model in configs/pipeline.yaml. Since MS5 the fine-tuned MiniLM (embedding-tuner, ONNX
+export models/embedding/<sid>/onnx, pulled from the bucket); the collection is named after the model version
+(collection_name) and the manifest records model + sha256, from which the api builds its query encoder.
+
 Output: ChromaDB collection (server at $CHROMA_HOST:$CHROMA_PORT, or embedded at data/chroma)
         data/rag/<snapshot_id>/papers.parquet            normalized knowledge base (one row per paper)
         data/rag/<snapshot_id>/chunks.parquet            chunk_id, paper_id, text, metadata
@@ -254,9 +258,20 @@ def chroma_client():
     return chromadb.PersistentClient(path=str(path))
 
 
+def embedding_model(cfg: dict) -> str:
+    """The encoder to index with: rag.embedding_model, unless RAG_EMBEDDING_MODEL overrides it (`just demo` keeps the
+    base MiniLM: the fine-tuned export lives in the team bucket, which the demo cannot read). The collection name and
+    the manifest record the model actually used, and the api embeds queries with that one."""
+    return os.environ.get("RAG_EMBEDDING_MODEL", "").strip() or cfg["embedding_model"]
+
+
 def collection_name(base: str, embedder: Embedder) -> str:
-    # the embedding model is part of the name, so vectors of different models never end up in one collection
-    return re.sub(r"[^a-zA-Z0-9_-]", "_", f"{base}_{embedder.name}")[:60]
+    """The embedding model is part of the name, so vectors of different models never end up in one collection,
+    and an index is never queried with another encoder (the api opens the collection by the name in the manifest
+    and embeds the query with the model the manifest names). Base model: researchpulse_papers_sentence-
+    transformers_all-MiniLM-L6-v2 (unchanged since MS2); fine-tuned export models/embedding/<sid>/onnx (MS5):
+    researchpulse_papers_ft-<sid>, i.e. the model version (the tuning snapshot id) is in the name."""
+    return re.sub(r"[^a-zA-Z0-9_-]", "_", f"{base}_{embedder.tag}")[:60]
 
 
 EMBEDDED_DIR = "chroma"  # rag/<sid>/chroma/: file-based copy of the collection for readers without a Chroma server
@@ -343,8 +358,11 @@ def main() -> None:
              papers.groupby("venue").size().to_dict())
 
     chunks = make_chunks(papers, cfg)
-    embedder = Embedder(cfg["embedding_backend"], cfg["embedding_model"])
-    fp = fingerprint(files, cfg, embedder.name)
+    embedder = Embedder(cfg["embedding_backend"], embedding_model(cfg))
+    # fine-tuned model (models/embedding/<sid>/onnx): resolved (pulled from the bucket) before any work, and its
+    # sha256 goes into the fingerprint and the manifest; the api refuses to query the index with other bytes
+    model_sha = embedder.model_sha256()
+    fp = fingerprint(files, cfg, embedder.name + (f"@{model_sha[:16]}" if model_sha else ""))
     client = chroma_client()
     name = collection_name(cfg["collection"], embedder)
 
@@ -428,8 +446,12 @@ def main() -> None:
     else:
         log.info("RAG_EXPORT_EMBEDDED=0: no file-based copy of the index (readers use the Chroma server)")
 
+    # embedding_backend / embedding_model as actually used (EMBEDDING_BACKEND may override the config): the api
+    # builds its query encoder from these, not from its own config, so index and query encoder always match
     m = Manifest(snapshot_id=snapshot_id, stage="rag",
-                 params={**cfg, "embedding": embedder.name, "collection_name": name, "rag_code_version": RAG_CODE_VERSION,
+                 params={**cfg, "embedding_backend": embedder.backend, "embedding_model": embedder.model_name,
+                         "embedding": embedder.name, "embedding_model_sha256": model_sha,
+                         "collection_name": name, "rag_code_version": RAG_CODE_VERSION,
                          "kb_files": [{"name": f.name, "sha256": file_sha256(f)} for f in files]})
     for f in ("papers.parquet", "chunks.parquet", "retrieval_examples.json"):
         m.add_file(out_dir / f, rows=len(papers) if f == "papers.parquet" else len(chunks) if f == "chunks.parquet" else len(examples))

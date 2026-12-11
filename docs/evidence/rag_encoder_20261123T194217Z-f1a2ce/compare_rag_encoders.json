@@ -1,0 +1,1003 @@
+{
+  "indexes": {
+    "base256": {
+      "label": "base256: sentence-transformers/all-MiniLM-L6-v2 (researchpulse_papers_sentence-transformers_all-MiniLM-L6-v2)",
+      "manifest_params": {
+        "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+        "embedding_model_sha256": null,
+        "collection_name": "researchpulse_papers_sentence-transformers_all-MiniLM-L6-v2"
+      },
+      "chunks": 41631
+    },
+    "base128": {
+      "label": "base128: models/embedding/base128/onnx, 128 tokens (researchpulse_papers_ft-base128)",
+      "manifest_params": {
+        "embedding_model": "models/embedding/base128/onnx",
+        "embedding_model_sha256": "bbd7b466f6d58e646fdc2bd5fd67b2f5e93c0b687011bd4548c420f7bd46f0c5",
+        "collection_name": "researchpulse_papers_ft-base128"
+      },
+      "chunks": 41631
+    },
+    "ft128": {
+      "label": "ft128: models/embedding/20261023T064636Z-158194/onnx, 128 tokens (researchpulse_papers_ft-20261023T064636Z-158194)",
+      "manifest_params": {
+        "embedding_model": "models/embedding/20261023T064636Z-158194/onnx",
+        "embedding_model_sha256": "4128c704ee4f54e93040b3f7d67244f3f33ce3a3b9a6b60c50d0fe93f0a76611",
+        "collection_name": "researchpulse_papers_ft-20261023T064636Z-158194"
+      },
+      "chunks": 41631
+    },
+    "ft256": {
+      "label": "ft256: models/embedding/20261023T064636Z-158194/onnx, 256 tokens (researchpulse_papers_ft-20261023T064636Z-158194)",
+      "manifest_params": {
+        "embedding_model": "models/embedding/20261023T064636Z-158194/onnx",
+        "embedding_model_sha256": "4128c704ee4f54e93040b3f7d67244f3f33ce3a3b9a6b60c50d0fe93f0a76611",
+        "collection_name": "researchpulse_papers_ft-20261023T064636Z-158194"
+      },
+      "chunks": 41631
+    }
+  },
+  "recall": {
+    "n_heldout": 3000,
+    "years": [
+      2025,
+      2026
+    ],
+    "title": {
+      "base256": {
+        "recall@1": 0.84,
+        "recall@5": 0.9507,
+        "recall@10": 0.9687,
+        "mrr@200": 0.8893,
+        "n": 3000
+      },
+      "base128": {
+        "recall@1": 0.94,
+        "recall@5": 0.986,
+        "recall@10": 0.9907,
+        "mrr@200": 0.9602,
+        "n": 3000
+      },
+      "ft128": {
+        "recall@1": 0.9733,
+        "recall@5": 0.995,
+        "recall@10": 0.998,
+        "mrr@200": 0.9829,
+        "n": 3000
+      },
+      "ft256": {
+        "recall@1": 0.927,
+        "recall@5": 0.9877,
+        "recall@10": 0.9923,
+        "mrr@200": 0.9541,
+        "n": 3000
+      }
+    },
+    "title_keywords": {
+      "base256": {
+        "recall@1": 0.691,
+        "recall@5": 0.8533,
+        "recall@10": 0.8973,
+        "mrr@200": 0.766,
+        "n": 3000
+      },
+      "base128": {
+        "recall@1": 0.826,
+        "recall@5": 0.9287,
+        "recall@10": 0.948,
+        "mrr@200": 0.8722,
+        "n": 3000
+      },
+      "ft128": {
+        "recall@1": 0.9083,
+        "recall@5": 0.9653,
+        "recall@10": 0.9773,
+        "mrr@200": 0.9343,
+        "n": 3000
+      },
+      "ft256": {
+        "recall@1": 0.853,
+        "recall@5": 0.949,
+        "recall@10": 0.9657,
+        "mrr@200": 0.8954,
+        "n": 3000
+      }
+    },
+    "author_kw": {
+      "base256": {
+        "recall@1": 0.3593,
+        "recall@5": 0.5713,
+        "recall@10": 0.6557,
+        "mrr@200": 0.46,
+        "n": 3000
+      },
+      "base128": {
+        "recall@1": 0.4043,
+        "recall@5": 0.601,
+        "recall@10": 0.673,
+        "mrr@200": 0.497,
+        "n": 3000
+      },
+      "ft128": {
+        "recall@1": 0.4237,
+        "recall@5": 0.6323,
+        "recall@10": 0.7053,
+        "mrr@200": 0.5218,
+        "n": 3000
+      },
+      "ft256": {
+        "recall@1": 0.4147,
+        "recall@5": 0.621,
+        "recall@10": 0.702,
+        "mrr@200": 0.5114,
+        "n": 3000
+      }
+    },
+    "author_kw_question": {
+      "base256": {
+        "recall@1": 0.319,
+        "recall@5": 0.5323,
+        "recall@10": 0.62,
+        "mrr@200": 0.4203,
+        "n": 3000
+      },
+      "base128": {
+        "recall@1": 0.372,
+        "recall@5": 0.5693,
+        "recall@10": 0.6503,
+        "mrr@200": 0.4675,
+        "n": 3000
+      },
+      "ft128": {
+        "recall@1": 0.414,
+        "recall@5": 0.6183,
+        "recall@10": 0.6883,
+        "mrr@200": 0.5103,
+        "n": 3000
+      },
+      "ft256": {
+        "recall@1": 0.3943,
+        "recall@5": 0.5963,
+        "recall@10": 0.6797,
+        "mrr@200": 0.4913,
+        "n": 3000
+      }
+    }
+  },
+  "explain": [
+    {
+      "topic_id": 183,
+      "label": "intelligence video / ai video / video",
+      "query": "Why are researchers discussing intelligence video ai video video festival httpswwwyoutubecomwatchvdw3bz6o ilya?",
+      "results": {
+        "base256": {
+          "mean_similarity": 0.4995,
+          "keyword_hit": 0.6,
+          "overlap_with_first": 4,
+          "titles": [
+            "SciVideoBench: Benchmarking Scientific Video Reasoning in Large Multimodal Models (ICML 2026, 0.527)",
+            "Position: Stop Making Unscientific AGI Performance Claims (ICML 2024, 0.516)",
+            "When Thinking Drifts: Evidential Grounding for Robust Video Reasoning (NeurIPS 2025, 0.515)",
+            "Bridging the Data Provenance Gap Across Text, Speech, and Video (ICLR 2025, 0.474)",
+            "Bridging the Data Provenance Gap Across Text, Speech, and Video (ICLR 2025, 0.465)"
+          ]
+        },
+        "base128": {
+          "mean_similarity": 0.5113,
+          "keyword_hit": 0.4,
+          "overlap_with_first": 3,
+          "titles": [
+            "SciVideoBench: Benchmarking Scientific Video Reasoning in Large Multimodal Models (ICML 2026, 0.527)",
+            "Position: Stop Making Unscientific AGI Performance Claims (ICML 2024, 0.516)",
+            "When Thinking Drifts: Evidential Grounding for Robust Video Reasoning (NeurIPS 2025, 0.515)",
+            "Position: Evolving AI Collectives Enhance Human Diversity and Enable Self-Regulation (ICML 2024, 0.503)",
+            "VideoSEAL: Mitigating Evidence Misalignment in Agentic Long Video Understanding by Decoupling Answer Authority (ICML 2026, 0.495)"
+          ]
+        },
+        "ft128": {
+          "mean_similarity": 0.4923,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 1,
+          "titles": [
+            "When Thinking Drifts: Evidential Grounding for Robust Video Reasoning (NeurIPS 2025, 0.523)",
+            "VideoKR: Towards Knowledge- and Reasoning-Intensive Video Understanding (ICML 2026, 0.502)",
+            "Position: Video as the New Language for Real-World Decision Making (ICML 2024, 0.496)",
+            "Position: Video as the New Language for Real-World Decision Making (ICML 2024, 0.484)",
+            "VideoRFT: Incentivizing Video Reasoning Capability in MLLMs via Reinforced Fine-Tuning (NeurIPS 2025, 0.456)"
+          ]
+        },
+        "ft256": {
+          "mean_similarity": 0.4625,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 1,
+          "titles": [
+            "When Thinking Drifts: Evidential Grounding for Robust Video Reasoning (NeurIPS 2025, 0.523)",
+            "Position: Video as the New Language for Real-World Decision Making (ICML 2024, 0.496)",
+            "A Very Big Video Reasoning Suite (ICML 2026, 0.434)",
+            "Position: Video as the New Language for Real-World Decision Making (ICML 2024, 0.433)",
+            "LOVE: Benchmarking and Evaluating Text-to-Video Generation and Video-to-Text Interpretation (ICML 2026, 0.426)"
+          ]
+        }
+      }
+    },
+    {
+      "topic_id": 37,
+      "label": "xai / explanations / explanation",
+      "query": "Why are researchers discussing xai explanations explanation explainable ai explainable?",
+      "results": {
+        "base256": {
+          "mean_similarity": 0.61,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 5,
+          "titles": [
+            "Explanations are a Means to an End: Decision Theoretic Explanation Evaluation (ICML 2026, 0.626)",
+            "Everything, Everywhere, All at Once: Is Mechanistic Interpretability Identifiable? (ICLR 2025, 0.624)",
+            "Beyond Topological Self-Explainable GNNs: A Formal Explainability Perspective (ICML 2025, 0.612)",
+            "Theoretical Behavior of XAI Methods in the Presence of Suppressor Variables (ICML 2023, 0.602)",
+            "F-Fidelity: A Robust Framework for Faithfulness Evaluation of Explainable AI (ICLR 2025, 0.586)"
+          ]
+        },
+        "base128": {
+          "mean_similarity": 0.6718,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "Explain Any Concept: Segment Anything Meets Concept-Based Explanation (NeurIPS 2023, 0.726)",
+            "Theoretical Behavior of XAI Methods in the Presence of Suppressor Variables (ICML 2023, 0.701)",
+            "What is Missing? Explaining Neurons Activated by Absent Concepts (ICML 2026, 0.659)",
+            "Minimizing False-Positive Attributions in Explanations of Non-Linear Models (NeurIPS 2025, 0.639)",
+            "Beyond Topological Self-Explainable GNNs: A Formal Explainability Perspective (ICML 2025, 0.634)"
+          ]
+        },
+        "ft128": {
+          "mean_similarity": 0.6799,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 3,
+          "titles": [
+            "Explain Any Concept: Segment Anything Meets Concept-Based Explanation (NeurIPS 2023, 0.783)",
+            "Theoretical Behavior of XAI Methods in the Presence of Suppressor Variables (ICML 2023, 0.697)",
+            "Beyond Topological Self-Explainable GNNs: A Formal Explainability Perspective (ICML 2025, 0.645)",
+            "F-Fidelity: A Robust Framework for Faithfulness Evaluation of Explainable AI (ICLR 2025, 0.640)",
+            "Respect the model: Fine-grained and Robust Explanation with Sharing Ratio Decomposition (ICLR 2024, 0.634)"
+          ]
+        },
+        "ft256": {
+          "mean_similarity": 0.57,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 3,
+          "titles": [
+            "Beyond Topological Self-Explainable GNNs: A Formal Explainability Perspective (ICML 2025, 0.596)",
+            "Representational Difference Explanations (NeurIPS 2025, 0.581)",
+            "Explanations are a Means to an End: Decision Theoretic Explanation Evaluation (ICML 2026, 0.568)",
+            "Theoretical Behavior of XAI Methods in the Presence of Suppressor Variables (ICML 2023, 0.553)",
+            "xMIL: Insightful Explanations for Multiple Instance Learning in Histopathology (NeurIPS 2024, 0.553)"
+          ]
+        }
+      }
+    },
+    {
+      "topic_id": 14,
+      "label": "weather / precipitation / climate",
+      "query": "Why are researchers discussing weather precipitation climate atmospheric weather prediction?",
+      "results": {
+        "base256": {
+          "mean_similarity": 0.4886,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 5,
+          "titles": [
+            "TCP-Diffusion: A Multi-modal Diffusion Model for Global Tropical Cyclone Precipitation Forecasting with Change Awareness (ICML 2025, 0.540)",
+            "PreDiff: Precipitation Nowcasting with Latent Diffusion Models (NeurIPS 2023, 0.516)",
+            "Precipitation Downscaling with Spatiotemporal Video Diffusion (NeurIPS 2024, 0.470)",
+            "ARROW: An Adaptive Rollout and Routing Method for Global Weather Forecasting (ICLR 2026, 0.459)",
+            "WeatherGFM: Learning a Weather Generalist Foundation Model via In-context Learning (ICLR 2025, 0.457)"
+          ]
+        },
+        "base128": {
+          "mean_similarity": 0.5166,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 3,
+          "titles": [
+            "TCP-Diffusion: A Multi-modal Diffusion Model for Global Tropical Cyclone Precipitation Forecasting with Change Awareness (ICML 2025, 0.540)",
+            "PostCast: Generalizable Postprocessing for Precipitation Nowcasting via Unsupervised Blurriness Modeling (ICLR 2025, 0.518)",
+            "PreDiff: Precipitation Nowcasting with Latent Diffusion Models (NeurIPS 2023, 0.516)",
+            "DAWP: A framework for global observation forecasting via Data Assimilation and Weather Prediction in satellite observation space (NeurIPS 2025, 0.507)",
+            "ARROW: An Adaptive Rollout and Routing Method for Global Weather Forecasting (ICLR 2026, 0.502)"
+          ]
+        },
+        "ft128": {
+          "mean_similarity": 0.5638,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 1,
+          "titles": [
+            "RainPro-8: An Efficient Deep Learning Model to Estimate Rainfall Probabilities Over 8 Hours (ICLR 2026, 0.599)",
+            "TCP-Diffusion: A Multi-modal Diffusion Model for Global Tropical Cyclone Precipitation Forecasting with Change Awareness (ICML 2025, 0.567)",
+            "DAWP: A framework for global observation forecasting via Data Assimilation and Weather Prediction in satellite observation space (NeurIPS 2025, 0.558)",
+            "OneForecast: A Universal Framework for Global and Regional Weather Forecasting (ICML 2025, 0.555)",
+            "PostCast: Generalizable Postprocessing for Precipitation Nowcasting via Unsupervised Blurriness Modeling (ICLR 2025, 0.539)"
+          ]
+        },
+        "ft256": {
+          "mean_similarity": 0.542,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 4,
+          "titles": [
+            "RainPro-8: An Efficient Deep Learning Model to Estimate Rainfall Probabilities Over 8 Hours (ICLR 2026, 0.592)",
+            "TCP-Diffusion: A Multi-modal Diffusion Model for Global Tropical Cyclone Precipitation Forecasting with Change Awareness (ICML 2025, 0.567)",
+            "Precipitation Downscaling with Spatiotemporal Video Diffusion (NeurIPS 2024, 0.527)",
+            "WeatherGFM: Learning a Weather Generalist Foundation Model via In-context Learning (ICLR 2025, 0.522)",
+            "PreDiff: Precipitation Nowcasting with Latent Diffusion Models (NeurIPS 2023, 0.501)"
+          ]
+        }
+      }
+    },
+    {
+      "topic_id": 338,
+      "label": "instagram / facebook / meta",
+      "query": "Why are researchers discussing instagram facebook meta scamspot european users?",
+      "results": {
+        "base256": {
+          "mean_similarity": 0.3646,
+          "keyword_hit": 0.2,
+          "overlap_with_first": 5,
+          "titles": [
+            "Who’s in Charge? Disempowerment Patterns in Real-World LLM Usage (ICML 2026, 0.415)",
+            "Position: AI/ML Influencers Have a Place in the Academic Process (ICML 2024, 0.369)",
+            "DarkBench: Benchmarking Dark Patterns in Large Language Models (ICLR 2025, 0.357)",
+            "Scam2Prompt: A Scalable Framework for Auditing Malicious Scam Endpoints in Production LLMs (ICML 2026, 0.343)",
+            "When AI Agents Collude Online: Financial Fraud Risks by Collaborative LLM Agents on Social Platforms (ICLR 2026, 0.340)"
+          ]
+        },
+        "base128": {
+          "mean_similarity": 0.3374,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "Position: AI/ML Influencers Have a Place in the Academic Process (ICML 2024, 0.354)",
+            "Who’s in Charge? Disempowerment Patterns in Real-World LLM Usage (ICML 2026, 0.346)",
+            "ALM-MTA: Front-Door Causal Multi-Touch Attribution Method for Creator-Ecosystem Optimization (ICLR 2026, 0.331)",
+            "Are Large Language Models Sensitive to the Motives Behind Communication? (NeurIPS 2025, 0.329)",
+            "EgoPrivacy: What Your First-Person Camera Says About You? (ICML 2025, 0.327)"
+          ]
+        },
+        "ft128": {
+          "mean_similarity": 0.2975,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "Scam2Prompt: A Scalable Framework for Auditing Malicious Scam Endpoints in Production LLMs (ICML 2026, 0.319)",
+            "Position: AI/ML Influencers Have a Place in the Academic Process (ICML 2024, 0.313)",
+            "Three Years of r/ChatGPT: Societal Impact Evaluations from Social Media Data (ICML 2026, 0.296)",
+            "Position: Data Authenticity, Consent, & Provenance for AI are all broken: what will it take to fix them? (ICML 2024, 0.283)",
+            "Optimizing Social Network Interventions via Hypergradient-Based Recommender System Design (ICML 2025, 0.276)"
+          ]
+        },
+        "ft256": {
+          "mean_similarity": 0.2939,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "Who’s in Charge? Disempowerment Patterns in Real-World LLM Usage (ICML 2026, 0.342)",
+            "Position: AI/ML Influencers Have a Place in the Academic Process (ICML 2024, 0.306)",
+            "Bridging the Data Provenance Gap Across Text, Speech, and Video (ICLR 2025, 0.278)",
+            "EgoPrivacy: What Your First-Person Camera Says About You? (ICML 2025, 0.272)",
+            "How does information access affect LLM monitors' ability to detect sabotage? (ICML 2026, 0.272)"
+          ]
+        }
+      }
+    },
+    {
+      "topic_id": 151,
+      "label": "imitation / il / demonstrations",
+      "query": "Why are researchers discussing imitation il demonstrations ail bc?",
+      "results": {
+        "base256": {
+          "mean_similarity": 0.5142,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 5,
+          "titles": [
+            "Overthinking the Truth: Understanding how Language Models Process False Demonstrations (ICLR 2024, 0.521)",
+            "SPRINQL: Sub-optimal Demonstrations driven Offline Imitation Learning (NeurIPS 2024, 0.517)",
+            "Interactive and Hybrid Imitation Learning: Provably Beating Behavior Cloning (NeurIPS 2025, 0.514)",
+            "Autonomous Functional Play with Correspondence-Driven Trajectory Warping (ICLR 2026, 0.511)",
+            "Diffusing States and Matching Scores: A New Framework for Imitation Learning (ICLR 2025, 0.508)"
+          ]
+        },
+        "base128": {
+          "mean_similarity": 0.5519,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 3,
+          "titles": [
+            "Is Behavior Cloning All You Need? Understanding Horizon in Imitation Learning (NeurIPS 2024, 0.559)",
+            "EvIL: Evolution Strategies for Generalisable Imitation Learning (ICML 2024, 0.558)",
+            "Interactive and Hybrid Imitation Learning: Provably Beating Behavior Cloning (NeurIPS 2025, 0.553)",
+            "SPRINQL: Sub-optimal Demonstrations driven Offline Imitation Learning (NeurIPS 2024, 0.548)",
+            "Overthinking the Truth: Understanding how Language Models Process False Demonstrations (ICLR 2024, 0.541)"
+          ]
+        },
+        "ft128": {
+          "mean_similarity": 0.5374,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "Interactive and Hybrid Imitation Learning: Provably Beating Behavior Cloning (NeurIPS 2025, 0.574)",
+            "SPRINQL: Sub-optimal Demonstrations driven Offline Imitation Learning (NeurIPS 2024, 0.549)",
+            "EvIL: Evolution Strategies for Generalisable Imitation Learning (ICML 2024, 0.524)",
+            "Is Behavior Cloning All You Need? Understanding Horizon in Imitation Learning (NeurIPS 2024, 0.523)",
+            "Imitation Learning from Observation with Automatic Discount Scheduling (ICLR 2024, 0.517)"
+          ]
+        },
+        "ft256": {
+          "mean_similarity": 0.4906,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "SPRINQL: Sub-optimal Demonstrations driven Offline Imitation Learning (NeurIPS 2024, 0.539)",
+            "Interactive and Hybrid Imitation Learning: Provably Beating Behavior Cloning (NeurIPS 2025, 0.490)",
+            "RoboCLIP: One Demonstration is Enough to Learn Robot Policies (NeurIPS 2023, 0.475)",
+            "Adversarial Imitation Learning with Preferences (ICLR 2023, 0.474)",
+            "On a Connection Between Imitation Learning and RLHF (ICLR 2025, 0.474)"
+          ]
+        }
+      }
+    },
+    {
+      "topic_id": 296,
+      "label": "codex / opus v1 / crossregion inference",
+      "query": "Why are researchers discussing codex opus v1 crossregion inference minute anthropic hn codex?",
+      "results": {
+        "base256": {
+          "mean_similarity": 0.3629,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 5,
+          "titles": [
+            "Adaptive Chameleon or Stubborn Sloth: Revealing the Behavior of Large Language Models in Knowledge Conflicts (ICLR 2024, 0.380)",
+            "DESIGNER: Design-Logic-Guided Multidisciplinary Data Synthesis for LLM Reasoning (ICLR 2026, 0.369)",
+            "Superposed Decoding: Multiple Generations from a Single Autoregressive Inference Pass (NeurIPS 2024, 0.358)",
+            "Hierarchical Frequency Tagging Probe (HFTP): A Unified Approach to Investigate Syntactic Structure Representations in Large Language Models and the Human Brain (NeurIPS 2025, 0.355)",
+            "RevisEval: Improving LLM-as-a-Judge via Response-Adapted References (ICLR 2025, 0.352)"
+          ]
+        },
+        "base128": {
+          "mean_similarity": 0.3749,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "On Path to Multimodal Historical Reasoning: HistBench and HistAgent (ICML 2026, 0.389)",
+            "Adaptive Chameleon or Stubborn Sloth: Revealing the Behavior of Large Language Models in Knowledge Conflicts (ICLR 2024, 0.380)",
+            "DESIGNER: Design-Logic-Guided Multidisciplinary Data Synthesis for LLM Reasoning (ICLR 2026, 0.372)",
+            "Physics of Language Models: Part 4.1, Architecture Design and the Magic of Canon Layers (NeurIPS 2025, 0.367)",
+            "HSSBench: Benchmarking Humanities and Social Sciences Ability for Multimodal Large Language Models (ICLR 2026, 0.366)"
+          ]
+        },
+        "ft128": {
+          "mean_similarity": 0.3268,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 0,
+          "titles": [
+            "LiveResearchBench: A Live Benchmark for User-Centric Deep Research in the Wild (ICLR 2026, 0.355)",
+            "NL2Repo-Bench: Towards Long-Horizon Repository Generation Evaluation of Coding Agents (ICML 2026, 0.346)",
+            "HypoSpace: A Diagnostic Benchmark for Set-Valued Hypothesis Generation under Underdetermination and Sublinear Coverage Bounds (ICML 2026, 0.322)",
+            "Physics of Language Models: Part 4.1, Architecture Design and the Magic of Canon Layers (NeurIPS 2025, 0.309)",
+            "HLM-Cite: Hybrid Language Model Workflow for Text-based Scientific Citation Prediction (NeurIPS 2024, 0.301)"
+          ]
+        },
+        "ft256": {
+          "mean_similarity": 0.293,
+          "keyword_hit": 0.2,
+          "overlap_with_first": 0,
+          "titles": [
+            "OBI-Bench: Can LMMs Aid in Study of Ancient Script on Oracle Bones? (ICLR 2025, 0.303)",
+            "SaulLM-54B & SaulLM-141B: Scaling Up Domain Adaptation for the Legal Domain (NeurIPS 2024, 0.297)",
+            "Sparse Autoencoders for Hypothesis Generation (ICML 2025, 0.294)",
+            "Du-IN: Discrete units-guided mask modeling for decoding speech from Intracranial Neural signals (NeurIPS 2024, 0.288)",
+            "LiveResearchBench: A Live Benchmark for User-Centric Deep Research in the Wild (ICLR 2026, 0.283)"
+          ]
+        }
+      }
+    },
+    {
+      "topic_id": 211,
+      "label": "robot / robots / llmguided adaptive",
+      "query": "Why are researchers discussing robot robots llmguided adaptive compensator selp?",
+      "results": {
+        "base256": {
+          "mean_similarity": 0.4317,
+          "keyword_hit": 0.8,
+          "overlap_with_first": 5,
+          "titles": [
+            "LAGEA: Language Guided Embodied Agents for Robotic Manipulation (ICML 2026, 0.457)",
+            "Do Large Language Models Know What They Are Capable Of? (ICLR 2026, 0.429)",
+            "LeRobot: An Open-Source Library for End-to-End Robot Learning (ICLR 2026, 0.429)",
+            "Cross-Domain Policy Optimization via Bellman Consistency and Hybrid Critics (ICLR 2026, 0.424)",
+            "Priors, Hierarchy, and Information Asymmetry for Skill Transfer in Reinforcement Learning (ICLR 2023, 0.420)"
+          ]
+        },
+        "base128": {
+          "mean_similarity": 0.4369,
+          "keyword_hit": 0.8,
+          "overlap_with_first": 3,
+          "titles": [
+            "LAGEA: Language Guided Embodied Agents for Robotic Manipulation (ICML 2026, 0.457)",
+            "EMOS: Embodiment-aware Heterogeneous Multi-robot Operating System with LLM Agents (ICLR 2025, 0.438)",
+            "BodyGen: Advancing Towards Efficient Embodiment Co-Design (ICLR 2025, 0.431)",
+            "Do Large Language Models Know What They Are Capable Of? (ICLR 2026, 0.429)",
+            "LeRobot: An Open-Source Library for End-to-End Robot Learning (ICLR 2026, 0.429)"
+          ]
+        },
+        "ft128": {
+          "mean_similarity": 0.3875,
+          "keyword_hit": 0.6,
+          "overlap_with_first": 2,
+          "titles": [
+            "LeRobot: An Open-Source Library for End-to-End Robot Learning (ICLR 2026, 0.406)",
+            "EMOS: Embodiment-aware Heterogeneous Multi-robot Operating System with LLM Agents (ICLR 2025, 0.393)",
+            "LAGEA: Language Guided Embodied Agents for Robotic Manipulation (ICML 2026, 0.391)",
+            "Let's Think in Two Steps: Mitigating Agreement Bias in MLLMs with Self-Grounded Verification (ICLR 2026, 0.376)",
+            "Darwin Gödel Machine: Open-Ended Evolution of Self-Improving Agents (ICLR 2026, 0.371)"
+          ]
+        },
+        "ft256": {
+          "mean_similarity": 0.3817,
+          "keyword_hit": 0.4,
+          "overlap_with_first": 2,
+          "titles": [
+            "LeRobot: An Open-Source Library for End-to-End Robot Learning (ICLR 2026, 0.406)",
+            "LAGEA: Language Guided Embodied Agents for Robotic Manipulation (ICML 2026, 0.391)",
+            "Let's Think in Two Steps: Mitigating Agreement Bias in MLLMs with Self-Grounded Verification (ICLR 2026, 0.371)",
+            "FutureX: An Advanced Live Benchmark for LLM Agents in Future Prediction (ICLR 2026, 0.370)",
+            "SE-Agent: Self-Evolution Trajectory Optimization in Multi-Step Reasoning with LLM-Based Agents (NeurIPS 2025, 0.369)"
+          ]
+        }
+      }
+    },
+    {
+      "topic_id": 306,
+      "label": "langevin / langevin monte / hitandrun",
+      "query": "Why are researchers discussing langevin langevin monte hitandrun langevin dynamics constrained sampling?",
+      "results": {
+        "base256": {
+          "mean_similarity": 0.672,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 5,
+          "titles": [
+            "Provable Convergence and Limitations of Geometric Tempering for Langevin Dynamics (ICLR 2025, 0.727)",
+            "Strictly Constrained Generative Modeling via Split Augmented Langevin Sampling (ICLR 2026, 0.684)",
+            "Fast Non-Log-Concave Sampling under Nonconvex Equality and Inequality Constraints with Landing (NeurIPS 2025, 0.669)",
+            "Sequential Controlled Langevin Diffusions (ICLR 2025, 0.646)",
+            "The Poisson Midpoint Method for Langevin Dynamics: Provably Efficient Discretization for Diffusion Models (NeurIPS 2024, 0.633)"
+          ]
+        },
+        "base128": {
+          "mean_similarity": 0.7055,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "Provable Convergence and Limitations of Geometric Tempering for Langevin Dynamics (ICLR 2025, 0.756)",
+            "Dimension-Free Multimodal Sampling via Preconditioned Annealed Langevin Dynamics (ICML 2026, 0.724)",
+            "PID-controlled Langevin Dynamics for Faster Sampling of Generative Models (NeurIPS 2025, 0.694)",
+            "Strictly Constrained Generative Modeling via Split Augmented Langevin Sampling (ICLR 2026, 0.683)",
+            "Regularized Langevin Dynamics for Combinatorial Optimization (ICML 2025, 0.671)"
+          ]
+        },
+        "ft128": {
+          "mean_similarity": 0.6638,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "PID-controlled Langevin Dynamics for Faster Sampling of Generative Models (NeurIPS 2025, 0.683)",
+            "A Dynamical System View of Langevin-Based Non-Convex Sampling (NeurIPS 2023, 0.663)",
+            "Provable Convergence and Limitations of Geometric Tempering for Langevin Dynamics (ICLR 2025, 0.662)",
+            "Strictly Constrained Generative Modeling via Split Augmented Langevin Sampling (ICLR 2026, 0.662)",
+            "Regularized Langevin Dynamics for Combinatorial Optimization (ICML 2025, 0.648)"
+          ]
+        },
+        "ft256": {
+          "mean_similarity": 0.639,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 3,
+          "titles": [
+            "Strictly Constrained Generative Modeling via Split Augmented Langevin Sampling (ICLR 2026, 0.678)",
+            "Provable Convergence and Limitations of Geometric Tempering for Langevin Dynamics (ICLR 2025, 0.645)",
+            "PID-controlled Langevin Dynamics for Faster Sampling of Generative Models (NeurIPS 2025, 0.638)",
+            "Fast Non-Log-Concave Sampling under Nonconvex Equality and Inequality Constraints with Landing (NeurIPS 2025, 0.620)",
+            "Constrained Sampling with Primal-Dual Langevin Monte Carlo (NeurIPS 2024, 0.614)"
+          ]
+        }
+      }
+    },
+    {
+      "topic_id": 56,
+      "label": "claude / char / char array",
+      "query": "Why are researchers discussing claude char char array array char array?",
+      "results": {
+        "base256": {
+          "mean_similarity": 0.216,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 5,
+          "titles": [
+            "Tokenisation over Bounded Alphabets is Hard (ICLR 2026, 0.248)",
+            "Winner-Take-All Column Row Sampling for Memory Efficient Adaptation of Language Model (NeurIPS 2023, 0.214)",
+            "From Language Models over Tokens to Language Models over Characters (ICML 2025, 0.214)",
+            "Understanding the Ability of LLMs to Handle Character-Level Perturbation (ICML 2026, 0.205)",
+            "Language Models Need Inductive Biases to Count Inductively (ICLR 2025, 0.200)"
+          ]
+        },
+        "base128": {
+          "mean_similarity": 0.2191,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "Tokenisation over Bounded Alphabets is Hard (ICLR 2026, 0.239)",
+            "Understanding the Ability of LLMs to Handle Character-Level Perturbation (ICML 2026, 0.227)",
+            "Language Models over Canonical Byte-Pair Encodings (ICML 2025, 0.215)",
+            "FourierMamba: Fourier Learning Integration with State Space Models for Image Deraining (ICML 2025, 0.207)",
+            "Round and Round We Go! What makes Rotary Positional Encodings useful? (ICLR 2025, 0.207)"
+          ]
+        },
+        "ft128": {
+          "mean_similarity": 0.2606,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 1,
+          "titles": [
+            "Understanding the Ability of LLMs to Handle Character-Level Perturbation (ICML 2026, 0.271)",
+            "Unveiling the Role of Data Uncertainty in Tabular Deep Learning (ICML 2026, 0.266)",
+            "BiSHop: Bi-Directional Cellular Learning for Tabular Data with Generalized Sparse Modern Hopfield Model (ICML 2024, 0.266)",
+            "No More K-means: Single-Stage Sparse Coding for Efficient Multi-Vector Retrieval (ICML 2026, 0.255)",
+            "RETVec: Resilient and Efficient Text Vectorizer (NeurIPS 2023, 0.244)"
+          ]
+        },
+        "ft256": {
+          "mean_similarity": 0.2609,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "BiSHop: Bi-Directional Cellular Learning for Tabular Data with Generalized Sparse Modern Hopfield Model (ICML 2024, 0.286)",
+            "Unveiling the Role of Data Uncertainty in Tabular Deep Learning (ICML 2026, 0.266)",
+            "Understanding the Ability of LLMs to Handle Character-Level Perturbation (ICML 2026, 0.259)",
+            "Improved Sample Complexity for Reward-free Reinforcement Learning under Low-rank MDPs (ICLR 2023, 0.246)",
+            "From Language Models over Tokens to Language Models over Characters (ICML 2025, 0.246)"
+          ]
+        }
+      }
+    },
+    {
+      "topic_id": 155,
+      "label": "tts / texttospeech / speech",
+      "query": "Why are researchers discussing tts texttospeech speech speech synthesis discrete speech?",
+      "results": {
+        "base256": {
+          "mean_similarity": 0.4926,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 5,
+          "titles": [
+            "MaskGCT: Zero-Shot Text-to-Speech with Masked Generative Codec Transformer (ICLR 2025, 0.530)",
+            "Mega-TTS 2: Boosting Prompting Mechanisms for Zero-Shot Speech Synthesis (ICLR 2024, 0.517)",
+            "NaturalSpeech 2: Latent Diffusion Models are Natural and Zero-Shot Speech and Singing Synthesizers (ICLR 2024, 0.486)",
+            "HALL-E: Hierarchical Neural Codec Language Model for Minute-Long Zero-Shot Text-to-Speech Synthesis (ICLR 2025, 0.474)",
+            "FlexiVoice: Enabling Flexible Style Control in Zero-Shot TTS with Natural Language Instructions (ICLR 2026, 0.457)"
+          ]
+        },
+        "base128": {
+          "mean_similarity": 0.5382,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 3,
+          "titles": [
+            "Mega-TTS 2: Boosting Prompting Mechanisms for Zero-Shot Speech Synthesis (ICLR 2024, 0.556)",
+            "FlexiVoice: Enabling Flexible Style Control in Zero-Shot TTS with Natural Language Instructions (ICLR 2026, 0.537)",
+            "MaskGCT: Zero-Shot Text-to-Speech with Masked Generative Codec Transformer (ICLR 2025, 0.535)",
+            "PromptTTS 2: Describing and Generating Voices with Text Prompt (ICLR 2024, 0.535)",
+            "TranSpeech: Speech-to-Speech Translation With Bilateral Perturbation (ICLR 2023, 0.528)"
+          ]
+        },
+        "ft128": {
+          "mean_similarity": 0.5428,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "TranSpeech: Speech-to-Speech Translation With Bilateral Perturbation (ICLR 2023, 0.560)",
+            "PromptTTS 2: Describing and Generating Voices with Text Prompt (ICLR 2024, 0.547)",
+            "Mega-TTS 2: Boosting Prompting Mechanisms for Zero-Shot Speech Synthesis (ICLR 2024, 0.542)",
+            "StyleTTS 2: Towards Human-Level Text-to-Speech through Style Diffusion and Adversarial Training with Large Speech Language Models (NeurIPS 2023, 0.534)",
+            "NaturalSpeech 2: Latent Diffusion Models are Natural and Zero-Shot Speech and Singing Synthesizers (ICLR 2024, 0.531)"
+          ]
+        },
+        "ft256": {
+          "mean_similarity": 0.4854,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "StyleTTS 2: Towards Human-Level Text-to-Speech through Style Diffusion and Adversarial Training with Large Speech Language Models (NeurIPS 2023, 0.496)",
+            "Mega-TTS 2: Boosting Prompting Mechanisms for Zero-Shot Speech Synthesis (ICLR 2024, 0.495)",
+            "MaskGCT: Zero-Shot Text-to-Speech with Masked Generative Codec Transformer (ICLR 2025, 0.489)",
+            "TTSDS2: Resources and Benchmark for Evaluating Human-Quality Text to Speech Systems (ICLR 2026, 0.485)",
+            "PromptTTS 2: Describing and Generating Voices with Text Prompt (ICLR 2024, 0.462)"
+          ]
+        }
+      }
+    },
+    {
+      "topic_id": 320,
+      "label": "price analysis / intelligence performance / performance price",
+      "query": "Why are researchers discussing price analysis intelligence performance performance price kimi k3 k3?",
+      "results": {
+        "base256": {
+          "mean_similarity": 0.3799,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 5,
+          "titles": [
+            "Pricing and Competition for Generative AI (NeurIPS 2024, 0.408)",
+            "Multi-Session Budget Optimization for Forward Auction-based Federated Learning (ICML 2025, 0.385)",
+            "The Differences Between Direct Alignment Algorithms are a Blur (ICML 2026, 0.384)",
+            "Explore Theory of Mind: program-guided adversarial data generation for theory of mind reasoning (ICLR 2025, 0.363)",
+            "InsightBench: Evaluating Business Analytics Agents Through Multi-Step Insight Generation (ICLR 2025, 0.358)"
+          ]
+        },
+        "base128": {
+          "mean_similarity": 0.3864,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 3,
+          "titles": [
+            "Pricing and Competition for Generative AI (NeurIPS 2024, 0.408)",
+            "LAVA: Data Valuation without Pre-Specified Learning Algorithms (ICLR 2023, 0.386)",
+            "Multi-Session Budget Optimization for Forward Auction-based Federated Learning (ICML 2025, 0.385)",
+            "The Differences Between Direct Alignment Algorithms are a Blur (ICML 2026, 0.384)",
+            "FinSearchComp: Towards a Realistic, Expert-Level Evaluation of Financial Search and Reasoning (ICLR 2026, 0.368)"
+          ]
+        },
+        "ft128": {
+          "mean_similarity": 0.3723,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 3,
+          "titles": [
+            "InsightBench: Evaluating Business Analytics Agents Through Multi-Step Insight Generation (ICLR 2025, 0.385)",
+            "The Differences Between Direct Alignment Algorithms are a Blur (ICML 2026, 0.382)",
+            "Kaleidoscope: Learnable Masks for Heterogeneous Multi-agent Reinforcement Learning (NeurIPS 2024, 0.370)",
+            "Pricing and Competition for Generative AI (NeurIPS 2024, 0.368)",
+            "SWE-fficiency: Can Language Models Optimize Real-World Repositories on Real Workloads? (ICML 2026, 0.357)"
+          ]
+        },
+        "ft256": {
+          "mean_similarity": 0.3692,
+          "keyword_hit": 0.0,
+          "overlap_with_first": 3,
+          "titles": [
+            "The Differences Between Direct Alignment Algorithms are a Blur (ICML 2026, 0.382)",
+            "Kaleidoscope: Learnable Masks for Heterogeneous Multi-agent Reinforcement Learning (NeurIPS 2024, 0.370)",
+            "InsightBench: Evaluating Business Analytics Agents Through Multi-Step Insight Generation (ICLR 2025, 0.369)",
+            "Pricing and Competition for Generative AI (NeurIPS 2024, 0.368)",
+            "SWE-fficiency: Can Language Models Optimize Real-World Repositories on Real Workloads? (ICML 2026, 0.357)"
+          ]
+        }
+      }
+    },
+    {
+      "topic_id": 63,
+      "label": "preference / preference optimization / dpo",
+      "query": "Why are researchers discussing preference preference optimization dpo direct preference preferences?",
+      "results": {
+        "base256": {
+          "mean_similarity": 0.5837,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 5,
+          "titles": [
+            "RainbowPO: A Unified Framework for Combining Improvements in Preference Optimization (ICLR 2025, 0.636)",
+            "DPO Unchained: Your Training Algorithm is Secretly Disentangled in Human Choice Theory (and Its Loss' Convexity is Dispensable) (ICML 2026, 0.630)",
+            "3D-Properties: Identifying Challenges in DPO and Charting a Path Forward (ICLR 2025, 0.569)",
+            "Positive–Unlabeled Reinforcement Learning Distillation for On-Premise Small Models (ICML 2026, 0.553)",
+            "Explicit Preference Optimization: No Need for an Implicit Reward Model (ICML 2025, 0.531)"
+          ]
+        },
+        "base128": {
+          "mean_similarity": 0.6183,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "What Matters in Data for DPO? (NeurIPS 2025, 0.641)",
+            "RainbowPO: A Unified Framework for Combining Improvements in Preference Optimization (ICLR 2025, 0.625)",
+            "DPO Unchained: Your Training Algorithm is Secretly Disentangled in Human Choice Theory (and Its Loss' Convexity is Dispensable) (ICML 2026, 0.614)",
+            "Correcting the Mythos of KL-Regularization: Direct Alignment without Overoptimization via Chi-Squared Preference Optimization (ICLR 2025, 0.607)",
+            "Uni-DPO: A Unified Paradigm for Dynamic Preference Optimization of LLMs (ICLR 2026, 0.604)"
+          ]
+        },
+        "ft128": {
+          "mean_similarity": 0.6954,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "What Matters in Data for DPO? (NeurIPS 2025, 0.778)",
+            "Uni-DPO: A Unified Paradigm for Dynamic Preference Optimization of LLMs (ICLR 2026, 0.704)",
+            "$\\beta$-DPO: Direct Preference Optimization with Dynamic $\\beta$ (NeurIPS 2024, 0.674)",
+            "DPO Unchained: Your Training Algorithm is Secretly Disentangled in Human Choice Theory (and Its Loss' Convexity is Dispensable) (ICML 2026, 0.666)",
+            "RainbowPO: A Unified Framework for Combining Improvements in Preference Optimization (ICLR 2025, 0.655)"
+          ]
+        },
+        "ft256": {
+          "mean_similarity": 0.6467,
+          "keyword_hit": 1.0,
+          "overlap_with_first": 2,
+          "titles": [
+            "What Matters in Data for DPO? (NeurIPS 2025, 0.662)",
+            "RainbowPO: A Unified Framework for Combining Improvements in Preference Optimization (ICLR 2025, 0.660)",
+            "DPO Unchained: Your Training Algorithm is Secretly Disentangled in Human Choice Theory (and Its Loss' Convexity is Dispensable) (ICML 2026, 0.650)",
+            "Preference Diffusion for Recommendation (ICLR 2025, 0.638)",
+            "Direct Preference Optimization: Your Language Model is Secretly a Reward Model (NeurIPS 2023, 0.623)"
+          ]
+        }
+      }
+    }
+  ],
+  "explain_summary": {
+    "base256": {
+      "mean_similarity": 0.468,
+      "keyword_hit": 0.633,
+      "overlap_with_first": 4.92
+    },
+    "base128": {
+      "mean_similarity": 0.489,
+      "keyword_hit": 0.6,
+      "overlap_with_first": 2.5
+    },
+    "ft128": {
+      "mean_similarity": 0.485,
+      "keyword_hit": 0.633,
+      "overlap_with_first": 1.75
+    },
+    "ft256": {
+      "mean_similarity": 0.4529,
+      "keyword_hit": 0.633,
+      "overlap_with_first": 2.17
+    }
+  },
+  "search": [
+    {
+      "query": "Which new methods scale inference-time reasoning in language models?",
+      "results": {
+        "base256": [
+          "A Theoretical Study on Bridging Internal Probability and Self-Consistency for LLM Reasoning (0.673)",
+          "Let Me Think! A Long Chain of Thought Can Be Worth Exponentially Many Short Ones (0.664)",
+          "Long Chain-of-Thought Reasoning Across Languages (0.628)"
+        ],
+        "base128": [
+          "Let Me Think! A Long Chain of Thought Can Be Worth Exponentially Many Short Ones (0.716)",
+          "A Theoretical Study on Bridging Internal Probability and Self-Consistency for LLM Reasoning (0.708)",
+          "Towards Thinking-Optimal Scaling of Test-Time Compute for LLM Reasoning (0.668)"
+        ],
+        "ft128": [
+          "Fixing the Broken Compass: Diagnosing and Improving Inference-Time Reward Modeling (0.627)",
+          "A Theoretical Study on Bridging Internal Probability and Self-Consistency for LLM Reasoning (0.603)",
+          "Towards Thinking-Optimal Scaling of Test-Time Compute for LLM Reasoning (0.563)"
+        ],
+        "ft256": [
+          "DenseSteer: Steering Small Language Models towards Dense Math Reasoning (0.538)",
+          "Let Me Think! A Long Chain of Thought Can Be Worth Exponentially Many Short Ones (0.536)",
+          "Towards Thinking-Optimal Scaling of Test-Time Compute for LLM Reasoning (0.532)"
+        ]
+      }
+    },
+    {
+      "query": "What is known about diffusion models for text generation?",
+      "results": {
+        "base256": [
+          "Discrete Copula Diffusion (0.722)",
+          "Energy-Based Diffusion Language Models for Text Generation (0.683)",
+          "Text Generation with Diffusion Language Models: A Pre-training Approach with Continuous Paragraph Denoise (0.675)"
+        ],
+        "base128": [
+          "Energy-Based Diffusion Language Models for Text Generation (0.781)",
+          "Theoretical Benefit and Limitation of Diffusion Language Model (0.768)",
+          "Scaling Diffusion Language Models via Adaptation from Autoregressive Models (0.731)"
+        ],
+        "ft128": [
+          "Text Generation with Diffusion Language Models: A Pre-training Approach with Continuous Paragraph Denoise (0.632)",
+          "Scaling Diffusion Language Models via Adaptation from Autoregressive Models (0.628)",
+          "PLANNER: Generating Diversified Paragraph via Latent Language Diffusion Model (0.624)"
+        ],
+        "ft256": [
+          "Text Generation with Diffusion Language Models: A Pre-training Approach with Continuous Paragraph Denoise (0.618)",
+          "AR-Diffusion: Auto-Regressive Diffusion Model for Text Generation (0.571)",
+          "Scaling Diffusion Language Models via Adaptation from Autoregressive Models (0.559)"
+        ]
+      }
+    },
+    {
+      "query": "mixture of experts routing load balancing",
+      "results": {
+        "base256": [
+          "$\\phi$-Balancing for Mixture-of-Experts Training (0.674)",
+          "Least-Loaded Expert Parallelism: Load Balancing An Imbalanced Mixture-of-Experts (0.609)",
+          "Coupling Experts and Routers in Mixture-of-Experts via an Auxiliary Loss (0.593)"
+        ],
+        "base128": [
+          "Least-Loaded Expert Parallelism: Load Balancing An Imbalanced Mixture-of-Experts (0.769)",
+          "$\\phi$-Balancing for Mixture-of-Experts Training (0.712)",
+          "ShiftAddViT: Mixture of Multiplication Primitives Towards Efficient Vision Transformer (0.692)"
+        ],
+        "ft128": [
+          "Least-Loaded Expert Parallelism: Load Balancing An Imbalanced Mixture-of-Experts (0.753)",
+          "$\\phi$-Balancing for Mixture-of-Experts Training (0.724)",
+          "RepetitionCurse: Measuring and Understanding Router Imbalance in Mixture-of-Experts LLMs under DoS Stress (0.644)"
+        ],
+        "ft256": [
+          "$\\phi$-Balancing for Mixture-of-Experts Training (0.711)",
+          "Least-Loaded Expert Parallelism: Load Balancing An Imbalanced Mixture-of-Experts (0.662)",
+          "Coupling Experts and Routers in Mixture-of-Experts via an Auxiliary Loss (0.559)"
+        ]
+      }
+    },
+    {
+      "query": "LLM agents tool use benchmark",
+      "results": {
+        "base256": [
+          "AgentBench: Evaluating LLMs as Agents (0.689)",
+          "Agentic Context Engineering: Evolving Contexts for Self-Improving Language Models (0.673)",
+          "Win Fast or Lose Slow: Balancing Speed and Accuracy in Latency-Sensitive Decisions of LLMs (0.645)"
+        ],
+        "base128": [
+          "AgentNoiseBench: Benchmarking Robustness of Tool-Using LLM Agents Under Noisy Condition (0.715)",
+          "UltraHorizon: Benchmarking LLM-Agent Capabilities in Ultra Long-Horizon Scenarios (0.696)",
+          "Agentic Context Engineering: Evolving Contexts for Self-Improving Language Models (0.673)"
+        ],
+        "ft128": [
+          "AgentNoiseBench: Benchmarking Robustness of Tool-Using LLM Agents Under Noisy Condition (0.682)",
+          "AgentBench: Evaluating LLMs as Agents (0.653)",
+          "AgentHarm: A Benchmark for Measuring Harmfulness of LLM Agents (0.647)"
+        ],
+        "ft256": [
+          "AgentBench: Evaluating LLMs as Agents (0.646)",
+          "Offline Training of Language Model Agents with Functions as Learnable Weights (0.584)",
+          "SWE-fficiency: Can Language Models Optimize Real-World Repositories on Real Workloads? (0.565)"
+        ]
+      }
+    },
+    {
+      "query": "graph neural networks for molecules",
+      "results": {
+        "base256": [
+          "Neural Atoms: Propagating Long-range Interaction in Molecular Graphs through Efficient Communication Channel (0.725)",
+          "Conditional Graph Information Bottleneck for Molecular Relational Learning (0.722)",
+          "On the Scalability of GNNs for Molecular Graphs (0.708)"
+        ],
+        "base128": [
+          "Conditional Graph Information Bottleneck for Molecular Relational Learning (0.751)",
+          "Pushing the Limits of All-Atom Geometric Graph Neural Networks: Pre-Training, Scaling, and Zero-Shot Transfer (0.750)",
+          "Accelerating Molecular Graph Neural Networks via Knowledge Distillation (0.749)"
+        ],
+        "ft128": [
+          "Conditional Graph Information Bottleneck for Molecular Relational Learning (0.724)",
+          "Pushing the Limits of All-Atom Geometric Graph Neural Networks: Pre-Training, Scaling, and Zero-Shot Transfer (0.664)",
+          "Neural Atoms: Propagating Long-range Interaction in Molecular Graphs through Efficient Communication Channel (0.663)"
+        ],
+        "ft256": [
+          "Conditional Graph Information Bottleneck for Molecular Relational Learning (0.671)",
+          "On the Scalability of GNNs for Molecular Graphs (0.660)",
+          "Neural Atoms: Propagating Long-range Interaction in Molecular Graphs through Efficient Communication Channel (0.641)"
+        ]
+      }
+    },
+    {
+      "query": "vision language models hallucination",
+      "results": {
+        "base256": [
+          "Analyzing and Mitigating Object Hallucination in Large Vision-Language Models (0.721)",
+          "Multi-Object Hallucination in Vision Language Models (0.682)",
+          "Interpreting and Editing Vision-Language Representations to Mitigate Hallucinations (0.679)"
+        ],
+        "base128": [
+          "Reducing Hallucinations in Large Vision-Language Models via Latent Space Steering (0.758)",
+          "Interpreting and Editing Vision-Language Representations to Mitigate Hallucinations (0.751)",
+          "Generate, but Verify: Reducing Hallucination in Vision-Language Models with Retrospective Resampling (0.740)"
+        ],
+        "ft128": [
+          "Reducing Hallucinations in Large Vision-Language Models via Latent Space Steering (0.768)",
+          "Interpreting and Editing Vision-Language Representations to Mitigate Hallucinations (0.730)",
+          "Analyzing and Mitigating Object Hallucination in Large Vision-Language Models (0.694)"
+        ],
+        "ft256": [
+          "Interpreting and Editing Vision-Language Representations to Mitigate Hallucinations (0.669)",
+          "Analyzing and Mitigating Object Hallucination in Large Vision-Language Models (0.663)",
+          "Reducing Hallucinations in Large Vision-Language Models via Latent Space Steering (0.634)"
+        ]
+      }
+    }
+  ]
+}

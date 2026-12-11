@@ -79,7 +79,10 @@ instead of 30** (HN points / comments are fetched again at 30 days), so the rank
 loss of precision in our backtest ([Experiment 5](docs/experiments.md#experiment-5-ms5-count-lag-7--14--30-days)). Continuous deployment (deploy-on-merge) is part of MS5, so the CI
 pipeline has no deploy job: on 2026-11-30 the images of commit `3a3a320` were pushed and deployed by hand
 (`just push-images`, the two nightly Cloud Run Jobs, `just pipeline-vertex`, `just deploy-api`, `just deploy-frontend`),
-so the app on Cloud Run is the MS4 version and the nightly jobs collect at the 7-day lag.
+so the app on Cloud Run is the MS4 version and the nightly jobs collect at the 7-day lag. Since 2026-12-01 the
+retrieval encoder fine-tuned in MS3 is served as well: the paper index and the api's queries use the fine-tuned MiniLM
+(ONNX), which finds the right paper at rank 1 for 41.4 % of `/explain`-style queries instead of 31.9 %
+([Experiment 4](docs/experiments.md#ms5-serving-the-fine-tuned-encoder-2026-11-30)); api images `de12fde`, index `rag/20261201T053000Z-mlft01`.
 
 ### MS4 at a glance: requirement → where
 
@@ -109,8 +112,10 @@ so the app on Cloud Run is the MS4 version and the nightly jobs collect at the 7
 | Cold starts | the first request starts a background warm-up (parallel, chunked downloads); requests wait for the step they need instead of loading it twice; `--cpu-boost` | `src/api-service/api/warmup.py`, [docs/cold_start.md](docs/cold_start.md) |
 | Frontend tests | Vitest unit tests (`src/lib/*.test.js`) and 16 Playwright tests in Chromium against the real api (on the test snapshot) behind the real frontend image: main flow, navigation, explore, assistant, loading / error / empty states | `src/frontend-app/e2e/`, `scripts/e2e.sh`, `just e2e` |
 | Data lag | every source is collected **7 days** after posting instead of 30: which stories exist, and so every count (volume, authors, share, per-source counts), is final on the posting day. Only HN points / comments keep growing, so a second pass fetches them again at 30 days and updates the stories already in the warehouse (`hackernews_engagement.jsonl`); the models read engagement only once it is final (the last 23 days are masked). Backtest (a feature ablation on one fixed snapshot, 3 LSTM seeds): LSTM precision@5 0.705 (lag 30) vs **0.709** (lag 7), within the seed spread; logreg 0.583 → 0.605 with and without its embargo. Not simulated: the post set at T-7 (thresholds, tiers, sampling), to be measured after the switch. Deployed 2026-11-30 (images `3a3a320`): the first nightly run caught up the 23 days between the lags (data until 2026-11-23, 23 days waiting for the 30-day refresh) and the retrained ranking (`trends-lstm-v0.6`, snapshot `20261130T213629Z-2b0a21`) is served | `configs/pipeline.yaml`, `src/data-collector/ingestion/sources/hackernews.py` (`refresh_engagement`), `src/data-processor/preprocessing/main.py`, `src/trend-scoring/trends/main.py`, [Experiment 5](docs/experiments.md#experiment-5-ms5-count-lag-7--14--30-days), [evidence](docs/evidence/lag_ablation_20261116T033031Z-81340a/) |
+| Retrieval encoder | the MiniLM fine-tuned in MS3 is served: exported to ONNX (`models/embedding/<sid>/onnx/`, parity with PyTorch: cosine 1.000000), the rag index is built with it (collection named after the model version) and the api embeds `/explain` and `/api/search` queries with the model the rag manifest names, baked into the api image; topic model and post search keep the base model. Held-out papers queried with author keywords in the `/explain` question: recall@1 0.319 → **0.414**, recall@10 0.620 → 0.688. Deployed 2026-12-01; `just demo` keeps the base model (`RAG_EMBEDDING_MODEL`) because the export lives in the team bucket | `src/embedding-tuner/embtune/main.py` (`export_onnx`), `src/shared/rp_common/embeddings.py`, `src/rag-indexer/rag/main.py`, `src/api-service/api/main.py`, `scripts/stage_models.py`, [Experiment 4](docs/experiments.md#ms5-serving-the-fine-tuned-encoder-2026-11-30) |
+| Demo | `just demo`: the app on a bundled 7 MB snapshot with no bucket, credentials or `.env` (see [MS4 local quick start](#ms4-local-quick-start)) | `docker-compose.demo.yml`, `scripts/demo.sh`, `demo/data/` |
 | Design document | MS4 application design document | [docs/app_design.md](docs/app_design.md) |
-| justfile | `just lint`, `just lint-fix`, `just cov`, `just e2e`, `just lag-ablation <sid>` | `justfile` |
+| justfile | `just lint`, `just lint-fix`, `just cov`, `just e2e`, `just lag-ablation <sid>`, `just demo` / `demo-stop` / `demo-reset`, `just export-embedding-onnx <sid>`, `just stage-models` | `justfile` |
 
 ### CI pipeline
 
@@ -208,7 +213,8 @@ just demo      # ONE command: builds the images, indexes the papers once, starts
 it works on any machine and never touches the team's data. It serves a bundled snapshot, `demo/data/` (7 MB, built
 by `scripts/make_demo_snapshot.py` from the snapshot served on 2026-11-30): the full ranking of 407 topics with their
 daily series and related topics, and a sample of 22,358 of the 311,883 posts (per topic the representative posts,
-the 10 newest and up to 40 more). Post search uses exact-phrase matching (no post embeddings in the bundle), and
+the 10 newest and up to 40 more). Post search uses exact-phrase matching (no post embeddings in the bundle), the
+paper index uses the base MiniLM (`RAG_EMBEDDING_MODEL`: the fine-tuned encoder of MS5 is read from the team bucket), and
 the paper index is built from `data/kb/raw/` on the first start: about 10 minutes on a laptop (building the images,
 then embedding the 41,631 paper chunks, ~6-7 min; MiniLM is downloaded once from Hugging Face). Keep the computer
 awake during the first start, a sleeping laptop pauses it. `just demo-stop` stops the demo and the next `just demo`
@@ -356,9 +362,12 @@ EMBTUNE_MAX_TRAIN_PAIRS=2000 EMBTUNE_MAX_EVAL_PAPERS=500 just tune-embedding <si
 Outputs: `models/embedding/<sid>/minilm-ft/` (the model), `metrics.json` and a manifest whose parent is the rag
 snapshot, pushed to the bucket; the W&B run `embedding_tune-<sid>` has the loss per step, a before / after table and
 the model as an artifact. Parameters: `configs/pipeline.yaml` → `embedding_tune`, overridable with `EMBTUNE_<NAME>`.
-Results: [docs/experiments.md](docs/experiments.md#experiment-4-ms3-fine-tuning-the-retrieval-encoder). The rag and
-api stages still serve the base model through fastembed (ONNX); switching them to the fine-tuned weights needs an
-ONNX export and an index rebuild, which is the next step.
+Results: [docs/experiments.md](docs/experiments.md#experiment-4-ms3-fine-tuning-the-retrieval-encoder). MS5: the
+model is exported to ONNX (`models/embedding/<sid>/onnx/`, `just export-embedding-onnx <sid>`) and served by rag and
+api through fastembed; the index is named after the model version and the api embeds queries with the model the rag
+manifest names. On the real index, held-out papers queried by their author keywords in the `/explain` question are
+found at rank 1 for 41.4 % instead of 31.9 % with the base model
+([MS5 results](docs/experiments.md#ms5-serving-the-fine-tuned-encoder-2026-11-30)).
 
 ### Why no multi-GPU training
 
@@ -409,6 +418,12 @@ just deploy-api <tag>            # redeploy a specific image tag (e.g. roll back
 
 Redeploying means running the same commands. Cloud Run keeps the previous revisions, so a rollback is either
 `just deploy-api <old tag>` or moving traffic back to an older revision in the console.
+
+Since MS5 `just push-images` first copies the rag query encoder (`rag.embedding_model`, the fine-tuned ONNX export)
+from the bucket into the api image (`scripts/stage_models.py`), so it needs read access to the bucket. Switching the
+encoder: `just export-embedding-onnx <sid>` (once), `just push-images`, `just deploy-api`, then run the rag stage; the
+api follows `rag/LATEST` and its manifest, so index and query encoder switch together (roll back by pointing
+`rag/LATEST` to the previous rag snapshot).
 
 **Configuration** (all in [scripts/deploy_api.sh](scripts/deploy_api.sh), read from `.env`):
 
@@ -699,6 +714,8 @@ gs://unique-voice-511517-b8-researchpulse-data/data/
 
 ## 11. Models and experiments
 
+- **Retrieval encoder (MS5):** the MiniLM fine-tuned on the paper knowledge base (MS3) serves rag and the api since
+  2026-12-01: recall@1 of held-out papers for `/explain`-style queries 0.319 → 0.414 ([Experiment 4](docs/experiments.md#ms5-serving-the-fine-tuned-encoder-2026-11-30)).
 - **Topics:** all-MiniLM-L6-v2 embeddings (384-d) → BERTopic (UMAP to 5 dims, HDBSCAN, c-TF-IDF keywords), fitted on
   a 50k sample and applied to every post with `transform()`. KMeans is the baseline.
 - **Trends, primary model: LSTM.** One LSTM is shared by all topics. It reads the last 28 days of a topic (volume,
@@ -724,7 +741,8 @@ Datasets, hyperparameters, all results, ablations and known limits: [docs/experi
 
 The knowledge base is a corpus of NeurIPS / ICML / ICLR papers in `data/kb/raw/`, separate from the daily trend
 data. Papers are normalized, deduplicated, chunked (200-word windows, overlap 40), embedded with MiniLM and stored in
-ChromaDB with their metadata. In MS3 the rag stage also exports the collection as a file-based index
+ChromaDB with their metadata. Since MS5 the encoder is the MiniLM fine-tuned on this knowledge base (ONNX export,
+`rag.embedding_model`); `just demo` and rag snapshots built before MS5 use the base `all-MiniLM-L6-v2`. In MS3 the rag stage also exports the collection as a file-based index
 `rag/<sid>/chroma/` to the bucket, and the api on Cloud Run opens it without a Chroma server.
 `GET /api/search` returns the top-k chunks. `GET /api/topics/{id}/explain` retrieves papers for a topic's keywords
 and asks Gemini (Vertex AI) for an explanation grounded in those papers with `[n]` citations. Design:

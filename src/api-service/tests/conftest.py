@@ -112,6 +112,7 @@ def _make_client(monkeypatch, data_root: Path):
     api_main._load.cache_clear()
     api_main._retriever.cache_clear()
     api_main._LATEST_CHECKED.clear()
+    api_main.reset_explain_caches()  # precomputed file + live answers are per snapshot, never shared by tests
     api_main.WATCHLIST.clear()
     return TestClient(api_main.app)
 

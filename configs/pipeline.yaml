@@ -215,6 +215,20 @@ trends:
     min_semantic: 0.35       # "similar meaning" (centered cosine of the topic centroids)
     min_correlation: 0.3     # "moves together" / "leads" / "follows"
 
+explanations:
+  # `python -m api.precompute` (just precompute-explanations), after trends and rag: the "why is it rising" answer of
+  # the top topics is generated once per snapshot and stored in explanations/<trends sid>/, so the api does not call
+  # Gemini on every click. Topics outside the top_n are generated on their first request and cached in memory.
+  top_n: 50          # the dashboard lists 50 topics (/api/trends?limit=50)
+  k: 4               # evidence papers per answer; must be what the frontend asks for (/explain?k=4)
+  # /explain (live and precomputed): if the best retrieved paper is less similar than this, the papers are not
+  # used and the explanation is written from the topic's own posts instead (evidence_type: topic_posts).
+  # Run of 2026-12-02 on 50 topics: on-topic papers from 0.41 up (median 0.50); 0.35-0.38 were still off topic
+  # ("ai bubble" -> a market simulation paper), 0.24-0.28 unrelated. Re-check when the rag encoder changes.
+  min_similarity: 0.4
+  retries: 1         # per topic; a topic that still fails is not stored (the api tries it live)
+  delay_seconds: 0.5 # pause between topics
+
 rag:
   # Knowledge base for evidence-grounded explanations = research PAPERS (not the daily trend data):
   # conference papers (NeurIPS / ICML / ICLR) imported manually as files. The arXiv papers collected by the
@@ -223,7 +237,12 @@ rag:
   kb_dir: kb/raw                 # paper files (jsonl / json / csv / parquet), imported manually + committed to git
   venues: [NeurIPS, ICML, ICLR]  # only papers from these venues are indexed (other rows in kb/raw are skipped)
   embedding_backend: fastembed
-  embedding_model: sentence-transformers/all-MiniLM-L6-v2
+  # MS5: the fine-tuned MiniLM (MS3 Experiment 4), as its ONNX export in the bucket. A name starting with "models/"
+  # is a data path (pulled from the bucket; the api image bakes this folder in), anything else a fastembed hub
+  # model (MS2-MS4: sentence-transformers/all-MiniLM-L6-v2). Pinned to one tuning snapshot, never LATEST: the model
+  # version is part of the collection name (researchpulse_papers_ft-<sid>), and the api embeds queries with the
+  # model the rag manifest names, so index and query encoder switch together. topic_model keeps the base model.
+  embedding_model: models/embedding/20261023T064636Z-158194/onnx
   chunk_words: 200               # an abstract (~150-250 words) is usually one chunk
   chunk_overlap: 40
   collection: researchpulse_papers
@@ -235,7 +254,7 @@ rag:
 # Fine-tuning of the retrieval encoder (MS3, src/embedding-tuner). Reads rag/<sid>/papers.parquet, writes
 # models/embedding/<sid>/. Any key can be overridden with EMBTUNE_<KEY> (e.g. EMBTUNE_EPOCHS=2 for a Vertex job).
 embedding_tune:
-  base_model: sentence-transformers/all-MiniLM-L6-v2   # = rag.embedding_model, the encoder being tuned
+  base_model: sentence-transformers/all-MiniLM-L6-v2   # the encoder being tuned (rag served it until MS4)
   train_until_year: 2024          # time-ordered split: train <= 2024, evaluate on 2025+ papers
   max_train_pairs: 20000          # ~20 min on 4 CPUs; 0 = every training paper
   max_eval_papers: 3000           # held-out papers = retrieval corpus for recall@k; 0 = all
@@ -250,3 +269,4 @@ embedding_tune:
   min_abstract_words: 30
   eval_k: [1, 5, 10]
   seed: 42
+  onnx_max_length: 0              # truncation of the ONNX export (models/embedding/<sid>/onnx); 0 = as trained (128)

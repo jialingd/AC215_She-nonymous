@@ -7,8 +7,8 @@ name = "rp-embtune"
 version = "0.3.0"
 description = "ResearchPulse embedding-tuner container: fine-tunes the MiniLM retrieval encoder on the paper knowledge base"
 requires-python = ">=3.10"
-# PyTorch + sentence-transformers only in this image: the rag and api stages keep using the ONNX copy of the
-# model through fastembed, so no serving container pays for the PyTorch dependency.
+# PyTorch + sentence-transformers only in this image: the rag and api stages use the ONNX copy of the model
+# (exported here, models/embedding/<sid>/onnx/) through fastembed, so no serving container pays for PyTorch.
 dependencies = [
     "rp-common",
     "pandas>=2.2",
@@ -16,6 +16,10 @@ dependencies = [
     "numpy>=1.26",
     "sentence-transformers>=3.0",
     "torch>=2.2",
+    # ONNX export of the fine-tuned model (torch.onnx needs the onnx package) and the parity check, which embeds
+    # through the serving code path (rp_common Embedder -> fastembed -> onnxruntime)
+    "onnx>=1.16",
+    "fastembed>=0.6",
     # W&B experiment tracking (rp_common.tracking); without WANDB_API_KEY the stage only writes metrics.json
     "wandb>=0.18",
 ]

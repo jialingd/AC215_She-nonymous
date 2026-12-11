@@ -31,6 +31,9 @@ services:
       <<: *demo-env
       FASTEMBED_CACHE_PATH: /app/data/.model_cache   # MiniLM is downloaded once from Hugging Face (no key needed)
       RAG_EXPORT_EMBEDDED: "0"                       # the api reads the chromadb server: no file-based copy needed
+      # the base MiniLM (downloaded from Hugging Face): the fine-tuned export of configs/pipeline.yaml lives in the
+      # team bucket; the api follows the rag manifest, so it embeds queries with the same base model
+      RAG_EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
     volumes: [./data-demo:/app/data, ./configs:/app/configs:ro]
     depends_on: [chromadb]
     restart: "no"

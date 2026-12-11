@@ -5,7 +5,7 @@ A new api instance (Cloud Run scales to zero) used to load everything lazily, on
 embeddings - serially, file by file. Now, when the server starts:
 
   1. data    trends / topics / warehouse files, downloaded in parallel, then _load()          (needed by every page)
-  2. rag     the embedded Chroma index of the latest rag snapshot, then _retriever()           (explain, papers)
+  2. rag     the embedded Chroma index of the latest rag snapshot, then _retriever() + its query encoder (explain)
      posts   topics/<sid>/embeddings.npy, then the post-search index + the query embedder      (Explore, chat)
      (2a and 2b run in parallel threads after step 1)
 
@@ -156,7 +156,9 @@ def warm() -> None:
     def rag():
         rsid = m.latest("rag")
         prefetch([f"rag/{rsid}/manifest.json", f"rag/{rsid}/embedder.joblib", f"rag/{rsid}/chroma"])
-        m._retriever(rsid)
+        r = m._retriever(rsid)
+        if r is not None:
+            r[0].embed(["warm up"])  # loads the index's query encoder (ONNX) once: the first /explain is fast
 
     def posts():
         prefetch([f"topics/{sid}/embeddings.npy", f"topics/{sid}/embedder.joblib"])

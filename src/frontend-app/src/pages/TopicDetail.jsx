@@ -8,7 +8,8 @@ import LoadError from "../components/LoadError.jsx";
 import { pct, reasonText } from "../lib/format.js";
 import { LIST_SCREENS, lastList } from "../lib/session.js";
 
-// /explain waits on retrieval and Gemini, so it is fetched after the page is shown and never blocks it.
+// /explain is fetched after the page is shown and never blocks it: for a topic the pipeline did not precompute it
+// waits on retrieval and Gemini (k=4 must match explanations.k in configs/pipeline.yaml to get the stored answer).
 function Explanation({ id }) {
   const [state, setState] = useState({ loading: true });
   useEffect(() => {
@@ -28,10 +29,15 @@ function Explanation({ id }) {
   }
   const { e } = state;
   const llm = e.llm ? e.llm : e.llm_error ? `unavailable (${e.llm_error})` : "not configured";
+  const fromPosts = e.evidence_type === "topic_posts";
   return (
     <>
       <div className="explain">{e.explanation}</div>
-      <div className="small muted" style={{ margin: "8px 0" }}>retrieval query: “{e.query}” · LLM: {llm}</div>
+      <div className="small muted" style={{ margin: "8px 0" }}>
+        {fromPosts
+          ? "based on this topic’s own posts (the paper knowledge base has no close match)"
+          : `retrieval query: “${e.query}”`} · LLM: {llm}
+        {e.precomputed && e.generated_at ? ` · generated ${e.generated_at.slice(0, 10)}` : ""}</div>
       {e.evidence.map((p, i) => <Post key={i} p={p} />)}
     </>
   );

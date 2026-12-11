@@ -34,7 +34,7 @@ the latest snapshot, so a request never runs the model.
 | `GET /api/meta` | – | per stage `{snapshot_id, created_at, metrics, code_version}` + `freshness` `{stale, snapshot_age_hours, data_until, warehouse_vs_snapshot, rows}` |
 | `GET /api/trends` | `limit` 1–100 (default 10) | `{"asof", "ranked_by": "lstm", "topics": [{"rank", "topic_id", "label", "keywords", "confidence", "volume_7d", "growth_wow", "sparkline_28d", ...}]}` |
 | `GET /api/topics/{id}` | path `id` (int) | `{"topic", "trend", "daily": [{"day", "posts", "hn", "arxiv", "hf", ...}], "representative_posts", "recent_posts", "related_topics"}`; `404` for an unknown id |
-| `GET /api/topics/{id}/explain` | `k` papers (default 5) | `{"query", "explanation", "llm": "<model>" or null, "llm_error"?: "<type>", "evidence": [{"similarity", "text", "title", "venue", "year", "url", ...}]}` |
+| `GET /api/topics/{id}/explain` | `k` papers (default 5) | `{"query", "explanation", "llm": "<model>" or null, "llm_error"?: "<type>", "evidence_type": "papers" or "topic_posts", "low_similarity"?: <best paper similarity>, "precomputed": bool, "generated_at", "evidence": [{"similarity", "text", "title", "venue", "year", "url", ...}]}` |
 | `GET /api/search` | `q` (≥ 3 chars), `k` 1–20 | `{"query", "results": [same shape as evidence]}`; `422` on bad parameters |
 | `GET /api/watchlist` | – | `{"topic_ids": [...]}` |
 | `POST /api/watchlist/{id}` / `DELETE …/{id}` | path `id` | the updated watchlist (in memory: lost on restart, per instance on Cloud Run). **403 unless `WATCHLIST_WRITE=true`**: the public deployment is read-only, since the set is shared by every visitor; docker-compose sets it for local demos. `/health` reports `watchlist_writable` and the frontend disables the button |
@@ -80,6 +80,39 @@ curl -N -X POST $API/api/chat -H 'Content-Type: application/json' \
 curl -s $API/api/warmup
 ```
 
+### Precomputed explanations (MS5)
+
+Between two pipeline runs a topic's explanation cannot change: the trend numbers, the retrieved papers and so the
+prompt are the same. So `/explain` no longer retrieves and calls Gemini on every click:
+
+| Source of the answer | When | `precomputed` |
+|---|---|---|
+| `explanations/<trends sid>/explanations.json` | the topic is one of the top `explanations.top_n` (50) and the request uses `k` = `explanations.k` (4, what the frontend sends) | `true` |
+| live call, then kept in memory | any other topic or `k`; generated on the first request, reused until the trends or rag snapshot changes (per instance, lost when Cloud Run scales to zero) | `false` |
+
+The file is written by `python -m api.precompute` (`api/precompute.py`, `just precompute-explanations`), to be run
+after `trends` and `rag`: it calls the same function as a live request (`explain_live`) for each top topic, stores
+only real LLM answers (a failed topic is left for the api to try live), writes a manifest with the trends and rag
+snapshots as parents, and pushes the folder to the bucket. It needs the api's Gemini settings and write access to
+the bucket (e.g. as `trainer-sa`; `api-sa` only reads). Without an LLM it writes nothing and exits 0.
+
+The api reads the file of the trends snapshot it is serving (the folder name is the trends snapshot id, there is no
+`LATEST`), ignores it if it was made for another rag snapshot, and looks again at most once a minute while it is
+missing. `generated_at` is the time the answer was produced; the topic page shows the date for precomputed answers.
+
+**Papers or the topic's own posts.** Retrieval always returns its `k` nearest papers, also for a topic the
+knowledge base (NeurIPS / ICML / ICLR) does not cover. If the best paper is below `explanations.min_similarity`
+(0.4), the papers are not used: the explanation is written from the topic's own posts instead (the most upvoted
+Hacker News stories and Hugging Face articles of the last 90 days of data, then the newest papers of the topic),
+the response carries `evidence_type: "topic_posts"`, those posts as `evidence`, and `low_similarity`. The topic
+page then says "based on this topic's own posts". Why: in the first real run (2026-12-02, 50 topics) "wireless /
+channel / csi" got papers about channels in vision models (0.24-0.28) and a fluent answer about the wrong subject,
+and topics such as "trump signs / executive order" or "ai bubble" have no paper at all; on-topic papers started at
+0.41 (median 0.50). HN posts are titles only, so such an answer says what is being discussed, not what the
+comments say.
+
+Not automated yet: the step is not part of the Vertex AI pipeline or the nightly workflow (see TODO.md).
+
 ## Configuration
 
 | Env var | Default | Purpose |
@@ -88,7 +121,8 @@ curl -s $API/api/warmup
 | `GOOGLE_APPLICATION_CREDENTIALS` | `/secrets/data-service-account.json` | service-account key for the bucket |
 | `DATA_ROOT` | `/app/data` | local cache of the snapshots |
 | `CHROMA_HOST`, `CHROMA_PORT` | `chromadb`, `8000` | vector DB server (docker-compose). **Unset on Cloud Run**: the api then pulls the file-based index `rag/<sid>/chroma/` that the rag stage exports and opens it with `PersistentClient`; only one snapshot is kept in memory and on disk |
-| `EMBEDDING_BACKEND` | `fastembed` | must match the backend used by `rag` |
+| `EMBEDDING_BACKEND` | `fastembed` | `tfidf` = offline fallback (must then also be what `rag` used). The rag query encoder itself is not configured here: it is the model the rag manifest names (see below) |
+| `FASTEMBED_CACHE_PATH` | `/opt/models` (image) | model cache: the base MiniLM and the fine-tuned rag encoder (`/opt/models/models/embedding/<sid>/onnx`) are baked in; docker-compose points it at `./data/.model_cache`, where the fine-tuned model is pulled from the bucket instead |
 | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION` | unset, `global` | Gemini on Vertex AI through Application Default Credentials (Cloud Run: the attached service account with `roles/aiplatform.user` and `roles/serviceusage.serviceUsageConsumer` on that project; no key file). The project may differ from the one running Cloud Run (`just deploy-api` reads `GOOGLE_CLOUD_PROJECT` from `.env`, falling back to `GCP_PROJECT`). Takes precedence over the key |
 | `WATCHLIST_WRITE` | unset (read-only) | `true` enables `POST` / `DELETE /api/watchlist`; keep it off on a public URL |
 | `CHAT_MAX_STEPS` | 4 | maximum tool rounds per assistant question |
@@ -101,10 +135,26 @@ Any LLM failure (quota, credentials, outage) is logged as a WARNING and the endp
 
 ## Code map (`api/main.py`)
 
-`latest()` / `_load()` (cached per snapshot) → `data()`; `_retriever()` / `retrieve()` (query embedding +
+`latest()` / `_load()` (cached per snapshot) → `data()`; `_retriever()` / `query_encoder()` / `retrieve()` (query embedding +
 
 MS4 modules: `api/chat.py` (assistant: request models, tool loop, SSE), `api/post_search.py` (post search), `api/warmup.py` (warm-up and the middleware that makes requests wait for the step they need).
 ChromaDB; `None` / `[]` when the rag snapshot has no collection); `post_card()` formats posts; one function per route.
+
+### Query encoder (MS5)
+
+`/explain` and `/api/search` embed the query with **the model that built the rag index**, read from the rag manifest
+(`params.embedding_backend` / `embedding_model`, `query_encoder()`), not from the api's config. So the encoder switches
+together with `rag/LATEST`: an index built before MS5 is queried with the base MiniLM, the MS5 index
+(`researchpulse_papers_ft-<sid>`) with the fine-tuned export `models/embedding/<sid>/onnx`. That model is baked into
+the image (`scripts/stage_models.py` stages it from the bucket before `just push-images` builds; the build checks it is
+there), so a cold start does not download it; without the baked copy it is pulled from the bucket. Its `model.onnx`
+must have the sha256 rag recorded (`embedding_model_sha256`), otherwise retrieval answers 503 rather than returning
+neighbours from another vector space. Post search (`api/post_search.py`) keeps the topic model's base encoder.
+
+Deploying a new encoder: export it (`just export-embedding-onnx <sid>`), set `rag.embedding_model`, then
+`just push-images` and `just deploy-api` **before** the rag run that builds the new index: the new api serves the old
+index with the old model until `rag/LATEST` moves, then switches by itself within a minute. (An api revision from
+before MS5 builds its encoder from its own config and must not see an index made with another model.)
 
 ## Run
 
@@ -137,6 +187,6 @@ Prerequisites (once, by whoever owns the GCP project): a runtime service account
 Vertex AI (`roles/storage.objectViewer` + `roles/aiplatform.user` + `roles/serviceusage.serviceUsageConsumer`, or
 `roles/editor` as the team's data service account has); the deploying account needs `roles/iam.serviceAccountUser`
 on it to attach it. Memory: the api holds the whole warehouse, the Chroma
-index and the MiniLM model, and on Cloud Run the filesystem counts as memory, so `API_MEMORY=4Gi` is the default;
+index and the two MiniLM models (base for post search, fine-tuned for rag), and on Cloud Run the filesystem counts as memory, so `API_MEMORY=4Gi` is the default;
 check `docker stats` locally after `/api/trends`, `/api/topics/<id>` and `/explain` before lowering it.
 Logs: Cloud Run → Logs, or `gcloud run services logs read researchpulse-api --region <region>`.

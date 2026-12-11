@@ -58,6 +58,14 @@ RUN uv sync --locked --no-dev
 # on the VM); the api honours the same variable, and this ENV only applies when compose does not override it.
 ENV FASTEMBED_CACHE_PATH=/opt/models
 RUN python -c "from fastembed import TextEmbedding; TextEmbedding('sentence-transformers/all-MiniLM-L6-v2', cache_dir='/opt/models')"
+# MS5: the fine-tuned retrieval encoder too (rag.embedding_model = models/embedding/<sid>/onnx, ~90 MB). The api
+# embeds /explain and /api/search queries with the model the rag manifest names (api.main.query_encoder), and
+# rp_common.embeddings looks for it at $FASTEMBED_CACHE_PATH/<model path> = /opt/models/models/embedding/<sid>/onnx
+# before pulling it from the bucket. The base MiniLM above stays: post search embeds with the topic model's
+# (base) encoder, and a rag snapshot built before MS5 names the base model. The build context gets the folder from
+# scripts/stage_models.py (push_images.sh runs it and checks the result); without it (CI, a plain `docker compose
+# build`) only the README is copied and the api pulls the model from the bucket on first use.
+COPY src/api-service/models /opt/models/models
 # configs/ is baked in after the code so the image also runs standalone (e.g. pulled from Artifact Registry);
 # docker-compose.yml mounts ./configs read-only over it, so pipeline.yaml edits apply without a rebuild.
 COPY configs /app/configs

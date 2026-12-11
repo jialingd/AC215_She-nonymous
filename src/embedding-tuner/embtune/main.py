@@ -3,6 +3,7 @@
 Input : data/rag/<snapshot_id>/papers.parquet      the normalized knowledge base written by the rag stage
 Output: data/models/embedding/<snapshot_id>/
             minilm-ft/                              the fine-tuned sentence-transformers model (config + weights)
+            onnx/                                   the same model as ONNX for fastembed (rag + api serve this, MS5)
             metrics.json                            recall@k / MRR of the base and the fine-tuned model
             manifest.json                           params, parent snapshot, metrics (rp_common.Manifest)
 
@@ -28,7 +29,18 @@ later papers (new venues' years are never seen in training). For every held-out 
 paper's own abstract among all held-out abstracts: recall@1 / @5 / @10 and MRR, for title queries and for keyword
 queries. The same numbers are computed with the base model first, so the W&B run and metrics.json show the gain.
 
+Serving (MS5): ONNX export
+--------------------------
+rag and api embed with fastembed (ONNX on CPU, no PyTorch in their images), so the fine-tuned weights are exported
+once more as ONNX: export_onnx() writes onnx/model.onnx (the transformer, output = token embeddings, like the base
+model's ONNX that fastembed downloads), the tokenizer files unchanged (so the truncation is the model's own
+max_seq_length, 128 tokens) and onnx_export.json (mean pooling + normalize, read from the sentence-transformers
+modules; fastembed applies them). check_onnx() then embeds a few texts with PyTorch and with the serving code
+(rp_common Embedder) and fails unless every cosine is >= MIN_PARITY_COSINE. A training run does this at the end;
+`--export-onnx` does it for an existing run without retraining.
+
 Run: python -m embtune.main --snapshot-id <rag snapshot id>      (just tune-embedding <sid>, just train-vertex --stage embedding)
+     python -m embtune.main --export-onnx [--snapshot-id <sid>]  ONNX export of an existing run (default: LATEST)
 Env : EMBTUNE_<PARAM>=<value> overrides any key of configs/pipeline.yaml -> embedding_tune (e.g. EMBTUNE_EPOCHS=2).
 """
 from __future__ import annotations
@@ -59,10 +71,23 @@ log = get_logger("embtune")
 
 STAGE = "models/embedding"          # output folder under DATA_ROOT and in the bucket
 MODEL_DIR = "minilm-ft"
+ONNX_DIR = "onnx"                   # rag.embedding_model = models/embedding/<sid>/onnx serves this folder
 MODEL_VERSION = "embtune-v1"        # bump when the pair construction or the loss changes
+ONNX_OPSET = 17
+MIN_PARITY_COSINE = 0.999           # PyTorch vs ONNX, per text; float32 differences are ~1e-7
+# files fastembed reads next to model.onnx (special_tokens_map.json is optional, transformers 5 no longer writes it)
+TOKENIZER_FILES = ("tokenizer.json", "tokenizer_config.json", "config.json", "special_tokens_map.json")
+# parity texts: the api's query styles (keywords, a question), an abstract-like sentence, and one text longer than
+# the truncation limit (both runtimes must cut it at the same token)
+PARITY_TEXTS = [
+    "diffusion models text generation",
+    "Why are researchers discussing llm agents tool use benchmarks reasoning?",
+    "We propose a scalable method for test-time compute in language models and evaluate it on math benchmarks.",
+    "Graph neural networks for molecules. " + " ".join(f"token{i}" for i in range(400)),
+]
 
 DEFAULTS = {
-    "base_model": "sentence-transformers/all-MiniLM-L6-v2",   # must match rag.embedding_model
+    "base_model": "sentence-transformers/all-MiniLM-L6-v2",   # the generic encoder rag served until MS4
     "train_until_year": 2024,       # train <= this year, evaluate on later papers (time-ordered split)
     "max_train_pairs": 20000,       # cap for a ~20-minute CPU run; 0 = all
     "max_eval_papers": 3000,        # held-out papers (= corpus size for recall@k); 0 = all
@@ -77,6 +102,7 @@ DEFAULTS = {
     "min_abstract_words": 30,
     "eval_k": [1, 5, 10],
     "seed": 42,
+    "onnx_max_length": 0,           # truncation of the ONNX export in tokens; 0 = the model's own (max_seq_length)
 }
 
 # tokens dropped when a title is turned into a keyword query (tiny list on purpose: the api's topic keywords are
@@ -248,12 +274,154 @@ def train(model, examples: list[tuple[str, str]], cfg: dict, tracker: Tracker) -
     return {"last_epoch_loss": last_epoch_loss, "steps": total, "train_seconds": round(time.time() - t0, 1)}
 
 
+# --------------------------------------------------------------------------- ONNX export (serving, MS5)
+def _st_postprocessing(model_dir: Path) -> tuple[str, bool]:
+    """(pooling, normalize) of a saved sentence-transformers model, from its modules.json / 1_Pooling config."""
+    modules = json.loads((model_dir / "modules.json").read_text())
+    normalize = any(m["type"].endswith("Normalize") for m in modules)
+    pool = next((m for m in modules if m["type"].endswith("Pooling")), None)
+    if pool is None:
+        raise ValueError(f"{model_dir}: no Pooling module in modules.json")
+    pc = json.loads((model_dir / pool["path"] / "config.json").read_text())
+    # sentence-transformers >= 6: "pooling_mode": "mean"; older: one boolean per mode
+    mode = pc.get("pooling_mode") or next(
+        (k[len("pooling_mode_"):].replace("_tokens", "").replace("_token", "") for k, v in pc.items()
+         if k.startswith("pooling_mode_") and v is True), None)
+    if mode not in ("mean", "cls"):
+        raise ValueError(f"{model_dir}: pooling {mode!r} has no fastembed equivalent here (mean or cls)")
+    return mode, normalize
+
+
+def export_onnx(model_dir: Path, onnx_dir: Path, max_length: int = 0) -> dict:
+    """minilm-ft/ (sentence-transformers) -> onnx/ (fastembed custom model). Returns what onnx_export.json records.
+
+    The graph is the transformer only (inputs input_ids / attention_mask / token_type_ids, output last_hidden_state
+    with dynamic batch and sequence axes), exactly the layout of the base model's ONNX that fastembed downloads, so
+    pooling and normalisation run in the same fastembed code for both. Exported with the TorchScript exporter
+    (dynamo=False: no onnxscript dependency) and eager attention (plain MatMul / Softmax ops).
+    max_length > 0 replaces the tokenizer's truncation limit (fastembed reads it from tokenizer_config.json)."""
+    import torch
+    from transformers import AutoModel
+
+    shutil.rmtree(onnx_dir, ignore_errors=True)
+    onnx_dir.mkdir(parents=True)
+    hf = AutoModel.from_pretrained(str(model_dir), attn_implementation="eager").eval()
+
+    class TokenEmbeddings(torch.nn.Module):
+        def __init__(self, m):
+            super().__init__()
+            self.m = m
+
+        def forward(self, input_ids, attention_mask, token_type_ids):
+            return self.m(input_ids=input_ids, attention_mask=attention_mask,
+                          token_type_ids=token_type_ids).last_hidden_state
+
+    ids = torch.ones(2, 8, dtype=torch.long)
+    names = ["input_ids", "attention_mask", "token_type_ids"]
+    axes = {n: {0: "batch", 1: "sequence"} for n in [*names, "last_hidden_state"]}
+    with torch.no_grad():
+        torch.onnx.export(TokenEmbeddings(hf), (ids, torch.ones_like(ids), torch.zeros_like(ids)),
+                          str(onnx_dir / "model.onnx"), input_names=names, output_names=["last_hidden_state"],
+                          dynamic_axes=axes, opset_version=ONNX_OPSET, dynamo=False)
+    for f in TOKENIZER_FILES:
+        if (model_dir / f).exists():
+            shutil.copy(model_dir / f, onnx_dir / f)
+    pooling, normalize = _st_postprocessing(model_dir)
+    tok_cfg = json.loads((model_dir / "tokenizer_config.json").read_text())
+    if max_length:
+        if max_length > hf.config.max_position_embeddings:
+            raise ValueError(f"onnx_max_length {max_length} > {hf.config.max_position_embeddings} positions")
+        tok_cfg.update(model_max_length=int(max_length), max_length=int(max_length))
+        (onnx_dir / "tokenizer_config.json").write_text(json.dumps(tok_cfg, indent=2))
+    meta = {"source": MODEL_DIR, "format": "token_embeddings", "pooling": pooling, "normalize": normalize,
+            "dim": int(hf.config.hidden_size),
+            "max_length": min(int(tok_cfg.get(k) or 10**9) for k in ("model_max_length", "max_length")),
+            "opset": ONNX_OPSET, "torch": torch.__version__}
+    (onnx_dir / "onnx_export.json").write_text(json.dumps(meta, indent=2))
+    return meta
+
+
+def check_onnx(model_dir: Path, onnx_dir: Path, model_name: str, texts: list[str] | None = None,
+               min_cosine: float = MIN_PARITY_COSINE, max_length: int = 0) -> dict:
+    """Embed the same texts with PyTorch (sentence-transformers, truncated like the export) and with the ONNX export
+    through the serving code (rp_common Embedder, fastembed); raise unless every pair has cosine >= min_cosine."""
+    from rp_common.embeddings import Embedder
+    from sentence_transformers import SentenceTransformer
+
+    texts = texts or PARITY_TEXTS
+    st = SentenceTransformer(str(model_dir), device="cpu")
+    if max_length:
+        st.max_seq_length = int(max_length)
+    ref = st.encode(texts, normalize_embeddings=True, convert_to_numpy=True)
+    emb = Embedder("fastembed", model_name, model_dir=onnx_dir)
+    emb.backend = "fastembed"  # the check is about the ONNX path, whatever EMBEDDING_BACKEND says
+    got = emb.embed(texts)
+    cos = (ref * got).sum(axis=1) / (np.linalg.norm(ref, axis=1) * np.linalg.norm(got, axis=1))
+    out = {"n_texts": len(texts), "min_cosine": round(float(cos.min()), 6),
+           "max_abs_diff": float(np.abs(ref - got).max()), "min_cosine_required": min_cosine}
+    if out["min_cosine"] < min_cosine:
+        raise RuntimeError(f"ONNX export differs from the PyTorch model: {out}")
+    return out
+
+
+def _file_entry(path: Path, rel: str) -> dict:
+    """A manifest `files` row named by its path inside the snapshot (onnx/model.onnx, not model.onnx)."""
+    from rp_common import file_sha256
+
+    return {"name": rel, "sha256": file_sha256(path), "bytes": path.stat().st_size, "rows": None}
+
+
+def export_and_check(out_dir: Path, snapshot_id: str, max_length: int = 0) -> tuple[dict, list[dict]]:
+    """Export models/embedding/<sid>/minilm-ft to .../onnx and verify it. Returns (onnx info, manifest file rows)."""
+    model_name = f"{STAGE}/{snapshot_id}/{ONNX_DIR}"
+    t0 = time.time()
+    meta = export_onnx(out_dir / MODEL_DIR, out_dir / ONNX_DIR, max_length)
+    meta["parity"] = check_onnx(out_dir / MODEL_DIR, out_dir / ONNX_DIR, model_name, max_length=meta["max_length"])
+    (out_dir / ONNX_DIR / "onnx_export.json").write_text(json.dumps(meta, indent=2))
+    meta.update(model_name=model_name, export_seconds=round(time.time() - t0, 1),
+                exported_by={"git_commit": os.environ.get("GIT_COMMIT", "unknown"),
+                             "image_version": os.environ.get("IMAGE_VERSION", "dev")})
+    log.info("ONNX export %s: max_length=%d dim=%d, parity min cosine %.6f over %d texts (%.0fs)", model_name,
+             meta["max_length"], meta["dim"], meta["parity"]["min_cosine"], meta["parity"]["n_texts"],
+             meta["export_seconds"])
+    rows = [_file_entry(f, f"{ONNX_DIR}/{f.name}") for f in sorted((out_dir / ONNX_DIR).iterdir()) if f.is_file()]
+    return meta, rows
+
+
+def export_existing() -> str:
+    """`--export-onnx`: ONNX export of an existing tuning run, no retraining. Pulls minilm-ft/ + manifest.json
+    (SNAPSHOT_ID, else models/embedding/LATEST), writes onnx/, adds it to the manifest (files + metrics.onnx) and
+    pushes both. LATEST does not move: the snapshot is the same, it only gains a folder."""
+    remote.pull_latest(STAGE)
+    snapshot_id = resolve_snapshot(STAGE)
+    remote.pull(f"{STAGE}/{snapshot_id}/{MODEL_DIR}", f"{STAGE}/{snapshot_id}/manifest.json")
+    out_dir = DATA_ROOT / STAGE / snapshot_id
+    if not (out_dir / MODEL_DIR / "modules.json").exists():
+        raise FileNotFoundError(f"{out_dir / MODEL_DIR}: no fine-tuned model (run the stage without --export-onnx)")
+    meta, rows = export_and_check(out_dir, snapshot_id, int(load_stage_config()["onnx_max_length"]))
+    mpath = out_dir / "manifest.json"
+    manifest = json.loads(mpath.read_text())
+    manifest["files"] = [f for f in manifest.get("files", []) if not f["name"].startswith(f"{ONNX_DIR}/")] + rows
+    manifest.setdefault("metrics", {})["onnx"] = meta
+    mpath.write_text(json.dumps(manifest, indent=2, default=str))
+    remote.push(f"{STAGE}/{snapshot_id}/{ONNX_DIR}", f"{STAGE}/{snapshot_id}/manifest.json")
+    log.info("done: %s", out_dir / ONNX_DIR)
+    return snapshot_id
+
+
 # --------------------------------------------------------------------------- main
 def main() -> None:
+    import argparse
+
     from rp_common.cli import apply_cli_args
     from sentence_transformers import SentenceTransformer
 
     apply_cli_args()  # --snapshot-id <rag sid> (Vertex) = SNAPSHOT_ID=<sid> (docker compose)
+    ap = argparse.ArgumentParser(add_help=False)
+    ap.add_argument("--export-onnx", action="store_true")
+    if ap.parse_known_args()[0].export_onnx:
+        export_existing()
+        return
     cfg = load_stage_config()
     remote.pull_latest("rag")
     snapshot_id = resolve_snapshot("rag")
@@ -302,6 +470,9 @@ def main() -> None:
     tracker.summary({f"eval/{style}/{name}/{k}": v for style in ("title", "keywords")
                      for name, m in (("base", before), ("fine-tuned", after)) for k, v in m[style].items()})
     tracker.summary({"train/last_epoch_loss": fit["last_epoch_loss"], "n_train_pairs": len(examples)})
+    # the ONNX copy that rag and api serve (MS5), checked against the PyTorch model just trained
+    onnx_meta, onnx_rows = export_and_check(out_dir, snapshot_id, int(cfg["onnx_max_length"]))
+    tracker.summary({"onnx/parity_min_cosine": onnx_meta["parity"]["min_cosine"]})
 
     # stage=STAGE so write_manifest() lands in models/embedding/<sid>/ next to the model
     m = Manifest(snapshot_id=snapshot_id, stage=STAGE, params={**cfg, "model_version": MODEL_VERSION})
@@ -310,7 +481,9 @@ def main() -> None:
     for f in sorted(model_dir.rglob("*")):
         if f.is_file():
             m.add_file(f)
-    m.metrics = {"n_train_pairs": len(examples), "n_eval_papers": len(held), "before": before, "after": after}
+    m.files.extend(onnx_rows)
+    m.metrics = {"n_train_pairs": len(examples), "n_eval_papers": len(held), "before": before, "after": after,
+                 "onnx": onnx_meta}
     write_manifest(m)
     set_latest(STAGE, snapshot_id)
     remote.push(f"{STAGE}/{snapshot_id}", f"{STAGE}/LATEST")

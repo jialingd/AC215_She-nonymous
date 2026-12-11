@@ -1,0 +1,116 @@
+[
+  {
+    "query": "Which new methods scale inference-time reasoning in language models?",
+    "top_k": 5,
+    "collection": "researchpulse_papers_ft-20261023T064636Z-158194",
+    "results": [
+      {
+        "rank": 1,
+        "similarity": 0.627,
+        "text": "Fixing the Broken Compass: Diagnosing and Improving Inference-Time Reward Modeling. Inference-time scaling techniques have shown promise in enhancing the reasoning capabilities of large language models (LLMs). While recent research has primarily focused on training-time optimization, our work highlights inference-time reward model (RM)-based reasoning as a critical yet overlooked avenue. In this paper, we conduct a systematic analysis of RM behavior across downstream reasoning tasks, revealing three key limitations: (1) RM can impair performance on simple questions, (2) its discriminative ability declines with increased sampling, and (3) high search diversity undermines RM performance. To address these issues, we propose CRISP (Clustered Reward Integration with Stepwise Prefixing), a novel inference-time algorithm that clusters generated reasoning paths by final answers, aggregates reward signals at the cluster level, and adaptively updates prefix prompts to guide generation. Experimental results demonstrate that CRISP significantly enhances LLM reasoning performance, achieving up to 5% accuracy improvement over other RM-based inference methods and an average of 10% gain over advanced reasoning models.",
+        "post_id": "hsBBYOqph2",
+        "title": "Fixing the Broken Compass: Diagnosing and Improving Inference-Time Reward Modeling",
+        "venue": "ICLR",
+        "year": 2026,
+        "url": "https://openreview.net/forum?id=hsBBYOqph2"
+      },
+      {
+        "rank": 2,
+        "similarity": 0.6032,
+        "text": "A Theoretical Study on Bridging Internal Probability and Self-Consistency for LLM Reasoning. Test-time scaling seeks to improve the reasoning performance of large language models (LLMs) by adding computational resources. A prevalent approach within the field is *sampling-based test-time scaling methods*, which enhance reasoning by generating multiple reasoning paths for a given input during inference. However, despite its practical success, the theoretical foundations remain underexplored. In this paper, we provide the first theoretical framework for analyzing sampling-based test-time scaling methods, grounded in the perspective of confidence estimation. Based on the framework, we analyze two dominant paradigms: self-consistency and perplexity, and reveal key limitations: self-consistency suffers from high estimation error while perplexity exhibits substantial modeling error and possible degradation of the estimation error convergence. To address these limitations, we introduce RPC, a hybrid method that leverages our theoretical insights through two key components: *Perplexity Consistency* and *Reasoning Pruning*. *Perplexity Consistency* combines the strengths of self-consistency and perplexity, boosting the convergence rate of estimation error from linear to exponential while preserving model error. *Reasoning Pruning* prevents degradation by eliminating low-probability reasoning paths. Both theoretical analysis and empirical results across seven benchmark datasets demonstrate that RPC has a strong potential for reducing reasoning error.",
+        "post_id": "E0PaeSszLz",
+        "title": "A Theoretical Study on Bridging Internal Probability and Self-Consistency for LLM Reasoning",
+        "venue": "NeurIPS",
+        "year": 2025,
+        "url": "https://openreview.net/forum?id=E0PaeSszLz"
+      },
+      {
+        "rank": 3,
+        "similarity": 0.5626,
+        "text": "Towards Thinking-Optimal Scaling of Test-Time Compute for LLM Reasoning. Recent studies have shown that making a model spend more time thinking through longer Chain of Thoughts (CoTs) enables it to gain significant improvements in complex reasoning tasks. While current researches continue to explore the benefits of increasing test-time compute by extending the CoT lengths of Large Language Models (LLMs), we are concerned about a potential issue hidden behind the current pursuit of test-time scaling: Would excessively scaling the CoT length actually bring adverse effects to a model's reasoning performance? Our explorations on mathematical reasoning tasks reveal an unexpected finding that scaling with longer CoTs can indeed impair the reasoning performance of LLMs in certain domains. Moreover, we discover that there exists an optimal scaled length distribution that differs across different domains. Based on these insights, we propose a Thinking-Optimal Scaling strategy. Our method first uses a small set of seed data with varying response length distributions to teach the model to adopt different reasoning efforts for deep thinking. Then, the model selects its shortest correct response under different reasoning efforts on additional problems for self-improvement. Our self-improved models built upon Qwen2.5-32B-Instruct outperform other distillation-based 32B o1-like models across various math",
+        "post_id": "6ICFqmixlS",
+        "title": "Towards Thinking-Optimal Scaling of Test-Time Compute for LLM Reasoning",
+        "venue": "NeurIPS",
+        "year": 2025,
+        "url": "https://openreview.net/forum?id=6ICFqmixlS"
+      },
+      {
+        "rank": 4,
+        "similarity": 0.5574,
+        "text": "Long Chain-of-Thought Reasoning Across Languages. While large reasoning models have shown remarkable ability to generate long chains-of-thought (CoTs) in English, we still lack understanding of how these long-form reasoning abilities transfer to the vast majority of the world’s languages. In this work, we systematically investigate four key stages of model development–scaling, pretraining, post-training, and inference–to understand how long CoT capabilities extend beyond English. We compare two reasoning settings across nine non-English target languages: En-CoT, where models process target-language inputs, but reason in English; and Target-CoT, where models both process inputs and generate long CoTs in the target language. We find that scaling reasoning model size improves multilingual task performance in En-CoT, but Target-CoT performance lags behind. This gap widens for tasks requiring long, multi-step CoTs such as mathematical reasoning. Shifting to pretraining, we find that adding a specialized reasoning stage enhances En-CoT performance but degrades Target-CoT, whereas broad multilingual pretraining improves both modes simultaneously. Given the scarcity of high-quality reasoning traces in languages other than English, we explore synthetic data curation approaches for post-training. We demonstrate that fine-tuning on reasoning traces automatically translated from gold English traces outperforms fine-tuning on target-language traces distilled from large reasoning models. Finally, we report",
+        "post_id": "2kKXbsRhYI",
+        "title": "Long Chain-of-Thought Reasoning Across Languages",
+        "venue": "ICLR",
+        "year": 2026,
+        "url": "https://openreview.net/forum?id=2kKXbsRhYI"
+      },
+      {
+        "rank": 5,
+        "similarity": 0.5552,
+        "text": "Let Me Think! A Long Chain of Thought Can Be Worth Exponentially Many Short Ones. Inference-time computation has emerged as a promising scaling axis for improving large language model reasoning. However, despite yielding impressive performance, the optimal allocation of inference-time computation remains poorly understood. A central question is whether to prioritize sequential scaling (e.g., longer chains of thought) or parallel scaling (e.g., majority voting across multiple short chains of thought). In this work, we seek to illuminate the landscape of test-time scaling by demonstrating the existence of reasoning settings where sequential scaling offers an exponential advantage over parallel scaling. These settings are based on graph connectivity problems in challenging distributions of graphs. We validate our theoretical findings with comprehensive experiments across a range of language models, including models trained from scratch for graph connectivity with different chain of thought strategies as well as large reasoning models.",
+        "post_id": "GuvQJGgbLm",
+        "title": "Let Me Think! A Long Chain of Thought Can Be Worth Exponentially Many Short Ones",
+        "venue": "NeurIPS",
+        "year": 2025,
+        "url": "https://openreview.net/forum?id=GuvQJGgbLm"
+      }
+    ]
+  },
+  {
+    "query": "What is known about diffusion models for text generation?",
+    "top_k": 5,
+    "collection": "researchpulse_papers_ft-20261023T064636Z-158194",
+    "results": [
+      {
+        "rank": 1,
+        "similarity": 0.6317,
+        "text": "Text Generation with Diffusion Language Models: A Pre-training Approach with Continuous Paragraph Denoise. In this paper, we introduce a novel dIffusion language modEl pre-training framework for text generation, which we call GENIE. GENIE is a large-scale pre-trained diffusion language model that consists of an encoder and a diffusion-based decoder, which can generate text by gradually transforming a random noise sequence into a coherent text sequence. To pre-train GENIE on a large-scale language corpus, we design a new continuous paragraph denoise objective, which encourages the diffusion-decoder to reconstruct a clean text paragraph from a corrupted version, while preserving the semantic and syntactic coherence. We evaluate GENIE on four downstream text generation benchmarks, namely XSum, CNN/DailyMail, Gigaword, and CommonGen. Our experimental results show that GENIE achieves comparable performance with the state-of-the-art autoregressive models on these benchmarks, and generates more diverse text samples. The code and models of GENIE are available at https://github.com/microsoft/ProphetNet/tree/master/GENIE.",
+        "post_id": "oY8JcQzahW",
+        "title": "Text Generation with Diffusion Language Models: A Pre-training Approach with Continuous Paragraph Denoise",
+        "venue": "ICML",
+        "year": 2023,
+        "url": "https://openreview.net/forum?id=oY8JcQzahW"
+      },
+      {
+        "rank": 2,
+        "similarity": 0.6283,
+        "text": "Scaling Diffusion Language Models via Adaptation from Autoregressive Models. Diffusion Language Models (DLMs) have emerged as a promising new paradigm for text generative modeling, potentially addressing limitations of autoregressive (AR) models. However, current DLMs have been studied at a smaller scale compared to their AR counterparts and lack fair comparison on language modeling benchmarks. Additionally, training diffusion models from scratch at scale remains challenging. Given the prevalence of open-source AR language models, we propose adapting these models to build text diffusion models. We demonstrate connections between AR and diffusion modeling objectives and introduce a simple continual pre-training approach for training diffusion models. Through systematic evaluation on language modeling, reasoning, and commonsense benchmarks, we show that we can convert AR models ranging from 127M to 7B parameters (GPT2 and LLaMA) into diffusion models DiffuGPT and DiffuLLaMA, using less than 200B tokens for training. Our experimental results reveal that these models outperform earlier DLMs and are competitive with their AR counterparts. We release a suite of DLMs (127M-355M-7B) capable of generating fluent text, performing in-context learning, filling in the middle without prompt re-ordering, and following instructions.",
+        "post_id": "j1tSLYKwg8",
+        "title": "Scaling Diffusion Language Models via Adaptation from Autoregressive Models",
+        "venue": "ICLR",
+        "year": 2025,
+        "url": "https://openreview.net/forum?id=j1tSLYKwg8"
+      },
+      {
+        "rank": 3,
+        "similarity": 0.624,
+        "text": "PLANNER: Generating Diversified Paragraph via Latent Language Diffusion Model. Autoregressive models for text sometimes generate repetitive and low-quality output because errors accumulate during the steps of generation. This issue is often attributed to exposure bias -- the difference between how a model is trained, and how it is used during inference. Denoising diffusion models provide an alternative approach in which a model can revisit and revise its output. However, they can be computationally expensive and prior efforts on text have led to models that produce less fluent output compared to autoregressive models, especially for longer text and paragraphs. In this paper, we propose PLANNER, a model that combines latent semantic diffusion with autoregressive generation, to generate fluent text while exercising global control over paragraphs. The model achieves this by combining an autoregressive \"decoding\" module with a \"planning\" module that uses latent diffusion to generate semantic paragraph embeddings in a coarse-to-fine manner. The proposed method is evaluated on various conditional generation tasks, and results on semantic generation, text completion and summarization show its effectiveness in generating high-quality long-form text in an efficient manner.",
+        "post_id": "SLwy8UVS8Y",
+        "title": "PLANNER: Generating Diversified Paragraph via Latent Language Diffusion Model",
+        "venue": "NeurIPS",
+        "year": 2023,
+        "url": "https://openreview.net/forum?id=SLwy8UVS8Y"
+      },
+      {
+        "rank": 4,
+        "similarity": 0.6234,
+        "text": "Towards Understanding the Working Mechanism of Text-to-Image Diffusion Model. Recently, the strong latent Diffusion Probabilistic Model (DPM) has been applied to high-quality Text-to-Image (T2I) generation (e.g., Stable Diffusion), by injecting the encoded target text prompt into the gradually denoised diffusion image generator. Despite the success of DPM in practice, the mechanism behind it remains to be explored. To fill this blank, we begin by examining the intermediate statuses during the gradual denoising generation process in DPM. The empirical observations indicate, the shape of image is reconstructed after the first few denoising steps, and then the image is filled with details (e.g., texture). The phenomenon is because the low-frequency signal (shape relevant) of the noisy image is not corrupted until the final stage in the forward process (initial stage of generation) of adding noise in DPM. Inspired by the observations, we proceed to explore the influence of each token in the text prompt during the two stages. After a series of experiments of T2I generations conditioned on a set of text prompts. We conclude that in the earlier generation stage, the image is mostly decided by the special token [\\texttt{EOS}] in the text prompt, and the information in the text prompt",
+        "post_id": "zTu0QEpvtZ",
+        "title": "Towards Understanding the Working Mechanism of Text-to-Image Diffusion Model",
+        "venue": "NeurIPS",
+        "year": 2024,
+        "url": "https://openreview.net/forum?id=zTu0QEpvtZ"
+      },
+      {
+        "rank": 5,
+        "similarity": 0.6018,
+        "text": "DiffuSeq: Sequence to Sequence Text Generation with Diffusion Models. Recently, diffusion models have emerged as a new paradigm for generative models. Despite the success in domains using continuous signals such as vision and audio, adapting diffusion models to natural language is under-explored due to the discrete nature of texts, especially for conditional generation. We tackle this challenge by proposing DiffuSeq: a diffusion model designed for sequence-to-sequence (Seq2Seq) text generation tasks. Upon extensive evaluation over a wide range of Seq2Seq tasks, we find DiffuSeq achieving comparable or even better performance than six established baselines, including a state-of-the-art model that is based on pre-trained language models. Apart from quality, an intriguing property of DiffuSeq is its high diversity during generation, which is desired in many Seq2Seq tasks. We further include a theoretical analysis revealing the connection between DiffuSeq and autoregressive/non-autoregressive models. Bringing together theoretical analysis and empirical evidence, we demonstrate the great potential of diffusion models in complex conditional language generation tasks. Code is available at https://github.com/Shark-NLP/DiffuSeq",
+        "post_id": "jQj-_rLVXsj",
+        "title": "DiffuSeq: Sequence to Sequence Text Generation with Diffusion Models",
+        "venue": "ICLR",
+        "year": 2023,
+        "url": "https://openreview.net/forum?id=jQj-_rLVXsj"
+      }
+    ]
+  }
+]

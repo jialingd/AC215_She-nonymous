@@ -65,6 +65,19 @@ tune-embedding sid: setup
     COMPOSE_PROFILES=tuning {{compose}} build embedding_tuner
     COMPOSE_PROFILES=tuning {{compose}} run --rm --no-deps -e EMBTUNE_MAX_TRAIN_PAIRS -e EMBTUNE_MAX_EVAL_PAPERS -e EMBTUNE_EPOCHS embedding_tuner -m embtune.main --snapshot-id {{sid}}
 
+# MS5: writes models/embedding/<sid>/onnx/ (+ parity check vs PyTorch, manifest entry) and pushes it to the bucket
+# (DATA_BUCKET in .env); rag.embedding_model serves it. Truncation as trained (128 tokens) unless
+# EMBTUNE_ONNX_MAX_LENGTH is set.
+# export the fine-tuned MiniLM of tuning run <sid> to ONNX for rag + api (no retraining)
+export-embedding-onnx sid: setup
+    COMPOSE_PROFILES=tuning {{compose}} build embedding_tuner
+    COMPOSE_PROFILES=tuning {{compose}} run --rm --no-deps -e EMBTUNE_ONNX_MAX_LENGTH embedding_tuner \
+        -m embtune.main --export-onnx --snapshot-id {{sid}}
+
+# copy the rag query encoder (rag.embedding_model) from the bucket into the api build context (push-images runs it)
+stage-models:
+    uv run --locked --project src/rag-indexer python scripts/stage_models.py
+
 experiments sid: setup
     {{compose}} build trends
     {{compose}} run --rm --no-deps -e TRENDS_EXPERIMENT=baseline trends -m trends.main --snapshot-id {{sid}}
@@ -286,6 +299,12 @@ lint-fix:
 # api tests with a coverage report; fails below 50 % (the CI gate)
 cov *args:
     cd src/api-service && uv run --locked --with pytest --with pytest-cov pytest -q tests --cov=api --cov-config=../../.coveragerc --cov-report=term-missing --cov-fail-under=50 {{args}}
+
+# precompute the "why is it rising" explanations of the top topics for the current trends + rag snapshots
+# (api/precompute.py; needs the Gemini settings of the api in .env, writes explanations/<sid>/ and pushes it).
+# First try on 3 topics: EXPLANATIONS_TOP_N=3 just precompute-explanations
+precompute-explanations: setup
+    {{compose}} run --rm --no-deps -T -e CHROMA_HOST= -e EXPLANATIONS_TOP_N --entrypoint uv api run --no-sync python -m api.precompute
 
 # frontend end-to-end tests (Playwright) on the tiny test snapshot: api + frontend container + Chromium (scripts/e2e.sh)
 e2e *args:
