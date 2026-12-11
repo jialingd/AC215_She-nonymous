@@ -95,6 +95,8 @@ jobs:
           set -uo pipefail
           RAW=$(gcloud storage cat "$DATA_BUCKET/raw/LATEST" 2>/dev/null | tr -d '[:space:]')
           SERVED=$(gcloud storage cat "$DATA_BUCKET/trends/LATEST" 2>/dev/null | tr -d '[:space:]')
+          # a re-run on unchanged data is served as <raw sid>-r<timestamp> (rp_common/rerun.py): its data is <raw sid>
+          SERVED_DATA=$(echo "$SERVED" | sed -E 's/-r[0-9]{14}$//')
           echo "raw/LATEST=${RAW:-none} trends/LATEST (served)=${SERVED:-none}"
           RUN=false
           case "$EVENT" in
@@ -108,7 +110,7 @@ jobs:
               if [ -n "${GATE_OVERRIDE:-}" ]; then RUN=true; REASON="gate demo, thresholds overridden: $GATE_OVERRIDE"; fi ;;
           esac
           if [ "$RUN" = false ] && [ "$EVENT" != workflow_run ]; then
-            if [ -n "$RAW" ] && [ "$RAW" != "$SERVED" ]; then RUN=true; REASON="new data: raw $RAW, served $SERVED"
+            if [ -n "$RAW" ] && [ "$RAW" != "$SERVED_DATA" ]; then RUN=true; REASON="new data: raw $RAW, served $SERVED"
             else REASON="no new data since the served model ($SERVED)"; fi
           fi
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
@@ -138,10 +140,16 @@ jobs:
       - name: Validation result
         if: always() && steps.decide.outputs.run == 'true'
         env:
-          SID: ${{ inputs.snapshot_id || steps.decide.outputs.raw }}
+          BASE: ${{ inputs.snapshot_id || steps.decide.outputs.raw }}
           GATE_OVERRIDE: ${{ inputs.gate_override }}
         run: |
           SERVED=$(gcloud storage cat "$DATA_BUCKET/trends/LATEST" 2>/dev/null | tr -d '[:space:]')
+          # the snapshot this run trained: the raw id, or the newest re-run id of it (<raw sid>-r<timestamp>, which sorts
+          # after the raw id) when the run started from the served model's raw data
+          BASE=$(echo "$BASE" | sed -E 's/-r[0-9]{14}$//')
+          SID=$(gcloud storage ls "$DATA_BUCKET/trends/" 2>/dev/null | grep -oE "/trends/${BASE}(-r[0-9]{14})?/$" \
+            | sed -E 's#^/trends/##; s#/$##' | sort | tail -1)
+          SID=${SID:-$BASE}
           {
             echo "Trained snapshot: \`$SID\` · served now (trends/LATEST): \`$SERVED\`"
             if [ -n "${GATE_OVERRIDE:-}" ]; then echo; echo "**Gate demo: thresholds overridden for this run only:** \`$GATE_OVERRIDE\`"; fi

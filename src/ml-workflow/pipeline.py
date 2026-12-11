@@ -54,19 +54,16 @@ STEPS = tuple(RESOURCES)
 A2_ACCELERATOR = "NVIDIA_TESLA_A100"
 A2_CHOICES = {"all": STEPS, "topic-model": ("topic-model",), "none": ()}  # --a2 / VERTEX_A2
 
-# Prints the snapshot id every step will use: the pinned one, or the raw stage's LATEST pointer in the bucket.
+# Prints the snapshot id every step will use: the pinned one or raw/LATEST, or a fresh re-run id when that is the
+# raw data of the served model (rp_common/rerun.py: a re-run must never write into the served snapshot's folders).
 RESOLVE_PY = """
 import pathlib, sys
+from rp_common.rerun import run_snapshot
 pinned, out = sys.argv[1].strip(), pathlib.Path(sys.argv[2])
-if pinned:
-    sid = pinned
-else:
-    from rp_common import remote, resolve_snapshot
-    remote.pull_latest("raw")
-    sid = resolve_snapshot("raw")
+sid, why = run_snapshot(pinned)
 out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(sid)
-print("snapshot_id:", sid, "(pinned)" if pinned else "(raw/LATEST)")
+print("snapshot_id:", sid, f"({why})")
 """
 
 
