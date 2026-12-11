@@ -87,7 +87,7 @@ def test_stages_use_the_image_entrypoint_with_module_and_snapshot_args(spec, exe
 
 def test_resolve_snapshot_runs_python_inline_through_the_entrypoint(spec):
     c = spec["deploymentSpec"]["executors"]["exec-resolve-snapshot"]["container"]
-    assert "command" not in c and c["args"][0] == "-c" and "resolve_snapshot" in c["args"][1]
+    assert "command" not in c and c["args"][0] == "-c" and "run_snapshot" in c["args"][1]
 
 
 def _accelerators(spec):

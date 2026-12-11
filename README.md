@@ -329,12 +329,13 @@ curl -s "$APP/api/search?q=diffusion+language+models&k=3"
   (see [MS5 scaling](#ms5-scaling)).
 - **Retraining takes about 50 min.** The pipeline runs on E2 / N1 CPU machines in the project that has Vertex AI
   training quota (`VERTEX_PROJECT`, `VERTEX_A2=none`: the defaults in `retrain.yml`); there is no A100 quota.
-- **A retrain without new data reuses the served snapshot id.** Every stage names its output after the raw
-  snapshot, and topic_model / trends write `topics/<sid>/`, `trends/<sid>/` before the gate runs. When the raw data has
-  not changed since the served model (a forced run, a code-change run on the same day, the gate demo), the new outputs
-  replace the files of the snapshot `trends/LATEST` points to, even if the gate then fails; the api picks them up at its
-  next start. This happened in Retrain #10 (the gate demo). The pointer logic is right; the fix is to write a re-run to
-  a new snapshot id (or to a staging folder that the validate step promotes).
+- **Re-runs on unchanged data get a fresh snapshot id (fixed after Retrain #10).** Every stage names its output after
+  the raw snapshot, and topic_model / trends write their folders before the gate runs. Until 2026-12-11 a run on the
+  served model's raw data (a forced run, a code-change run on the same day, the gate demo) wrote into the served
+  snapshot's folders, even when the gate then failed; Retrain #10 did that, and the served files were restored from the
+  bucket's soft delete. Now the resolve-snapshot step (`rp_common/rerun.py`) gives such a run the id
+  `<raw sid>-r<UTC timestamp>` and copies the raw snapshot under it (raw/LATEST does not move), so a re-run writes only
+  new folders and the served model changes only if the validate step promotes it.
 - **`no_regression` is approximate.** It compares two backtests whose test periods differ by the new data. The
   absolute floor and the baseline margin do not have this problem.
 - **The topic model is not gated.** It moves `topics/LATEST` before the gate runs. The api reads topics by the trends
