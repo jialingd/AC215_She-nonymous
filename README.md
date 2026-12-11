@@ -183,6 +183,12 @@ The HPAs in `src/deployment/k8s/hpa.yaml` own the replica count: a manual `kubec
 and then the autoscaler takes over again. For a longer manual demo, run `kubectl -n researchpulse delete hpa --all`
 first; the next deploy puts the HPAs back.
 
+Manual run on 2026-12-10 (frontend, whose pods start in seconds; an api pod waits minutes for Autopilot to add a
+2-vCPU node): 1 → 3 replicas, all three `Running` within 15 s, then back to 1, with the `ScalingReplicaSet` events.
+Full output: [docs/evidence/ms5_k8s_scale_manual.log](docs/evidence/ms5_k8s_scale_manual.log).
+
+![kubectl scale by hand: frontend 1 -> 3 -> 1, pods Running, ScalingReplicaSet events](docs/evidence/screenshots/ms5_k8s_scale_manual.png)
+
 Automatic scaling under load: run **Actions → Scaling demo → Run workflow**. It sends 50 clients for 300 s and then
 watches a 480 s cool-down. The run summary records the replicas and CPU of every HPA every 15 s, the `hey` latency
 summary and the `SuccessfulRescale` events. Evidence: Scaling demo runs #1 and #2 in the Actions tab. In run #2
@@ -247,6 +253,14 @@ Runs so far (Actions → Retrain; the decision line and `validation.json` are on
   `20261210T033016Z-79aeb6`, served `20261208T033023Z-d46614`". It trained `20261210T033016Z-79aeb6` (precision@5
   0.710, lift 3.32, +0.088 over logreg, no_regression −0.014); all six checks passed and the live app serves it
   (data until 2026-12-03).
+- **Passed, code change:** [Retrain #9](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48672770896),
+  started by CI after the merge of #21 ("ML code changed"), on the same data: precision@5 0.700, all six checks passed.
+- **Rejected (gate demo):** [Retrain #10](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48680750357)
+  ([run](docs/evidence/screenshots/ms5_retrain10_gate_rejected.png), [failure e-mail](docs/evidence/screenshots/ms5_retrain10_failure_email.png),
+  [validation.json](docs/evidence/ms5_retrain10_validation.json)), started by hand with `gate_override`
+  `min_precision=0.9`: the model reached precision@5 0.677, so `precision_at_5` failed (`passed: false`,
+  `overridden: ["min_precision"]`), the validate step exited 1, the run is red and GitHub e-mailed the team.
+  `trends/LATEST` did not move.
 - **Skipped:** Retrain #5–#7, started by CI runs on main that changed only docs or deployment files
   (decision: "no ML code change").
 
@@ -270,11 +284,16 @@ One-time setup for the Retrain workflow: run `pulumi up` again. It gives the dep
 
 | Screenshot | Shows |
 |---|---|
+| [ms5_k8s_scale_manual.png](docs/evidence/screenshots/ms5_k8s_scale_manual.png) | `kubectl scale` by hand on 2026-12-10: frontend 1 → 3 → 1, pods Running, `ScalingReplicaSet` events (output of [ms5_k8s_scale_manual.log](docs/evidence/ms5_k8s_scale_manual.log)) |
 | [ms5_k8s_scale_hpa_demo.png](docs/evidence/screenshots/ms5_k8s_scale_hpa_demo.png) | Scaling demo #2: load test, HPA scales the api 1 → 2 → 1, autoscaler events |
+| [ms5_gke_workloads.png](docs/evidence/screenshots/ms5_gke_workloads.png) | Cloud Console → Kubernetes Engine → Workloads: Deployments `api` and `frontend` OK, Autopilot-managed |
+| [ms5_gke_ingress.png](docs/evidence/screenshots/ms5_gke_ingress.png) | Cloud Console → Gateways, Services & Ingress: Ingress `frontend` OK, external HTTP(S) load balancer on 136.82.142.208 (the HTTPS app) |
 | [ms5_cd_promote_deploy_gke.png](docs/evidence/screenshots/ms5_cd_promote_deploy_gke.png) | CI run #92 on main: lint → build → tests / e2e / API integration → promote → deploy to GKE, and the deploy job's `kubectl get` output |
 | [ms5_retrain2_gate_passed.png](docs/evidence/screenshots/ms5_retrain2_gate_passed.png) | Retrain #2: decision "ML code changed", `validation.json` with all six checks passed |
 | [ms5_retrain8_new_data.png](docs/evidence/screenshots/ms5_retrain8_new_data.png) | Retrain #8, started without `force`: decision "new data" (raw 12-10 vs served 12-08), trained snapshot = served snapshot |
 | [ms5_retrain8_validation.png](docs/evidence/screenshots/ms5_retrain8_validation.png) | Retrain #8 `validation.json`: passed, precision@5 0.7097 |
+| [ms5_retrain10_gate_rejected.png](docs/evidence/screenshots/ms5_retrain10_gate_rejected.png) | Retrain #10, the gate demo: red run, decision "gate demo, thresholds overridden: min_precision=0.9" ([validation.json](docs/evidence/ms5_retrain10_validation.json): `passed: false`, precision@5 0.677 < 0.9) |
+| [ms5_retrain10_failure_email.png](docs/evidence/screenshots/ms5_retrain10_failure_email.png) | the GitHub e-mail for the failed Retrain run (the team is notified when the gate rejects a model) |
 | [ms5_ci_coverage_api.png](docs/evidence/screenshots/ms5_ci_coverage_api.png) | coverage of `api` + `rp_common` in CI: 87 % (gate 70 %) |
 
 ### MS5 usage
@@ -308,8 +327,14 @@ curl -s "$APP/api/search?q=diffusion+language+models&k=3"
   That is why the HPA target is 40 % CPU and not the usual 60–80 %.
 - **Manual scaling is temporary.** While the HPAs exist, a `kubectl scale` holds only until the autoscaler next acts
   (see [MS5 scaling](#ms5-scaling)).
-- **Retraining is slow and runs on GPU machines.** A pipeline run takes about 1.5 h. Our Vertex AI quota is only on
-  A2 machines, so every step gets an A100 that it does not use.
+- **Retraining takes about 50 min.** The pipeline runs on E2 / N1 CPU machines in the project that has Vertex AI
+  training quota (`VERTEX_PROJECT`, `VERTEX_A2=none`: the defaults in `retrain.yml`); there is no A100 quota.
+- **A retrain without new data reuses the served snapshot id.** Every stage names its output after the raw
+  snapshot, and topic_model / trends write `topics/<sid>/`, `trends/<sid>/` before the gate runs. When the raw data has
+  not changed since the served model (a forced run, a code-change run on the same day, the gate demo), the new outputs
+  replace the files of the snapshot `trends/LATEST` points to, even if the gate then fails; the api picks them up at its
+  next start. This happened in Retrain #10 (the gate demo). The pointer logic is right; the fix is to write a re-run to
+  a new snapshot id (or to a staging folder that the validate step promotes).
 - **`no_regression` is approximate.** It compares two backtests whose test periods differ by the new data. The
   absolute floor and the baseline margin do not have this problem.
 - **The topic model is not gated.** It moves `topics/LATEST` before the gate runs. The api reads topics by the trends

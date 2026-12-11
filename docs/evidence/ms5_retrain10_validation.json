@@ -1,0 +1,64 @@
+{
+  "passed": false,
+  "enabled": true,
+  "metric": "precision_at_5",
+  "value": 0.677,
+  "checks": [
+    {
+      "check": "primary_model",
+      "passed": true,
+      "value": "lstm",
+      "threshold": "lstm",
+      "note": "the sequence model trained; no fallback to rule_score"
+    },
+    {
+      "check": "min_test_dates",
+      "passed": true,
+      "value": 465,
+      "threshold": 60,
+      "note": "held-out as-of dates"
+    },
+    {
+      "check": "precision_at_5",
+      "passed": false,
+      "value": 0.677,
+      "threshold": 0.9,
+      "note": "lstm on the test dates"
+    },
+    {
+      "check": "lift_over_base_rate",
+      "passed": true,
+      "value": 3.193,
+      "threshold": 2.0,
+      "note": "positive rate of the test dates: 0.212"
+    },
+    {
+      "check": "beats_baselines",
+      "passed": true,
+      "value": 0.0478,
+      "threshold": 0.02,
+      "note": "best baseline: logreg 0.6292"
+    },
+    {
+      "check": "no_regression",
+      "passed": true,
+      "value": null,
+      "threshold": 0.05,
+      "note": "no served model to compare with"
+    }
+  ],
+  "thresholds": {
+    "enabled": true,
+    "require_primary": "lstm",
+    "min_test_dates": 60,
+    "min_precision": 0.9,
+    "min_lift_over_base_rate": 2.0,
+    "min_margin_over_baselines": 0.02,
+    "max_regression": 0.05
+  },
+  "overridden": [
+    "min_precision"
+  ],
+  "snapshot_id": "20261210T033016Z-79aeb6",
+  "served_snapshot_id": "20261210T033016Z-79aeb6"
+}
