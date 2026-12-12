@@ -105,7 +105,7 @@ button.ghost { background: transparent; color: var(--ink); }
 /* a long unbroken word (e.g. a keyword made of a url) must wrap inside its card instead of overflowing it */
 .card h3, .chip { overflow-wrap: anywhere; }
 
-/* ---- a list screen with a list on its right: Emerging trends + "Hot right now", Researcher view + "Hot articles".
+/* ---- a list screen with a list on its right: Emerging trends + "Hot right now", For you + "Hot articles".
    On a narrow window the list wraps under the cards. ---- */
 .with-rail { display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start; }
 .with-rail > section { flex: 999 1 560px; min-width: 0; }

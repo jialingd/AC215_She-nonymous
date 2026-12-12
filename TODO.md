@@ -197,7 +197,7 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
         `hf_article` posts, up to 30 topics with >= 3 stories by 7-day heat, Hugging Face weight 2, burst limit, further reading at cosine
         >= 0.7; settings: `pipeline.yaml` -> `trends.hot`), `GET /api/hot` + `GET /api/hot/hf-trending` (`api/hot.py`),
         "Hot right now" on the right of the Emerging trends cards and "Hot articles" (Hugging Face trending, 20) on the
-        right of the Researcher view (`HotRail.jsx`, 2026-12-12). Run on the 2026-12-01 snapshot: 28 topics from
+        right of the For you screen, the former Researcher view (`HotRail.jsx`, 2026-12-12). Run on the 2026-12-01 snapshot: 28 topics from
         51,334 HN stories in 12 s. Still open:
     - [ ] the hot list uses the 7-day-lagged warehouse ("as of" = today - 7): feed it the last days from a fresher
           nightly fetch (build_hot() already takes plain frames + fitted centroids).

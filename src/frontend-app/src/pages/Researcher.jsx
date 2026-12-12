@@ -1,4 +1,4 @@
-// Screen 3: researcher view - the same topics re-ranked for a persona, plus a watchlist (stored in the api), and on
+// Screen 3: "For you" (called "Researcher view" until 2026-12-12; the route is still #/researcher) - the same topics re-ranked for a persona, plus a watchlist (stored in the api), and on
 // its right "Hot articles": Hugging Face's trending community articles (/api/hot/hf-trending).
 import { useEffect, useState } from "react";
 import { get, useApi } from "../api.js";
@@ -37,7 +37,7 @@ export default function Researcher() {
 
   return (
     <>
-      <h1>Researcher view</h1>
+      <h1>For you</h1>
       <p className="sub meta-line">Re-ranks the same topics for a research persona and keeps a watchlist.</p>
       <div className="with-rail">
         <section>

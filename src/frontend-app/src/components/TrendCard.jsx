@@ -7,7 +7,7 @@ import { Chips } from "./Common.jsx";
 //   Likely to grow   = confidence: the LSTM's probability that the topic grows >= 1.3x in the next 7 days (a forecast)
 //   Week over week   = growth_wow: posts of the last 7 days vs the 7 days before (what already happened);
 //                      green when positive, plain ink when negative or flat
-// `watch` (researcher view only): { ids: Set, writable, toggle(id) }.
+// `watch` (the For you screen only): { ids: Set, writable, toggle(id) }.
 export default function TrendCard({ t, watch }) {
   const conf = t.confidence == null ? "n/a" : `${Math.round(100 * t.confidence)}%`;
   const wow = t.growth_wow ?? 0;

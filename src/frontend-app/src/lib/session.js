@@ -19,7 +19,7 @@ export const save = (key, value) => {
 // The list screens a topic page can be opened from; its back link returns there and the nav keeps that tab active.
 export const LIST_SCREENS = {
   "/": "all trends",
-  "/researcher": "researcher view",
+  "/researcher": "for you",
   "/search": "search evidence",
   "/explore": "explore a term",
 };

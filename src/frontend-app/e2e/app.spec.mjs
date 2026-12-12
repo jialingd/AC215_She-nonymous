@@ -40,9 +40,10 @@ test("user flow: dashboard -> topic detail -> explanation -> back to the dashboa
   await expect(page.locator(".grid .card").first()).toBeVisible();
 });
 
-test("navigation: researcher view and evidence search", async ({ page }) => {
+test("navigation: for you and evidence search", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Researcher view" }).click();
+  await page.getByRole("link", { name: "For you" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("For you");
   await expect(page).toHaveURL(/#\/researcher$/);
   await expect(page.locator('nav a[href="#/researcher"]')).toHaveClass(/active/);
   await expect(page.locator(".grid .card").first()).toBeVisible();
@@ -114,7 +115,7 @@ test("emerging trends: hot discussion topics on the right of the cards", async (
   await expect(first.getByRole("link", { name: story.title })).toHaveAttribute("href", story.url);
   await expect(first.locator(".rail-badge")).toContainText(`×${Math.round(hot.topics[0].vs_usual)} 🔥 vs usual`);
   await expect(page.locator(".grid .card").first()).toBeVisible(); // the forecast cards are beside it
-  await expect(page.locator("#hf-rail")).toHaveCount(0);           // the articles list is on the researcher view
+  await expect(page.locator("#hf-rail")).toHaveCount(0);           // the articles list is on the For you screen
 });
 
 test("emerging trends: an unavailable or empty hot list stays inside its column", async ({ page }) => {
@@ -129,7 +130,7 @@ test("emerging trends: an unavailable or empty hot list stays inside its column"
   await expect(page.locator("#hot-empty")).toBeVisible();
 });
 
-test("researcher view: Hugging Face trending articles on the right, with the upvotes of the last 7 days", async ({ page }) => {
+test("for you: Hugging Face trending articles on the right, with the upvotes of the last 7 days", async ({ page }) => {
   await page.route("**/api/hot/hf-trending**", (route) => route.fulfill({ json: HF_TRENDING }));
   await page.goto("/#/researcher");
   const rail = page.locator("#hf-rail");
@@ -141,7 +142,7 @@ test("researcher view: Hugging Face trending articles on the right, with the upv
   await expect(page.locator(".grid .card").first()).toBeVisible();
 });
 
-test("researcher view: no trending list (huggingface.co not reachable) is an empty state, not an error page", async ({ page }) => {
+test("for you: no trending list (huggingface.co not reachable) is an empty state, not an error page", async ({ page }) => {
   await page.route("**/api/hot/hf-trending**", (route) =>
     route.fulfill({ json: { source: "test", fetched_at: null, stale: false, articles: [], error: "TimeoutError" } }));
   await page.goto("/#/researcher");

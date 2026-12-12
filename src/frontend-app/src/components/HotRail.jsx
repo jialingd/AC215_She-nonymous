@@ -2,7 +2,7 @@
 //   HotTopicsRail    Emerging trends  GET /api/hot            what Hacker News (+ Hugging Face articles) discussed in
 //                                                             the last 7 days of data: topics ranked by heat
 //                                                             (trends/hot.py: at most 30, each with at least 3 stories)
-//   HotArticlesRail  Researcher view  GET /api/hot/hf-trending Hugging Face's own trending community articles (20),
+//   HotArticlesRail  For you          GET /api/hot/hf-trending Hugging Face's own trending community articles (20),
 //                                                             in Hugging Face's order (upvotes of the last 7 days)
 // Each list loads on its own and has its own loading / error / empty state, so a slow or failing list never blocks
 // the cards.

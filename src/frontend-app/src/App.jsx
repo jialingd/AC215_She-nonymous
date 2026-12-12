@@ -15,7 +15,7 @@ import TopicDetail from "./pages/TopicDetail.jsx";
 const NAV = [
   { to: "/", label: "Emerging trends" },
   { to: "/explore", label: "Explore a term" },
-  { to: "/researcher", label: "Researcher view" },
+  { to: "/researcher", label: "For you" },  // the route keeps its old name: existing links still work
   { to: "/search", label: "Search evidence" },
 ];
 

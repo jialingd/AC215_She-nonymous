@@ -10,7 +10,7 @@ Serves the pipeline outputs to the frontend:
   GET  /api/search?q=...&k=5         RAG retrieval from the paper knowledge base
   GET/POST/DELETE /api/watchlist     Screen 3: researcher watchlist (in-memory; writes are off on the public URL)
   GET  /api/hot?limit=10             "Hot right now" (Emerging trends): discussion topics of the last 7 days (trends/<sid>/hot.json)
-  GET  /api/hot/hf-trending?limit=5  "Hot articles" (Researcher view): Hugging Face's own trending articles (cached 1 h; api/hot.py)
+  GET  /api/hot/hf-trending?limit=5  "Hot articles" (For you screen): Hugging Face's own trending articles (cached 1 h; api/hot.py)
 
 Design points the code below explains in place:
   * Predictions are batch: the pipeline writes trends.json, the api only serves it. Nothing is trained or scored
