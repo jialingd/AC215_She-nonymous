@@ -1,17 +1,28 @@
 // Pure helpers shared by the screens (no React): unit-tested in format.test.js.
 
 // Research areas: keyword rules on a topic's label + keywords (dashboard filter and researcher persona).
+// A keyword matches whole words only, so "rl" no longer finds "world" and "edge" no longer finds "knowledge":
+//   short keywords (up to 4 letters: rl, vit, ocr, edge)  the word itself, or its plural ("llms")
+//   longer keywords                                        the start of a word ("agent" finds "agents", "agentic")
 export const AREAS = {
   all: [],
   llm: ["llm", "language", "reasoning", "decoding", "token", "moe", "expert", "diffusion text", "inference", "agent"],
-  vision: ["vision", "vit", "image", "segmentation", "dino", "patch", "vlm", "ocr"],
+  vision: ["vision", "vit", "image", "segmentation", "dino", "dinov2", "dinov3", "patch", "vlm", "ocr"],
   multimodal: ["multimodal", "vlm", "visionlanguage", "vision-language", "phone", "image"],
   rl: ["rl", "reward", "policy", "robot", "reinforcement", "ppo", "locomotion"],
   systems: ["mamba", "state space", "inference", "quantized", "latency", "edge", "parallelism", "gpu"],
 };
 
-export const inArea = (t, area) =>
-  area === "all" || (AREAS[area] || []).some((k) => `${t.label} ${(t.keywords || []).join(" ")}`.toLowerCase().includes(k));
+const SHORT = 4;
+const escapeRe = (k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const keywordRe = (k) => new RegExp(`(^|[^a-z0-9])${escapeRe(k)}${k.length <= SHORT ? "s?($|[^a-z0-9])" : ""}`);
+const AREA_RES = Object.fromEntries(Object.entries(AREAS).map(([area, words]) => [area, words.map(keywordRe)]));
+
+export const inArea = (t, area) => {
+  if (area === "all") return true;
+  const text = `${t.label} ${(t.keywords || []).join(" ")}`.toLowerCase();
+  return (AREA_RES[area] || []).some((re) => re.test(text));
+};
 
 // growth_wow from the API is a relative change (0.25 = +25 %)
 export const pct = (x) => `${x >= 0 ? "+" : ""}${Math.round(100 * x)}%`;
