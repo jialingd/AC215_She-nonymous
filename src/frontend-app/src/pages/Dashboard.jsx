@@ -16,15 +16,12 @@ export default function Dashboard() {
   if (error) return <LoadError error={error} />;
 
   const items = data.topics.filter((t) => inArea(t, area));
-  const ranking = data.ranked_by === "lstm" ? "the LSTM’s likelihood to grow" : "rule score (LSTM not trained yet)";
-  const sources = Object.entries(data.platforms || {}).map(([k, v]) => `${k} ${v}`).join(", ");
   return (
     <>
       <h1>Emerging AI/ML research trends</h1>
       <p className="sub">Topics most likely to grow in the next 7 days</p>
-      <div className="muted small meta-line">
-        as of {data.asof} · model {data.model_version} · ranked by {ranking} · snapshot {data.snapshot_id} · sources {sources}
-      </div>
+      {/* model, ranking, snapshot and sources are explained on their own pages, linked in the footer (App.jsx) */}
+      <div className="muted small meta-line" id="asof">as of {data.asof}</div>
       <div className="with-rail">
         <section>
           <div className="filters">

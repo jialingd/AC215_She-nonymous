@@ -19,7 +19,8 @@ test("dashboard shows the ranked topics served by the api", async ({ page, reque
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Emerging AI/ML research trends");
   await expect(page.locator(".grid .card")).toHaveCount(topics.length);
   await expect(page.locator(".grid .card h3 a").first()).toHaveText(topics[0].label);
-  await expect(page.locator("#dataver")).toContainText("data snapshot");
+  await expect(page.locator("#asof")).toHaveText(/^as of \d{4}-\d{2}-\d{2}$/); // the only data line left on the page
+  await expect(page.locator("#dataver")).toHaveCount(0);                          // no snapshot id in the header
 });
 
 test("user flow: dashboard -> topic detail -> explanation -> back to the dashboard", async ({ page, request }) => {
@@ -146,6 +147,39 @@ test("researcher view: no trending list (huggingface.co not reachable) is an emp
   await page.goto("/#/researcher");
   await expect(page.locator("#hf-empty")).toBeVisible();
   await expect(page.locator(".grid .card").first()).toBeVisible();
+});
+
+// ---------------------------------------------------------------- footer -> "About the data" pages
+test("footer: model, ranking, snapshot and sources open a page with the details in a new tab", async ({ page, request }) => {
+  const trends = await (await request.get("/api/trends?limit=1")).json();
+  await page.goto("/");
+  const footer = page.locator("footer");
+  await expect(footer.locator("a")).toHaveText(["Model", "Ranking", "Snapshot", "Sources", "Data versions", "API docs"]);
+  // the links look like the footer text (grey, not underlined) until the pointer is on them
+  const look = (id) => page.evaluate(
+    `(() => { const s = getComputedStyle(document.querySelector("${id}")); return [s.color, s.textDecorationLine, s.cursor]; })()`);
+  const footerColor = await page.evaluate(`getComputedStyle(document.querySelector("footer span")).color`);
+  expect(await look("#about-model")).toEqual([footerColor, "none", "pointer"]);
+  await page.locator("#about-model").hover();
+  expect((await look("#about-model"))[1]).toBe("underline");
+
+  const [tab] = await Promise.all([page.waitForEvent("popup"), page.locator("#about-snapshot").click()]);
+  await expect(tab.getByRole("heading", { level: 1 })).toHaveText("Snapshot");
+  await expect(tab.locator("#snapshot-id")).toHaveText(trends.snapshot_id);
+  await tab.getByRole("link", { name: "Sources", exact: true }).first().click();   // the pages link to each other
+  await expect(tab.getByRole("heading", { level: 1 })).toHaveText("Sources");
+  await expect(tab.locator("#sources tbody tr")).toHaveCount(Object.keys(trends.platforms).length + 1); // + total
+  await expect(tab.locator("#sources")).toContainText("Hacker News");
+});
+
+test("about pages: model and ranking explain the numbers on the cards", async ({ page, request }) => {
+  const trends = await (await request.get("/api/trends?limit=1")).json();
+  await page.goto("/#/about/model");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Model");
+  await expect(page.locator(".facts")).toContainText(trends.model_version);
+  await page.goto("/#/about/ranking");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ranking");
+  await expect(page.locator(".facts")).toContainText("Likely to grow");
 });
 
 // ---------------------------------------------------------------- light / dark theme

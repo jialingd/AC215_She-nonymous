@@ -11,6 +11,7 @@ FastAPI service, so the browser talks to one origin and the api needs no CORS (`
 | `#/explore?q=…` | **Explore a term (MS4)**: any phrase → weekly mention curve over every warehouse post, example posts, which topics the matches sit in | `/api/posts/search` |
 | `#/researcher` | Persona re-ranking + watchlist; on the right **"Hot articles"**: Hugging Face's 20 trending community articles with the upvotes of the last 7 days | `/api/trends`, `/api/watchlist`, `/health`, `/api/hot/hf-trending?limit=20` |
 | `#/search` | Evidence search in the conference-paper knowledge base | `/api/search` |
+| `#/about/:section` | **About the data** (`pages/About.jsx`), opened from the footer in a new tab: `model`, `ranking`, `snapshot`, `sources`. Each page explains the item in plain words and shows its current value (model version and backtest result, what the ranking means, the snapshot id and age, posts per source) | `/api/trends?limit=1`, `/api/meta` |
 
 On every page, the round button in the bottom-right corner opens the **assistant** (MS4): a chat that answers with
 the trend data and the paper base and shows charts / topic links / papers as cards (`POST /api/chat`, streamed;
@@ -22,6 +23,9 @@ are CSS variables in `src/styles.css`; `html[data-theme="dark"]` redefines them 
 follows the computer's light / dark setting; the **System / Light / Dark** switch in the header overrides it and is
 remembered in the browser (`src/lib/theme.js`, localStorage `rp-theme`; `index.html` applies it before the first
 paint). The two list screens use up to 1400 px, the other screens keep the narrower text column.
+
+The header no longer shows the snapshot id, and the Emerging trends screen only says `as of <date>`: model version,
+ranking, snapshot and sources moved to the footer (grey links that look like the footer text until hovered).
 
 Every screen has a loading state (after 4 s it explains that the server may be waking up), an error state (`Could not load data: <status>`) and an empty state.
 
