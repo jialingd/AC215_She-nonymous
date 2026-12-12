@@ -46,3 +46,21 @@ def test_api_serves_the_main_screens_from_the_demo_snapshot(monkeypatch, tmp_pat
     found = c.get("/api/posts/search", params={"q": "language model"}).json()
     assert found["matches"]["total"] > 0 and found["weekly"]
     assert c.get("/api/meta").status_code == 200
+
+
+# The demo also has the "Hot right now" list: self-contained (titles, links, points), for the snapshot's as-of date.
+@pytest.mark.system
+def test_api_serves_the_hot_list_from_the_demo_snapshot(monkeypatch, tmp_path):
+    shutil.copytree(DEMO, tmp_path / "data")
+    c = _make_client(monkeypatch, tmp_path / "data")
+    asof = c.get("/api/trends?limit=1").json()["asof"]
+    hot = c.get("/api/hot?limit=30").json()
+    assert hot["available"] is True and hot["asof"] == asof
+    assert 10 <= len(hot["topics"]) <= 30
+    heats = [t["heat"] for t in hot["topics"]]
+    assert heats == sorted(heats, reverse=True)
+    for t in hot["topics"]:
+        assert t["label"] and t["hn_stories"] + t["hf_articles"] >= 3   # trends.hot.min_items
+        assert 1 <= len(t["stories"]) + len(t["articles"]) <= 2          # trends.hot.stories_per_topic
+        for s in t["stories"] + t["articles"]:
+            assert s["title"] and s["url"].startswith("https://") and s["created_at"][:10] <= asof

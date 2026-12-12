@@ -1,0 +1,848 @@
+{
+  "version": "hot-v1",
+  "asof": "2026-11-23",
+  "window_days": 7,
+  "params": {
+    "n_topics": 300,
+    "min_items": 3,
+    "hf_weight": 2.0,
+    "max_per_author_day_topic": 2,
+    "reading_min_similarity": 0.7,
+    "reading_days": 60
+  },
+  "n_topics": 300,
+  "topics": [
+    {
+      "hot_topic_id": 125,
+      "label": "ipo / anthropic ipo / anthropic",
+      "heat": 17.02,
+      "hn_heat": 17.02,
+      "hf_heat": 0.0,
+      "hn_stories": 20,
+      "hf_articles": 0,
+      "authors": 20,
+      "vs_usual": 4.77,
+      "stories": [
+        {
+          "post_id": "hn:50562754",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Anthropic\u2019s Nasdaq debut",
+          "url": "https://news.ycombinator.com/item?id=50562754",
+          "score": 1147,
+          "created_at": "2026-11-19T17:02:40+00:00"
+        },
+        {
+          "post_id": "hn:50553843",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Anthropic prices initial public offering",
+          "url": "https://news.ycombinator.com/item?id=50553843",
+          "score": 423,
+          "created_at": "2026-11-18T23:30:09+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 274,
+      "label": "agents / agent / multi-agent",
+      "heat": 5.19,
+      "hn_heat": 5.19,
+      "hf_heat": 0.0,
+      "hn_stories": 6,
+      "hf_articles": 0,
+      "authors": 6,
+      "vs_usual": 2.11,
+      "stories": [
+        {
+          "post_id": "hn:50611593",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Show HN: An agent skill that optimizes code with falsifiable hypotheses",
+          "url": "https://news.ycombinator.com/item?id=50611593",
+          "score": 136,
+          "created_at": "2026-11-23T14:02:15+00:00"
+        },
+        {
+          "post_id": "hn:50562508",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Show HN: AgentMall \u2013 Let your AI agent buy groceries",
+          "url": "https://news.ycombinator.com/item?id=50562508",
+          "score": 21,
+          "created_at": "2026-11-19T16:46:14+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 210,
+      "label": "mathematics / math / mathematicians",
+      "heat": 4.29,
+      "hn_heat": 4.29,
+      "hf_heat": 0.0,
+      "hn_stories": 5,
+      "hf_articles": 0,
+      "authors": 5,
+      "vs_usual": 2.66,
+      "stories": [
+        {
+          "post_id": "hn:50595812",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Since last year, we asked: \"What if AI solved the Riemann Hypothesis?\"",
+          "url": "https://news.ycombinator.com/item?id=50595812",
+          "score": 50,
+          "created_at": "2026-11-22T03:06:35+00:00"
+        },
+        {
+          "post_id": "hn:50583445",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "AI may have solved the most important problem in mathematics",
+          "url": "https://news.ycombinator.com/item?id=50583445",
+          "score": 40,
+          "created_at": "2026-11-20T22:46:59+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 57,
+      "label": "court / law / legal",
+      "heat": 3.62,
+      "hn_heat": 3.62,
+      "hf_heat": 0.0,
+      "hn_stories": 4,
+      "hf_articles": 0,
+      "authors": 4,
+      "vs_usual": 1.54,
+      "stories": [
+        {
+          "post_id": "hn:50554641",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Black high school students sue after AI mistakes Doritos bag for gun",
+          "url": "https://news.ycombinator.com/item?id=50554641",
+          "score": 120,
+          "created_at": "2026-11-19T00:57:20+00:00"
+        },
+        {
+          "post_id": "hn:50567735",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Court: 4th Amendment Disallows Use Of AI-Generated 'Probable Cause'",
+          "url": "https://news.ycombinator.com/item?id=50567735",
+          "score": 72,
+          "created_at": "2026-11-19T22:56:59+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 107,
+      "label": "fraud / scam / scams",
+      "heat": 3.57,
+      "hn_heat": 3.57,
+      "hf_heat": 0.0,
+      "hn_stories": 4,
+      "hf_articles": 0,
+      "authors": 4,
+      "vs_usual": 1.38,
+      "stories": [
+        {
+          "post_id": "hn:50596511",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "AI Supply Chain Security: What Canary Tokens Found",
+          "url": "https://news.ycombinator.com/item?id=50596511",
+          "score": 111,
+          "created_at": "2026-11-22T05:11:43+00:00"
+        },
+        {
+          "post_id": "hn:50582794",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Leaky AI supply chain is exposing secret user data at an alarming rate",
+          "url": "https://news.ycombinator.com/item?id=50582794",
+          "score": 71,
+          "created_at": "2026-11-20T21:53:39+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 11,
+      "label": "risc-v / amd / ryzen",
+      "heat": 3.52,
+      "hn_heat": 3.52,
+      "hf_heat": 0.0,
+      "hn_stories": 4,
+      "hf_articles": 0,
+      "authors": 4,
+      "vs_usual": 3.9,
+      "stories": [
+        {
+          "post_id": "hn:50572503",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Frostbite: A new CPU architecture discovered, designed and verified by AI",
+          "url": "https://news.ycombinator.com/item?id=50572503",
+          "score": 687,
+          "created_at": "2026-11-20T10:01:41+00:00"
+        },
+        {
+          "post_id": "hn:50619630",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Shirudo: OpenAI and Cisco's open-source runtime for shielding unpatched Linux",
+          "url": "https://news.ycombinator.com/item?id=50619630",
+          "score": 90,
+          "created_at": "2026-11-23T21:30:41+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 256,
+      "label": "curl / bug / npm",
+      "heat": 3.5,
+      "hn_heat": 3.5,
+      "hf_heat": 0.0,
+      "hn_stories": 4,
+      "hf_articles": 0,
+      "authors": 4,
+      "vs_usual": 2.72,
+      "stories": [
+        {
+          "post_id": "hn:50526537",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Mem Is Shutting Down",
+          "url": "https://news.ycombinator.com/item?id=50526537",
+          "score": 79,
+          "created_at": "2026-11-17T02:13:41+00:00"
+        },
+        {
+          "post_id": "hn:50595816",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Together.ai: Prompt Leakage for Requests",
+          "url": "https://news.ycombinator.com/item?id=50595816",
+          "score": 49,
+          "created_at": "2026-11-22T03:07:27+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 88,
+      "label": "anthropic / anthropic sues / chain risk",
+      "heat": 3.48,
+      "hn_heat": 3.48,
+      "hf_heat": 0.0,
+      "hn_stories": 4,
+      "hf_articles": 0,
+      "authors": 4,
+      "vs_usual": 0.91,
+      "stories": [
+        {
+          "post_id": "hn:50530450",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Regulatory Capture by Anthropic Through METR",
+          "url": "https://news.ycombinator.com/item?id=50530450",
+          "score": 140,
+          "created_at": "2026-11-17T12:21:57+00:00"
+        },
+        {
+          "post_id": "hn:50529644",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Who Is Anthropic Kidding?",
+          "url": "https://news.ycombinator.com/item?id=50529644",
+          "score": 20,
+          "created_at": "2026-11-17T10:25:11+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 238,
+      "label": "agentic coding / coding agents / coding",
+      "heat": 3.42,
+      "hn_heat": 3.42,
+      "hf_heat": 0.0,
+      "hn_stories": 4,
+      "hf_articles": 0,
+      "authors": 4,
+      "vs_usual": 2.39,
+      "stories": [
+        {
+          "post_id": "hn:50526152",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Running coding agents without handing them my credentials",
+          "url": "https://news.ycombinator.com/item?id=50526152",
+          "score": 134,
+          "created_at": "2026-11-17T01:18:56+00:00"
+        },
+        {
+          "post_id": "hn:50537739",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Sudo L7: Can Coding Agents Act Like Staff Engineers?",
+          "url": "https://news.ycombinator.com/item?id=50537739",
+          "score": 13,
+          "created_at": "2026-11-17T20:30:30+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 291,
+      "label": "raises / pricing / price",
+      "heat": 3.37,
+      "hn_heat": 3.37,
+      "hf_heat": 0.0,
+      "hn_stories": 4,
+      "hf_articles": 0,
+      "authors": 4,
+      "vs_usual": 1.63,
+      "stories": [
+        {
+          "post_id": "hn:50549677",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "We asked AI the same 210 buying questions 2 days in a row,84% of answers changed",
+          "url": "https://news.ycombinator.com/item?id=50549677",
+          "score": 23,
+          "created_at": "2026-11-18T17:58:00+00:00"
+        },
+        {
+          "post_id": "hn:50527395",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "AI is killing cheap VPS servers/manageable pricing",
+          "url": "https://news.ycombinator.com/item?id=50527395",
+          "score": 13,
+          "created_at": "2026-11-17T04:20:53+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 186,
+      "label": "valuation / anthropic / funding",
+      "heat": 3.31,
+      "hn_heat": 3.31,
+      "hf_heat": 0.0,
+      "hn_stories": 4,
+      "hf_articles": 0,
+      "authors": 4,
+      "vs_usual": 1.73,
+      "stories": [
+        {
+          "post_id": "hn:50536565",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Anthropic Paid Rubio's Ex-Chief of Staff's Firm $740k.it Lobbied His NSC",
+          "url": "https://news.ycombinator.com/item?id=50536565",
+          "score": 101,
+          "created_at": "2026-11-17T19:08:45+00:00"
+        },
+        {
+          "post_id": "hn:50539834",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Anthropic paid two Trump-connected firms $1.63M to lobby administration",
+          "url": "https://news.ycombinator.com/item?id=50539834",
+          "score": 10,
+          "created_at": "2026-11-17T23:41:41+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 283,
+      "label": "china / chinese / u.s",
+      "heat": 3.27,
+      "hn_heat": 3.27,
+      "hf_heat": 0.0,
+      "hn_stories": 4,
+      "hf_articles": 0,
+      "authors": 4,
+      "vs_usual": 1.14,
+      "stories": [
+        {
+          "post_id": "hn:50598681",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "By attacking Chinese Al industry, the US has burst its own Al bubble",
+          "url": "https://news.ycombinator.com/item?id=50598681",
+          "score": 17,
+          "created_at": "2026-11-22T11:35:11+00:00"
+        },
+        {
+          "post_id": "hn:50620528",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "US to blacklist Asian AI firm Megaspeed",
+          "url": "https://news.ycombinator.com/item?id=50620528",
+          "score": 14,
+          "created_at": "2026-11-23T22:48:25+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 100,
+      "label": "stock / stocks / tech stocks",
+      "heat": 2.9,
+      "hn_heat": 2.9,
+      "hf_heat": 0.0,
+      "hn_stories": 3,
+      "hf_articles": 0,
+      "authors": 3,
+      "vs_usual": 1.3,
+      "stories": [
+        {
+          "post_id": "hn:50574383",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Nasdaq erases all 2026 gains as AI sell-off dampens Anthropic\u2019s second day",
+          "url": "https://news.ycombinator.com/item?id=50574383",
+          "score": 533,
+          "created_at": "2026-11-20T13:29:59+00:00"
+        },
+        {
+          "post_id": "hn:50578794",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Markets plunge: Nasdaq erases 2026 gains, S&P, Dow in corrections",
+          "url": "https://news.ycombinator.com/item?id=50578794",
+          "score": 200,
+          "created_at": "2026-11-20T17:44:01+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 272,
+      "label": "deepmind / google deepmind / demis hassabis",
+      "heat": 2.84,
+      "hn_heat": 2.84,
+      "hf_heat": 0.0,
+      "hn_stories": 3,
+      "hf_articles": 0,
+      "authors": 3,
+      "vs_usual": 25.08,
+      "stories": [
+        {
+          "post_id": "hn:50550415",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Genie 4 is now available",
+          "url": "https://news.ycombinator.com/item?id=50550415",
+          "score": 294,
+          "created_at": "2026-11-18T18:49:51+00:00"
+        },
+        {
+          "post_id": "hn:50557885",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "DeepMind Employees Are Unionising",
+          "url": "https://news.ycombinator.com/item?id=50557885",
+          "score": 124,
+          "created_at": "2026-11-19T09:28:56+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 299,
+      "label": "reasoning / reasoning models / reasoning model",
+      "heat": 2.74,
+      "hn_heat": 2.74,
+      "hf_heat": 0.0,
+      "hn_stories": 3,
+      "hf_articles": 0,
+      "authors": 3,
+      "vs_usual": 2.96,
+      "stories": [
+        {
+          "post_id": "hn:50540472",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Cerebras Disaggregated Inference",
+          "url": "https://news.ycombinator.com/item?id=50540472",
+          "score": 109,
+          "created_at": "2026-11-18T00:56:23+00:00"
+        },
+        {
+          "post_id": "hn:50552140",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Show HN: Robotics needs better CAD, so I wrote a B-rep kernel and 3,487 tests",
+          "url": "https://news.ycombinator.com/item?id=50552140",
+          "score": 34,
+          "created_at": "2026-11-18T21:08:47+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 63,
+      "label": "brain / consciousness / conscious",
+      "heat": 2.72,
+      "hn_heat": 2.72,
+      "hf_heat": 0.0,
+      "hn_stories": 3,
+      "hf_articles": 0,
+      "authors": 3,
+      "vs_usual": 2.28,
+      "stories": [
+        {
+          "post_id": "hn:50595537",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "The Mythology of Conscious AI",
+          "url": "https://news.ycombinator.com/item?id=50595537",
+          "score": 181,
+          "created_at": "2026-11-22T02:10:02+00:00"
+        },
+        {
+          "post_id": "hn:50548667",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Is AI a bicycle for the mind, or a car?",
+          "url": "https://news.ycombinator.com/item?id=50548667",
+          "score": 24,
+          "created_at": "2026-11-18T16:54:02+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 205,
+      "label": "coding / code / software",
+      "heat": 2.71,
+      "hn_heat": 2.71,
+      "hf_heat": 0.0,
+      "hn_stories": 3,
+      "hf_articles": 0,
+      "authors": 3,
+      "vs_usual": 1.44,
+      "stories": [
+        {
+          "post_id": "hn:50538303",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Harvard researchers find AI coding agents shifted the bottleneck to code review",
+          "url": "https://news.ycombinator.com/item?id=50538303",
+          "score": 334,
+          "created_at": "2026-11-17T21:16:12+00:00"
+        },
+        {
+          "post_id": "hn:50563328",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "AI came for the coders. Understanding why tells us who's next",
+          "url": "https://news.ycombinator.com/item?id=50563328",
+          "score": 68,
+          "created_at": "2026-11-19T17:43:38+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 242,
+      "label": "students / education / college",
+      "heat": 2.7,
+      "hn_heat": 2.7,
+      "hf_heat": 0.0,
+      "hn_stories": 3,
+      "hf_articles": 0,
+      "authors": 3,
+      "vs_usual": 1.64,
+      "stories": [
+        {
+          "post_id": "hn:50531484",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "S. Korea to send nationwide emergency alerts over college entrance exam cheating",
+          "url": "https://news.ycombinator.com/item?id=50531484",
+          "score": 72,
+          "created_at": "2026-11-17T14:00:47+00:00"
+        },
+        {
+          "post_id": "hn:50546900",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Can Universities Survive? AI vs. Higher Education [audio]",
+          "url": "https://news.ycombinator.com/item?id=50546900",
+          "score": 31,
+          "created_at": "2026-11-18T14:42:25+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 160,
+      "label": "coding agent / coding agents / coding",
+      "heat": 2.68,
+      "hn_heat": 2.68,
+      "hf_heat": 0.0,
+      "hn_stories": 3,
+      "hf_articles": 0,
+      "authors": 3,
+      "vs_usual": 1.67,
+      "stories": [
+        {
+          "post_id": "hn:50604540",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Localcode, open source agentic coding on your Mac with one command",
+          "url": "https://news.ycombinator.com/item?id=50604540",
+          "score": 76,
+          "created_at": "2026-11-22T22:18:48+00:00"
+        },
+        {
+          "post_id": "hn:50556249",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Agentics: Mushy Software",
+          "url": "https://news.ycombinator.com/item?id=50556249",
+          "score": 50,
+          "created_at": "2026-11-19T05:02:09+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 191,
+      "label": "moe / gb / weights",
+      "heat": 2.67,
+      "hn_heat": 2.67,
+      "hf_heat": 0.0,
+      "hn_stories": 3,
+      "hf_articles": 0,
+      "authors": 3,
+      "vs_usual": 1.77,
+      "stories": [
+        {
+          "post_id": "hn:50547122",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "A 4.5M-parameter TTS model runs 70x real-time on CPU and cost just $10 to train",
+          "url": "https://news.ycombinator.com/item?id=50547122",
+          "score": 44,
+          "created_at": "2026-11-18T15:01:14+00:00"
+        },
+        {
+          "post_id": "hn:50551487",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "SRE-1: 27B model for Production Investigations",
+          "url": "https://news.ycombinator.com/item?id=50551487",
+          "score": 30,
+          "created_at": "2026-11-18T20:10:26+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 68,
+      "label": "anthropic / anthropic warns / anthropic urges",
+      "heat": 2.65,
+      "hn_heat": 2.65,
+      "hf_heat": 0.0,
+      "hn_stories": 3,
+      "hf_articles": 0,
+      "authors": 3,
+      "vs_usual": 1.55,
+      "stories": [
+        {
+          "post_id": "hn:50548485",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "\"Anthropic Is Not a Safe AI Company\" \u2013 Coalition Challenges Anthropic Safety",
+          "url": "https://news.ycombinator.com/item?id=50548485",
+          "score": 149,
+          "created_at": "2026-11-18T16:41:22+00:00"
+        },
+        {
+          "post_id": "hn:50586193",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Don't Play Anthropic's Game",
+          "url": "https://news.ycombinator.com/item?id=50586193",
+          "score": 12,
+          "created_at": "2026-11-21T05:19:51+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 112,
+      "label": "economy / economic / economics",
+      "heat": 2.64,
+      "hn_heat": 2.64,
+      "hf_heat": 0.0,
+      "hn_stories": 3,
+      "hf_articles": 0,
+      "authors": 3,
+      "vs_usual": 2.2,
+      "stories": [
+        {
+          "post_id": "hn:50555093",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "AI will not make you rich (2025)",
+          "url": "https://news.ycombinator.com/item?id=50555093",
+          "score": 109,
+          "created_at": "2026-11-19T01:51:28+00:00"
+        },
+        {
+          "post_id": "hn:50598277",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "AI People Are Extremely Rich",
+          "url": "https://news.ycombinator.com/item?id=50598277",
+          "score": 26,
+          "created_at": "2026-11-22T10:35:49+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 95,
+      "label": "nvidia / nvidia ceo / boom",
+      "heat": 2.53,
+      "hn_heat": 2.53,
+      "hf_heat": 0.0,
+      "hn_stories": 3,
+      "hf_articles": 0,
+      "authors": 3,
+      "vs_usual": 3.89,
+      "stories": [
+        {
+          "post_id": "hn:50557420",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Wife of Senior Nvidia Executive Caught Up in Alleged AI Chip Smuggling Scandal",
+          "url": "https://news.ycombinator.com/item?id=50557420",
+          "score": 32,
+          "created_at": "2026-11-19T08:23:41+00:00"
+        },
+        {
+          "post_id": "hn:50539397",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Nvidia Beats Estimates, Raises Guidance After Huang's Ouster",
+          "url": "https://news.ycombinator.com/item?id=50539397",
+          "score": 10,
+          "created_at": "2026-11-17T22:52:26+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 162,
+      "label": "china / nvidia / chips",
+      "heat": 2.52,
+      "hn_heat": 2.52,
+      "hf_heat": 0.0,
+      "hn_stories": 3,
+      "hf_articles": 0,
+      "authors": 3,
+      "vs_usual": 3.92,
+      "stories": [
+        {
+          "post_id": "hn:50595204",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "The Biggest Lie in the Jensen Huang Story",
+          "url": "https://news.ycombinator.com/item?id=50595204",
+          "score": 14,
+          "created_at": "2026-11-22T01:03:34+00:00"
+        },
+        {
+          "post_id": "hn:50532060",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "Jensen Huang Liked Selling China Advanced AI Chips",
+          "url": "https://news.ycombinator.com/item?id=50532060",
+          "score": 13,
+          "created_at": "2026-11-17T14:43:18+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    },
+    {
+      "hot_topic_id": 18,
+      "label": "debt / boom / bubble",
+      "heat": 2.38,
+      "hn_heat": 2.38,
+      "hf_heat": 0.0,
+      "hn_stories": 3,
+      "hf_articles": 0,
+      "authors": 3,
+      "vs_usual": 1.02,
+      "stories": [
+        {
+          "post_id": "hn:50541325",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "AI borrowers pay more for debt as cash burn mounts, yields rise and tech falters",
+          "url": "https://news.ycombinator.com/item?id=50541325",
+          "score": 11,
+          "created_at": "2026-11-18T03:03:16+00:00"
+        },
+        {
+          "post_id": "hn:50540491",
+          "platform": "hn",
+          "community": "hackernews",
+          "title": "IMF warns global economy is standing on one leg as AI circular financing surges",
+          "url": "https://news.ycombinator.com/item?id=50540491",
+          "score": 9,
+          "created_at": "2026-11-18T00:58:16+00:00"
+        }
+      ],
+      "articles": [],
+      "further_reading": []
+    }
+  ],
+  "counts": {
+    "docs": 51257,
+    "hn_in_window": 461,
+    "hn_notable_in_window": 253,
+    "hf_in_window": 0,
+    "hf_not_counted_burst_limit": 0
+  }
+}
