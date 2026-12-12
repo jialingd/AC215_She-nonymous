@@ -1,4 +1,4 @@
-// The assistant: a round button in the bottom-right corner of every page that opens a chat panel.
+// The assistant: a small robot in the bottom-right corner of every page that opens a chat panel.
 // Answers stream in from POST /api/chat; tool results appear as cards (curve, topics, papers) that link into the
 // app. The page the user is on is sent along, so "why is this topic rising?" on a topic page refers to that topic.
 import { Fragment, useEffect, useRef, useState } from "react";
@@ -27,13 +27,31 @@ function RichText({ text }) {
   });
 }
 
-function RobotIcon() {
+// The assistant's face ("clay bot"): a soft lavender head with a dark visor and smiling eyes. Drawn as one inline SVG
+// with its own shading (gradient body, a darker layer underneath for thickness, a highlight, a ground shadow), so it
+// looks the same on the light and the dark theme and needs no image file. The shape is the button: no frame around it.
+function RobotIcon({ size = 60 }) {
   return (
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="4" y="8" width="16" height="12" rx="3" />
-      <path d="M12 4v4M9 13h.01M15 13h.01M9.5 17h5M2 13v3M22 13v3" />
-      <circle cx="12" cy="3.5" r="1" />
+    <svg width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
+      <defs>
+        <linearGradient id="bot-body" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ddd2ff" /><stop offset="1" stopColor="#8b6cf0" />
+        </linearGradient>
+        <linearGradient id="bot-visor" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#2b2350" /><stop offset="1" stopColor="#120e2a" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="60" cy="114" rx="30" ry="4.5" fill="#000" opacity="0.18" />
+      <rect x="57" y="8" width="6" height="16" rx="3" fill="#7c5ce6" /><circle cx="60" cy="8" r="6" fill="#ffd166" />
+      <rect x="7" y="50" width="12" height="26" rx="6" fill="#6a4fd6" /><rect x="101" y="50" width="12" height="26" rx="6" fill="#6a4fd6" />
+      <rect x="16" y="27" width="88" height="80" rx="30" fill="#6a4fd6" />
+      <rect x="16" y="20" width="88" height="80" rx="30" fill="url(#bot-body)" />
+      <rect x="24" y="25" width="72" height="16" rx="8" fill="#fff" opacity="0.32" />
+      <rect x="27" y="44" width="66" height="34" rx="17" fill="url(#bot-visor)" />
+      <path d="M41 65 q6.5 -10 13 0" fill="none" stroke="#7df9d0" strokeWidth="4.5" strokeLinecap="round" />
+      <path d="M66 65 q6.5 -10 13 0" fill="none" stroke="#7df9d0" strokeWidth="4.5" strokeLinecap="round" />
+      <path d="M34 53 q9 -5 20 -4" fill="none" stroke="#fff" strokeOpacity="0.35" strokeWidth="3" strokeLinecap="round" />
+      <path d="M54 87 q6 5 12 0" fill="none" stroke="#4c3aa8" strokeWidth="3" strokeLinecap="round" />
     </svg>
   );
 }
@@ -127,7 +145,7 @@ export default function ChatWidget() {
       )}
       <button id="chat-toggle" type="button" className="chat-toggle" onClick={() => setOpen((o) => !o)}
         aria-label={open ? "Close the assistant" : "Open the ResearchPulse assistant"} aria-expanded={open}>
-        {open ? <span aria-hidden="true" style={{ fontSize: 24 }}>×</span> : <RobotIcon />}
+        <RobotIcon />
       </button>
     </>
   );
