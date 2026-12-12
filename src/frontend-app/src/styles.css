@@ -8,13 +8,14 @@
   --hot: #d9620c;     /* the "likely to grow" number */
   --up: #0b6b3a;      /* a positive week-over-week change (a negative one stays ink) */
   --err: #b42318;
+  --bot: #2563eb;     /* the assistant's button */
   --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
   --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
   --bg: #1f1f1f; --ink: #f2f2f0; --muted: #a3a3a3; --line: #3c3c3c; --surface: #2a2a2a;
-  --accent: #ff6a4d; --hot: #ff9a3d; --up: #5fd08a; --err: #ff8a75;
+  --accent: #ff6a4d; --hot: #ff9a3d; --up: #5fd08a; --err: #ff8a75; --bot: #3b82f6;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -147,8 +148,11 @@ svg.chart text { font-size: 10px; fill: var(--muted); }
 .slow-hint { margin-top: -6px; }
 
 /* ---- assistant (chat widget) ---- */
-.chat-toggle { position: fixed; right: 24px; bottom: 24px; width: 56px; height: 56px; padding: 0;
-  display: grid; place-items: center; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); z-index: 1001; }
+/* the button: a white robot on a blue oval a little larger than the icon (the one friendly shape on the page) */
+.chat-toggle { position: fixed; right: 24px; bottom: 24px; width: 60px; height: 46px; min-height: 0; padding: 0; border: 0;
+  border-radius: 50%; background: var(--bot); color: #fff; display: grid; place-items: center;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, .35); z-index: 1001; transition: transform .15s; }
+.chat-toggle:hover { transform: scale(1.06); }
 .chat-panel { position: fixed; right: 24px; bottom: 92px; width: 400px; max-width: calc(100vw - 32px);
   height: min(640px, calc(100vh - 120px)); display: flex; flex-direction: column; background: var(--bg);
   border: 2px solid var(--ink); box-shadow: 0 12px 40px rgba(0, 0, 0, .25); z-index: 1000; overflow: hidden; }
