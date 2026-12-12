@@ -131,7 +131,7 @@ export default function About() {
   return (
     <>
       <div className="lbl">About the data</div>
-      <h1>{item.name}</h1>
+      <h1 className="about-title">{item.name}</h1>
       <Section t={t} meta={meta} />
       <p className="small about-nav">
         {ABOUT.filter((a) => a.key !== item.key).map((a) => <Link key={a.key} to={`/about/${a.key}`}>{a.name}</Link>)}
