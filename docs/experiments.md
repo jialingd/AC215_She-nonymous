@@ -30,7 +30,7 @@ the trend label (Experiment 2, limits).
 
 ## Experiment 1: topic discovery
 
-**Model version:** `topics-baseline-v0.2` (BERTopic 0.17.4, umap-learn 0.5, hdbscan 0.8, fastembed 0.9).
+**Model version:** `topics-baseline-v0.2` for the grid below (2026-10-13); every run from 2026-10-18 on, including the model served today, is `topics-baseline-v0.3`, the fast variant described further down (BERTopic 0.17.4, umap-learn 0.5, hdbscan 0.8, fastembed 0.9).
 
 **Fixed hyperparameters:**
 

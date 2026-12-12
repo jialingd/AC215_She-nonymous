@@ -56,7 +56,7 @@ docker compose run --rm -e SNAPSHOT_ID=20261013T191658Z-eb705d topic_model
 - Images are tagged `researchpulse/<stage>:0.2.0` (and `:<git sha>` in Artifact Registry).
 - `GIT_COMMIT` is injected by the justfile and written into every manifest.
 - Python dependencies are pinned by each container's `uv.lock`.
-- Model versions (`topics-baseline-v0.2`, `trends-lstm-v0.5`) are stored in the manifests and in `trends.json`
+- Model versions (today `topics-baseline-v0.3`, `trends-lstm-v0.6`) are stored in the manifests and in `trends.json`
   (which also records `ranked_by`: `lstm`, or `rule_score` if the LSTM could not be trained yet).
 
 Bucket objects are compared by MD5, so a stage only downloads files that changed since its cache was last filled.
