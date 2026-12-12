@@ -13,7 +13,7 @@ FastAPI service, so the browser talks to one origin and the api needs no CORS (`
 | `#/search` | Evidence search in the conference-paper knowledge base | `/api/search` |
 | `#/about/:section` | **About the data** (`pages/About.jsx`), opened from the footer in a new tab: `model`, `ranking`, `snapshot`, `sources`. Each page explains the item in plain words and shows its current value (model version and backtest result, what the ranking means, the snapshot id and age, posts per source) | `/api/trends?limit=1`, `/api/meta` |
 
-On every page, the small robot in the bottom-right corner opens the **assistant** (MS4): a chat that answers with
+On every page, the small chat bubble with a face in the bottom-right corner opens the **assistant** (MS4): a chat that answers with
 the trend data and the paper base and shows charts / topic links / papers as cards (`POST /api/chat`, streamed;
 see `docs/assistant.md`).
 

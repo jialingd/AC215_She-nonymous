@@ -147,10 +147,10 @@ svg.chart text { font-size: 10px; fill: var(--muted); }
 .slow-hint { margin-top: -6px; }
 
 /* ---- assistant (chat widget) ---- */
-/* the button is the robot itself (chat/ChatWidget.jsx, RobotIcon): no frame, no background */
+/* the button is the icon itself (chat/ChatWidget.jsx, RobotIcon: a chat bubble with a face): no frame, no background */
 .chat-toggle { position: fixed; right: 22px; bottom: 18px; width: 64px; height: 64px; min-height: 0; padding: 0; border: 0;
   background: transparent; display: grid; place-items: center; z-index: 1001; transition: transform .15s;
-  filter: drop-shadow(0 0 6px var(--bg)) drop-shadow(0 0 10px var(--bg)); }  /* a halo in the page colour: text scrolling under the robot stays clear of it */
+  filter: drop-shadow(0 0 6px var(--bg)) drop-shadow(0 0 10px var(--bg)); }  /* a halo in the page colour: text scrolling under the icon stays clear of it */
 .chat-toggle:hover { transform: scale(1.08) rotate(-4deg); }
 .chat-panel { position: fixed; right: 24px; bottom: 92px; width: 400px; max-width: calc(100vw - 32px);
   height: min(640px, calc(100vh - 120px)); display: flex; flex-direction: column; background: var(--bg);
