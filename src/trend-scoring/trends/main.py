@@ -6,6 +6,8 @@ Output: data/trends/<snapshot_id>/
                                 platforms
           trends.json           ranked topics at the latest date with features, scores, sparkline
           backtest.json         precision@K of each scorer over historical as-of dates
+          hot.json              discussion hot list: what Hacker News + Hugging Face articles talked about in the
+                                last 7 days (trends/hot.py; a description, not a forecast; GET /api/hot)
           manifest.json
 
 PRIMARY MODEL: `lstm`, a global sequence model (one LSTM shared by all topics, trends/sequence.py) that reads the
@@ -449,6 +451,18 @@ def main() -> None:
 
     related = write_related_file(out_dir, daily, topics, t, cfg.get("related"), dt["topic_id"].to_numpy(),
                                  DATA_ROOT / "topics" / snapshot_id / "embeddings.npy", log)
+    # discussion hot list (trends/hot.py): HN stories + Hugging Face articles of the last 7 days, clustered on their
+    # own and ranked by heat; served by GET /api/hot. It describes the present and uses neither the LSTM nor the
+    # label, so a failure here must never stop the ranking or the validation gate: no hot.json, a WARNING, go on.
+    hot = None
+    if not experiment:
+        try:
+            from trends.hot import write_hot_file
+
+            hot = write_hot_file(out_dir, posts, dt["post_id"].to_numpy(),
+                                 DATA_ROOT / "topics" / snapshot_id / "embeddings.npy", t, cfg.get("hot"), log)
+        except Exception as e:  # noqa: BLE001 - see above
+            log.warning("hot list not written (%s: %s)", type(e).__name__, e)
     if seq is not None:  # the refit-on-all-dates LSTM that produced this ranking
         seq.model.save(out_dir / "lstm.npz", snapshot_id=snapshot_id, model_version=MODEL_VERSION,
                        lookback=seq.lookback, input_platforms=list(seq.platforms),
@@ -490,6 +504,8 @@ def main() -> None:
         m.add_file(out_dir / "monitoring.json")
     if related is not None:
         m.add_file(out_dir / "related.json", rows=len(related["topics"]))
+    if hot is not None:
+        m.add_file(out_dir / "hot.json", rows=len(hot["topics"]))
     if seq is not None:
         m.add_file(out_dir / "lstm.npz")
     m.metrics = {"asof": str(t.date()), "n_ranked_topics": len(ranked), "ranked_by": ranked_by, "backtest": bt}

@@ -27,7 +27,7 @@ export default function SearchEvidence() {
   return (
     <>
       <h1>Search evidence</h1>
-      <div className="muted">Searches the conference-paper knowledge base. To see how often a term comes up in the
+      <div className="sub">Searches the conference-paper knowledge base. To see how often a term comes up in the
         daily posts over time, use <a href="#/explore">Explore a term</a>.</div>
       <form className="filters" onSubmit={(e) => { e.preventDefault(); run(q); }}>
         <input id="q" type="text" className="grow" value={q} onChange={(e) => setQ(e.target.value)} />

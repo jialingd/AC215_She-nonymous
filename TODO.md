@@ -152,6 +152,16 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
 
 ## Later (MS4+), not in the MS3 blocks
 
+- [~] **Precomputed explanations** (Bernice, 2026-12-01): `python -m api.precompute` writes
+      `explanations/<trends sid>/explanations.json` for the top 50 topics, `/explain` serves it (`precomputed: true`)
+      and caches live answers in memory; tests in `src/api-service/tests/test_precompute.py`. Still open:
+  - [ ] run it automatically after `trends` + `rag`: a step in `src/ml-workflow/pipeline.py` (api image, as
+        `trainer-sa`, Gemini project in the environment) or a Cloud Run Job in the nightly workflow; until then
+        `just precompute-explanations` by hand after a pipeline run.
+  - [x] `just precompute-explanations` run in Docker against Gemini (2026-12-03): 50 of 50 topics in about 6.5 min,
+        0 LLM failures, pushed to `explanations/20261201T033143Z-8e337e/`. Cost not measured.
+  - [ ] the assistant's answers about a topic (`api/chat.py`) still call the LLM every time.
+
 - [x] **Serve the fine-tuned retrieval encoder** (MS3 result: keyword recall@1 0.689 -> 0.778, `docs/experiments.md`
       Experiment 4; ~1 day): (1) embedding-tuner exports `models/embedding/<sid>/onnx/` with `optimum`; (2)
       `rp_common.embeddings.Embedder` gets a "local fastembed model pulled from the bucket" branch, used by rag and api
@@ -177,8 +187,35 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
       Minimal change: a second label and a second LSTM training run on the discussion signal only, `trends.json` gets a
       `ranked_by: discussion` list, the dashboard a toggle. Fixes the TODO above about single-source topics and the
       "industry-first" topics (e.g. decision models) that the all-source ranking buries. (A: 1 day, D: 0.5 day)
-- [ ] **Hugging Face articles / blog as a data source** (ingestion: posts with `platform=hf_article`): a discussion
+- [~] **Hugging Face articles / blog as a data source** (ingestion: posts with `platform=hf_article`): a discussion
       signal for the second ranking and a "went mainstream" label; also usable as RAG evidence. (B: 0.5–1 day)
+      Done (Bernice, 2026-11-30): collector `hf_articles.py` (blog + community articles since 2023-09-01, titles,
+      body text, upvotes, tags; ~2,900 articles), `normalize_hf_articles`, tests, `src/data-collector/README.md`. The rows are
+      in the warehouse and get a topic, but trends does not count them yet. Still open:
+  - [~] **Discussion ranking = a hot list, not a prediction** (decided 2026-12-01; built 2026-12-11, Bernice):
+        `trends/hot.py` writes `trends/<sid>/hot.json` in the trends stage (k-means on the MiniLM embeddings of HN +
+        `hf_article` posts, up to 30 topics with >= 3 stories by 7-day heat, Hugging Face weight 2, burst limit, further reading at cosine
+        >= 0.7; settings: `pipeline.yaml` -> `trends.hot`), `GET /api/hot` + `GET /api/hot/hf-trending` (`api/hot.py`),
+        "Hot right now" on the right of the Emerging trends cards and "Hot articles" (Hugging Face trending, 20) on the
+        right of the For you screen, the former Researcher view (`HotRail.jsx`, 2026-12-12). Run on the 2026-12-01 snapshot: 28 topics from
+        51,334 HN stories in 12 s. Still open:
+    - [ ] the hot list uses the 7-day-lagged warehouse ("as of" = today - 7): feed it the last days from a fresher
+          nightly fetch (build_hot() already takes plain frames + fitted centroids).
+    - [ ] no `hf_article` rows in the warehouse until the nightly job runs the `hf_articles` collector (first run
+          pages through the whole history, ~280 requests); until then the list is Hacker News only.
+    - [ ] snapshots made before this change have no `hot.json`: the list shows its empty state until the next
+          retrain; `just demo` (bundled snapshot) too.
+    - [ ] k-means puts every post in a cluster, so some topics are mixed and labels are c-TF-IDF terms.
+        Original plan, for reference: (1) a separate topic model
+        fitted on HN + `hf_article` only (today's topics are fitted on a mostly-arXiv sample: one topic holds 24 % of
+        all HN stories, only ~26 topics have >= 5 raw HN stories in a week); (2) top 10 topics by the last 7 days'
+        activity, HN weighted more than Hugging Face, raw story counts (not `sample_weight`: 47 % of the positive
+        labels of an HN-only weighted label come from a single sampled story); (3) **burst limit per
+        (author_hash, day, topic): at most 2 posts**, for `community == "hf/community"` only. `hf/blog` and `hf/org`
+        (organisations with a paid plan: enterprise / team / plus) are exempt. Consider counting distinct authors
+        instead of posts for authors who post every day.
+  - [ ] upvotes: `likes_7d` is comparable for nightly-collected posts only; the backfill has totals at collection time.
+  - [ ] categories for organisation / community articles (only Hugging Face's own posts carry tags).
 - [ ] **Related topics by correlation**: today `related_topics` is keyword overlap of the c-TF-IDF lists; add a
       model on the topic x day series (correlation of weekly growth, lagged, or a small model predicting a topic's
       growth from others') so the detail page shows "topics that usually move with this one". (A: 1 day)

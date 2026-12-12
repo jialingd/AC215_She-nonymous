@@ -111,6 +111,14 @@ def embed_cached(embedder: Embedder, post_ids: list[str], texts: list[str], max_
     return emb
 
 
+URL_RE = re.compile(r"(?:https?://|www\.)\S+")
+
+
+def strip_urls(text: str) -> str:
+    """The text without links (keyword counting only; a post that is nothing but a link becomes "")."""
+    return URL_RE.sub(" ", text or "").strip()
+
+
 def build_topic_model(clustering: str, cfg: dict, n_docs: int):
     from bertopic import BERTopic
     from bertopic.vectorizers import ClassTfidfTransformer
@@ -257,6 +265,11 @@ def main() -> None:
     embedder = Embedder(cfg["embedding_backend"], cfg["embedding_model"]).fit(emb_texts)
     t0 = time.time()
     emb = embed_cached(embedder, posts["post_id"].tolist(), emb_texts, max_chars)
+    # From here on `docs` only feeds the c-TF-IDF keywords: take the links out. BERTopic deletes punctuation before
+    # counting words, so "https://www.theverge.com/ai/1013195/ai-agents-blocked-web" became the single word
+    # "httpswwwthevergecomai1013195aiagentsblockedweb" and ended up in topic labels (9 topics on 2026-12-01).
+    # The embeddings above are made from the unchanged text, so the embedding cache stays valid.
+    docs = [strip_urls(d) for d in docs]
     log.info("embedded %d docs with %s (%s) dim=%d in %.1fs", len(docs), embedder.backend, embedder.name,
              emb.shape[1], time.time() - t0)
 

@@ -300,6 +300,12 @@ lint-fix:
 cov *args:
     cd src/api-service && uv run --locked --with pytest --with pytest-cov pytest -q tests --cov=api --cov-config=../../.coveragerc --cov-report=term-missing --cov-fail-under=50 {{args}}
 
+# precompute the "why is it rising" explanations of the top topics for the current trends + rag snapshots
+# (api/precompute.py; needs the Gemini settings of the api in .env, writes explanations/<sid>/ and pushes it).
+# First try on 3 topics: EXPLANATIONS_TOP_N=3 just precompute-explanations
+precompute-explanations: setup
+    {{compose}} run --rm --no-deps -T -e CHROMA_HOST= -e EXPLANATIONS_TOP_N --entrypoint uv api run --no-sync python -m api.precompute
+
 # frontend end-to-end tests (Playwright) on the tiny test snapshot: api + frontend container + Chromium (scripts/e2e.sh)
 e2e *args:
     bash scripts/e2e.sh {{args}}

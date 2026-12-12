@@ -2,12 +2,13 @@
 // The weekly mention curve of the Explore screen uses Recharts (PostTrendChart.jsx).
 import { binDaily } from "../lib/format.js";
 
-export function Sparkline({ values = [], w = 140, h = 32 }) {
+// The sparkline stretches to the width of its card (the stroke keeps its thickness: vector-effect in styles.css).
+export function Sparkline({ values = [], w = 280, h = 40 }) {
   if (values.length < 2) return null;
   const max = Math.max(1, ...values);
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - (v / max) * (h - 2) - 1}`);
   return (
-    <svg className="spark" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+    <svg className="spark" height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
       <path d={`M${pts.join(" L")}`} />
     </svg>
   );
@@ -35,7 +36,7 @@ export function GrowthChart({ daily, w = 640, h = 160 }) {
         <text x="0" y={h - 2}>{daily[0]?.day ?? ""}</text>
         <text x={w} y={h - 2} textAnchor="end">{daily.at(-1)?.day ?? ""}</text>
       </svg>
-      <div className="small muted">{unit} posts · dark = Hacker News / Hugging Face, light = arXiv papers</div>
+      <div className="small muted">{unit} posts · solid = Hacker News / Hugging Face, faded = arXiv papers</div>
     </>
   );
 }

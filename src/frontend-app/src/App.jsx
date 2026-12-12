@@ -1,11 +1,11 @@
 // App shell: header with navigation (defined once), the current screen, footer.
 // Hash routing (#/topic/3): the part after # never reaches the server, so nginx only ever serves index.html and
 // the built assets, and old links of the MS3 app keep working.
-import { useEffect, useState } from "react";
 import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
-import { get } from "./api.js";
 import ChatWidget from "./chat/ChatWidget.jsx";
 import { LIST_SCREENS, lastList, save } from "./lib/session.js";
+import { THEME_CHOICES, useTheme } from "./lib/theme.js";
+import About, { ABOUT } from "./pages/About.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Explore from "./pages/Explore.jsx";
 import Researcher from "./pages/Researcher.jsx";
@@ -15,22 +15,34 @@ import TopicDetail from "./pages/TopicDetail.jsx";
 const NAV = [
   { to: "/", label: "Emerging trends" },
   { to: "/explore", label: "Explore a term" },
-  { to: "/researcher", label: "Researcher view" },
+  { to: "/researcher", label: "For you" },  // the route keeps its old name: existing links still work
   { to: "/search", label: "Search evidence" },
 ];
 
+// The screens without a list on the right keep the narrower text column.
+const NARROW = ["/explore", "/search", "/topic", "/about"];
+
+// System (follow the computer's light / dark setting, the default) / Light / Dark; kept in this browser.
+function ThemeSwitch() {
+  const [choice, setChoice] = useTheme();
+  return (
+    <div className="theme-switch" role="group" aria-label="Color theme">
+      {THEME_CHOICES.map((c) => (
+        <button key={c} type="button" id={`theme-${c}`} aria-pressed={choice === c} onClick={() => setChoice(c)}>
+          {c}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function App() {
   const { pathname } = useLocation();
-  const [snapshot, setSnapshot] = useState(null);
+  const wide = !NARROW.some((p) => pathname.startsWith(p));
 
   if (pathname in LIST_SCREENS) save("lastList", pathname);
   // a topic page highlights the tab it was opened from, not always the dashboard
   const current = pathname.startsWith("/topic") ? lastList() : pathname;
-
-  // header: which trends snapshot the API serves right now (the API picks up new pipeline runs by itself)
-  useEffect(() => {
-    get("/health").then((h) => setSnapshot(h.trends_snapshot || "–")).catch(() => {});
-  }, []);
 
   return (
     <>
@@ -43,21 +55,27 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <span id="dataver" className="muted small">{snapshot ? `data snapshot ${snapshot}` : ""}</span>
+        <ThemeSwitch />
       </header>
-      <main id="app">
+      <main id="app" className={wide ? "wide" : undefined}>
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/topic/:id" element={<TopicDetail />} />
           <Route path="/researcher" element={<Researcher />} />
           <Route path="/search" element={<SearchEvidence />} />
           <Route path="/explore" element={<Explore />} />
+          <Route path="/about/:section" element={<About />} />
           <Route path="*" element={<Dashboard />} />
         </Routes>
       </main>
-      <footer className="muted small">
-        ResearchPulse MS4 · data from the latest pipeline snapshot ·{" "}
-        <a href="/api/meta" target="_blank" rel="noreferrer">data versions</a> ·{" "}
+      {/* Footer: where the numbers come from. Model / Ranking / Snapshot / Sources open a page that explains the item
+          and shows its current value (pages/About.jsx); all links open in a new tab and look like the footer text. */}
+      <footer className="small">
+        <span>ResearchPulse</span>
+        {ABOUT.map((a) => (
+          <a key={a.key} id={`about-${a.key}`} href={`#/about/${a.key}`} target="_blank" rel="noreferrer">{a.name}</a>
+        ))}
+        <a href="/api/meta" target="_blank" rel="noreferrer">Data versions</a>
         <a href="/docs" target="_blank" rel="noreferrer">API docs</a>
       </footer>
       <ChatWidget />

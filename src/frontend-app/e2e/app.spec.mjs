@@ -19,7 +19,8 @@ test("dashboard shows the ranked topics served by the api", async ({ page, reque
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Emerging AI/ML research trends");
   await expect(page.locator(".grid .card")).toHaveCount(topics.length);
   await expect(page.locator(".grid .card h3 a").first()).toHaveText(topics[0].label);
-  await expect(page.locator("#dataver")).toContainText("data snapshot");
+  await expect(page.locator("#asof")).toHaveText(/^as of \d{4}-\d{2}-\d{2}$/); // the only data line left on the page
+  await expect(page.locator("#dataver")).toHaveCount(0);                          // no snapshot id in the header
 });
 
 test("user flow: dashboard -> topic detail -> explanation -> back to the dashboard", async ({ page, request }) => {
@@ -39,9 +40,10 @@ test("user flow: dashboard -> topic detail -> explanation -> back to the dashboa
   await expect(page.locator(".grid .card").first()).toBeVisible();
 });
 
-test("navigation: researcher view and evidence search", async ({ page }) => {
+test("navigation: for you and evidence search", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Researcher view" }).click();
+  await page.getByRole("link", { name: "For you" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("For you");
   await expect(page).toHaveURL(/#\/researcher$/);
   await expect(page.locator('nav a[href="#/researcher"]')).toHaveClass(/active/);
   await expect(page.locator(".grid .card").first()).toBeVisible();
@@ -85,6 +87,131 @@ test("empty state: no topics to show", async ({ page }) => {
   );
   await page.goto("/");
   await expect(page.getByText("No topics in this area.")).toBeVisible();
+});
+
+// ---------------------------------------------------------------- the lists on the right (/api/hot, /api/hot/hf-trending)
+// The e2e snapshot has a hot.json with two discussion topics (tests/e2e_fixture.py, hot_list). The Hugging Face
+// list reads huggingface.co through the api; here that one call is answered in the browser instead.
+const HF_TRENDING = { source: "test", fetched_at: "2026-10-04T09:00:00Z", stale: false, articles: [
+  { title: "A trending article", url: "https://huggingface.co/blog/ada/trending", author: "ada", upvotes: 40, upvotes_7d: 12,
+    published_at: "2026-10-03T08:00:00.000Z" },
+  { title: "Another one", url: "https://huggingface.co/blog/org/another", author: "org", upvotes: 7, upvotes_7d: 7,
+    published_at: "2026-10-02T08:00:00.000Z" },
+] };
+
+test("emerging trends: hot discussion topics on the right of the cards", async ({ page, request }) => {
+  const hot = await (await request.get("/api/hot?limit=30")).json();
+  expect(hot.available).toBeTruthy();
+  await page.goto("/");
+  const rail = page.locator("#hot-rail");
+  await expect(rail.getByRole("heading", { name: "Hot right now" })).toBeVisible();
+  await expect(rail.locator("#hot-topics .rail-item")).toHaveCount(hot.topics.length);
+  await expect(rail.locator(".rail-title").first()).toHaveText(hot.topics[0].label);
+  await expect(rail.locator(".rail-rank").first()).toHaveText("01");
+  // at most two lines under a topic, each a link to the story
+  const first = rail.locator(".rail-item").first();
+  await expect(first.locator(".rail-line")).toHaveCount(Math.min(2, hot.topics[0].stories.length + hot.topics[0].articles.length));
+  const story = hot.topics[0].stories[0];
+  await expect(first.getByRole("link", { name: story.title })).toHaveAttribute("href", story.url);
+  await expect(first.locator(".rail-badge")).toContainText(`×${Math.round(hot.topics[0].vs_usual)} 🔥 vs usual`);
+  await expect(page.locator(".grid .card").first()).toBeVisible(); // the forecast cards are beside it
+  await expect(page.locator("#hf-rail")).toHaveCount(0);           // the articles list is on the For you screen
+});
+
+test("emerging trends: an unavailable or empty hot list stays inside its column", async ({ page }) => {
+  await page.route(/\/api\/hot(\?|$)/, (route) => route.fulfill({ status: 503, body: "no hot list" }));
+  await page.goto("/");
+  await expect(page.locator("#hot-error")).toContainText("Hot topics unavailable: 503");
+  await expect(page.locator(".grid .card").first()).toBeVisible(); // the dashboard itself is not affected
+
+  await page.unroute(/\/api\/hot(\?|$)/);
+  await page.route(/\/api\/hot(\?|$)/, (route) => route.fulfill({ json: { available: false, topics: [] } }));
+  await page.reload();
+  await expect(page.locator("#hot-empty")).toBeVisible();
+});
+
+test("for you: Hugging Face trending articles on the right, with the upvotes of the last 7 days", async ({ page }) => {
+  await page.route("**/api/hot/hf-trending**", (route) => route.fulfill({ json: HF_TRENDING }));
+  await page.goto("/#/researcher");
+  const rail = page.locator("#hf-rail");
+  await expect(rail.getByRole("heading", { name: "Hot articles" })).toBeVisible();
+  await expect(rail.locator("#hf-trending .rail-item")).toHaveCount(2);
+  await expect(rail.getByRole("link", { name: "A trending article" })).toHaveAttribute("href", "https://huggingface.co/blog/ada/trending");
+  await expect(rail.locator(".rail-meta").first()).toContainText("ada · ▲12 this week · 2026-10-03");
+  await expect(page.locator("#hot-rail")).toHaveCount(0);
+  await expect(page.locator(".grid .card").first()).toBeVisible();
+});
+
+test("for you: no trending list (huggingface.co not reachable) is an empty state, not an error page", async ({ page }) => {
+  await page.route("**/api/hot/hf-trending**", (route) =>
+    route.fulfill({ json: { source: "test", fetched_at: null, stale: false, articles: [], error: "TimeoutError" } }));
+  await page.goto("/#/researcher");
+  await expect(page.locator("#hf-empty")).toBeVisible();
+  await expect(page.locator(".grid .card").first()).toBeVisible();
+});
+
+// ---------------------------------------------------------------- footer -> "About the data" pages
+test("footer: model, ranking, snapshot and sources open a page with the details in a new tab", async ({ page, request }) => {
+  const trends = await (await request.get("/api/trends?limit=1")).json();
+  await page.goto("/");
+  const footer = page.locator("footer");
+  await expect(footer.locator("a")).toHaveText(["Model", "Ranking", "Snapshot", "Sources", "Data versions", "API docs"]);
+  // the links look like the footer text (grey, not underlined) until the pointer is on them
+  const look = (id) => page.evaluate(
+    `(() => { const s = getComputedStyle(document.querySelector("${id}")); return [s.color, s.textDecorationLine, s.cursor]; })()`);
+  const footerColor = await page.evaluate(`getComputedStyle(document.querySelector("footer span")).color`);
+  expect(await look("#about-model")).toEqual([footerColor, "none", "pointer"]);
+  await page.locator("#about-model").hover();
+  expect((await look("#about-model"))[1]).toBe("underline");
+
+  const [tab] = await Promise.all([page.waitForEvent("popup"), page.locator("#about-snapshot").click()]);
+  await expect(tab.getByRole("heading", { level: 1 })).toHaveText("Snapshot");
+  await expect(tab.locator("#snapshot-id")).toHaveText(trends.snapshot_id);
+  await tab.getByRole("link", { name: "Sources", exact: true }).first().click();   // the pages link to each other
+  await expect(tab.getByRole("heading", { level: 1 })).toHaveText("Sources");
+  await expect(tab.locator("#sources tbody tr")).toHaveCount(Object.keys(trends.platforms).length + 1); // + total
+  await expect(tab.locator("#sources")).toContainText("Hacker News");
+});
+
+test("about pages: model and ranking explain the numbers on the cards", async ({ page, request }) => {
+  const trends = await (await request.get("/api/trends?limit=1")).json();
+  await page.goto("/#/about/model");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Model");
+  await expect(page.locator(".facts")).toContainText(trends.model_version);
+  await page.goto("/#/about/ranking");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ranking");
+  await expect(page.locator(".facts")).toContainText("Likely to grow");
+});
+
+// ---------------------------------------------------------------- light / dark theme
+test.describe("theme", () => {
+  // evaluated in the browser (strings, so the linter does not look for browser globals in this Node file)
+  const theme = (page) => page.evaluate("document.documentElement.dataset.theme");
+  const background = (page) => page.evaluate("getComputedStyle(document.body).backgroundColor");
+
+  test("follows the computer's setting by default", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/");
+    await expect(page.locator("#theme-system")).toHaveAttribute("aria-pressed", "true");
+    expect(await theme(page)).toBe("dark");
+    expect(await background(page)).toBe("rgb(31, 31, 31)"); // #1f1f1f
+    await page.emulateMedia({ colorScheme: "light" });      // the computer switches while the page is open
+    await expect.poll(() => theme(page)).toBe("light");
+    expect(await background(page)).toBe("rgb(255, 255, 255)");
+  });
+
+  test("a manual choice wins over the computer's setting and is remembered", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/");
+    await page.locator("#theme-dark").click();
+    await expect(page.locator("#theme-dark")).toHaveAttribute("aria-pressed", "true");
+    expect(await theme(page)).toBe("dark");
+    await page.reload();
+    expect(await theme(page)).toBe("dark");                 // set before the first paint (index.html)
+    await expect(page.locator("#theme-dark")).toHaveAttribute("aria-pressed", "true");
+    await page.locator("#theme-system").click();            // back to following the computer
+    await expect.poll(() => theme(page)).toBe("light");
+  });
 });
 
 // ---------------------------------------------------------------- explore a term (/api/posts/search)

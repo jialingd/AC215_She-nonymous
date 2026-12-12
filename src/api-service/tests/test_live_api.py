@@ -111,10 +111,19 @@ def test_watchlist_add_and_remove(top_topic):
     assert status == 200 and top_topic not in body["topic_ids"]
 
 
+def test_hot_list_is_served_or_reported_missing():
+    status, body = call("GET", "/api/hot", limit=3)
+    assert status == 200 and isinstance(body["available"], bool), body
+    assert len(body["topics"]) <= 3 and (body["available"] or body["topics"] == [])
+    for t in body["topics"]:
+        assert t["label"] and t["heat"] > 0 and isinstance(t["stories"], list)
+    assert call("GET", "/api/hot", limit=0)[0] == 422
+
+
 def test_openapi_lists_the_public_endpoints():
     status, body = call("GET", "/openapi.json")
     assert status == 200
     paths = body["paths"]
-    for path in ("/health", "/api/trends", "/api/search", "/api/meta"):
+    for path in ("/health", "/api/trends", "/api/search", "/api/meta", "/api/hot", "/api/hot/hf-trending"):
         assert path in paths, path
     assert any(p.startswith("/api/topics/{") for p in paths)

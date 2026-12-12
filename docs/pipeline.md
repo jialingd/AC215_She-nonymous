@@ -43,7 +43,7 @@ One collector module per source in `ingestion/sources/`; each yields records in 
   - `auto`: run every enabled source; a collector that is not written yet, or that fails, is logged and skipped
   - `api`: same, but stop with an error on the first failing source
 - Rows are deduplicated by ID within a snapshot. The days already collected are stored per source in
-  `data/state/{hackernews,arxiv,huggingface}_days.json`, so a nightly run only fetches the day that has just turned 7 days old (MS5; 30 days until MS4), plus the HN engagement refresh of the day that has just turned 30 days old.
+  `data/state/{hackernews,arxiv,huggingface,hf_articles}_days.json`, so a nightly run only fetches the day that has just turned 7 days old (MS5; 30 days until MS4), plus the HN engagement refresh of the day that has just turned 30 days old.
 
 ### 2. preprocessing (`src/data-processor`)
 

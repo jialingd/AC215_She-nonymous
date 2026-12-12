@@ -1,6 +1,6 @@
 """Preprocessing container: raw snapshot -> clean, unified, deduplicated posts table.
 
-Input : data/raw/<snapshot_id>/{hackernews,arxiv,huggingface}.jsonl
+Input : data/raw/<snapshot_id>/{hackernews,arxiv,huggingface,hf_articles}.jsonl
 Output: data/processed/<snapshot_id>/posts.parquet       (this snapshot only)
         data/processed/<snapshot_id>/rejected.parquet    (dropped rows + reason, for auditing)
         data/warehouse/posts.parquet                     (incremental time-indexed store, all snapshots)
@@ -36,6 +36,7 @@ from rp_common import (
 
 from preprocessing.sources import (
     normalize_arxiv,
+    normalize_hf_articles,
     normalize_huggingface,
 )
 
@@ -231,6 +232,7 @@ def main() -> None:
         normalize_hn(read_jsonl(raw_dir / "hackernews.jsonl") + read_jsonl(raw_dir / "hn.jsonl")),
         normalize_arxiv(read_jsonl(raw_dir / "arxiv.jsonl")),
         normalize_huggingface(read_jsonl(raw_dir / "huggingface.jsonl")),
+        normalize_hf_articles(read_jsonl(raw_dir / "hf_articles.jsonl")),
     ]
     frames = [f for f in frames if not f.empty]
     # HN engagement refresh (points / comments of days that just turned 30 days old), applied to the warehouse below

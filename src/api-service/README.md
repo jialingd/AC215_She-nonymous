@@ -18,6 +18,8 @@ picked up automatically. This is the "model deploy" step of our pipeline.
 | POST | `/api/chat` | assistant (chat widget, MS4) | Server-Sent Events from a tool-using agent: `meta`, `tool`, `card`, `text`, `done` |
 | GET | `/api/posts/search?q=…` | Explore a term (MS4) | weekly mention curve of any term over every warehouse post, topics, example posts |
 | GET | `/api/warmup` | monitoring (MS4) | progress of the cold-start warm-up |
+| GET | `/api/hot` | "Hot right now" (Emerging trends) | discussion hot list: top topics of the last 7 days on Hacker News + Hugging Face articles, from `trends/<sid>/hot.json` (a description, not a forecast) |
+| GET | `/api/hot/hf-trending` | "Hot articles" (For you) | Hugging Face's own trending community articles, fetched from huggingface.co and cached for 1 h |
 
 Interactive docs: http://localhost:8000/docs (also proxied by the frontend at `:8080/docs`).
 If the pipeline has not finished yet, data endpoints return `503 No '<stage>' data yet`.
@@ -34,7 +36,7 @@ the latest snapshot, so a request never runs the model.
 | `GET /api/meta` | – | per stage `{snapshot_id, created_at, metrics, code_version}` + `freshness` `{stale, snapshot_age_hours, data_until, warehouse_vs_snapshot, rows}` |
 | `GET /api/trends` | `limit` 1–100 (default 10) | `{"asof", "ranked_by": "lstm", "topics": [{"rank", "topic_id", "label", "keywords", "confidence", "volume_7d", "growth_wow", "sparkline_28d", ...}]}` |
 | `GET /api/topics/{id}` | path `id` (int) | `{"topic", "trend", "daily": [{"day", "posts", "hn", "arxiv", "hf", ...}], "representative_posts", "recent_posts", "related_topics"}`; `404` for an unknown id |
-| `GET /api/topics/{id}/explain` | `k` papers (default 5) | `{"query", "explanation", "llm": "<model>" or null, "llm_error"?: "<type>", "evidence": [{"similarity", "text", "title", "venue", "year", "url", ...}]}` |
+| `GET /api/topics/{id}/explain` | `k` papers (default 5) | `{"query", "explanation", "llm": "<model>" or null, "llm_error"?: "<type>", "evidence_type": "papers" or "topic_posts", "low_similarity"?: <best paper similarity>, "precomputed": bool, "generated_at", "evidence": [{"similarity", "text", "title", "venue", "year", "url", ...}]}` |
 | `GET /api/search` | `q` (≥ 3 chars), `k` 1–20 | `{"query", "results": [same shape as evidence]}`; `422` on bad parameters |
 | `GET /api/watchlist` | – | `{"topic_ids": [...]}` |
 | `POST /api/watchlist/{id}` / `DELETE …/{id}` | path `id` | the updated watchlist (in memory: lost on restart, per instance on Cloud Run). **403 unless `WATCHLIST_WRITE=true`**: the public deployment is read-only, since the set is shared by every visitor; docker-compose sets it for local demos. `/health` reports `watchlist_writable` and the frontend disables the button |
@@ -65,6 +67,8 @@ Example (`/api/search`, shortened):
 | `POST /api/chat` | JSON body `{"messages": [{"role": "user" \| "assistant", "content": "…"}], "context": {"page": "/topic/3", "topic_id": 3}}`: 1–40 messages, the last one from the user, each at most 4000 characters; `context` optional | `text/event-stream`: `meta {llm}` first; `tool {name, args}` when a tool is called; `card {type: post_trend \| topics \| topic \| papers, …}` with a tool result for the UI; `text {delta}` pieces of the answer as Gemini streams them; `done {llm, llm_error?, steps}` last. 422 on an invalid body |
 | `GET /api/posts/search` | `q` 3–200 chars (required), `mode` `hybrid` (default) \| `semantic` \| `lexical`, `min_sim` 0.2–0.95 (default 0.45), `k` 1–50 example posts (default 10) | `{query, mode, min_sim, snapshot_id, semantic_available, matches {total, semantic, lexical, searched}, summary {mentions, peak_week, peak_mentions, recent_vs_prior_share, window_weeks}, partial_last_week, weekly: [{week, mentions, total, share, hn, arxiv, hf}], topics: [{topic_id, label, posts, share_of_matches}], posts: [...]}`. 422 on bad parameters, 503 before the first pipeline run |
 | `GET /api/warmup` | – | warm-up progress: whether it is ready, seconds per step, files downloaded |
+| `GET /api/hot` | `limit` 1–50 (default 10) | `{available, snapshot_id, asof, window_days, n_topics, topics: [{label, heat, hn_stories, hf_articles, vs_usual, stories, articles, further_reading}]}`; a snapshot without `hot.json` answers 200 with `available: false` and no topics |
+| `GET /api/hot/hf-trending` | `limit` 1–20 (default 5) | `{articles: [{title, url, author, upvotes, published_at}], fetched_at, stale}`; if huggingface.co does not answer: the last list with `stale: true`, or an empty list with `error` (never a 5xx). `HF_TRENDING_TTL` (seconds, default 3600) sets the cache time |
 
 How they work: the assistant ([docs/assistant.md](../../docs/assistant.md)) lets Gemini call four read-only
 functions of this api as tools (`get_trends`, `get_topic`, `search_posts`, `search_papers`), at most `CHAT_MAX_STEPS`
@@ -79,6 +83,39 @@ curl -N -X POST $API/api/chat -H 'Content-Type: application/json' \
      -d '{"messages": [{"role": "user", "content": "What is trending this week?"}]}'
 curl -s $API/api/warmup
 ```
+
+### Precomputed explanations (MS5)
+
+Between two pipeline runs a topic's explanation cannot change: the trend numbers, the retrieved papers and so the
+prompt are the same. So `/explain` no longer retrieves and calls Gemini on every click:
+
+| Source of the answer | When | `precomputed` |
+|---|---|---|
+| `explanations/<trends sid>/explanations.json` | the topic is one of the top `explanations.top_n` (50) and the request uses `k` = `explanations.k` (4, what the frontend sends) | `true` |
+| live call, then kept in memory | any other topic or `k`; generated on the first request, reused until the trends or rag snapshot changes (per instance, lost when Cloud Run scales to zero) | `false` |
+
+The file is written by `python -m api.precompute` (`api/precompute.py`, `just precompute-explanations`), to be run
+after `trends` and `rag`: it calls the same function as a live request (`explain_live`) for each top topic, stores
+only real LLM answers (a failed topic is left for the api to try live), writes a manifest with the trends and rag
+snapshots as parents, and pushes the folder to the bucket. It needs the api's Gemini settings and write access to
+the bucket (e.g. as `trainer-sa`; `api-sa` only reads). Without an LLM it writes nothing and exits 0.
+
+The api reads the file of the trends snapshot it is serving (the folder name is the trends snapshot id, there is no
+`LATEST`), ignores it if it was made for another rag snapshot, and looks again at most once a minute while it is
+missing. `generated_at` is the time the answer was produced; the topic page shows the date for precomputed answers.
+
+**Papers or the topic's own posts.** Retrieval always returns its `k` nearest papers, also for a topic the
+knowledge base (NeurIPS / ICML / ICLR) does not cover. If the best paper is below `explanations.min_similarity`
+(0.4), the papers are not used: the explanation is written from the topic's own posts instead (the most upvoted
+Hacker News stories and Hugging Face articles of the last 90 days of data, then the newest papers of the topic),
+the response carries `evidence_type: "topic_posts"`, those posts as `evidence`, and `low_similarity`. The topic
+page then says "based on this topic's own posts". Why: in the first real run (2026-12-02, 50 topics) "wireless /
+channel / csi" got papers about channels in vision models (0.24-0.28) and a fluent answer about the wrong subject,
+and topics such as "trump signs / executive order" or "ai bubble" have no paper at all; on-topic papers started at
+0.41 (median 0.50). HN posts are titles only, so such an answer says what is being discussed, not what the
+comments say.
+
+Not automated yet: the step is not part of the Vertex AI pipeline or the nightly workflow (see TODO.md).
 
 ## Configuration
 

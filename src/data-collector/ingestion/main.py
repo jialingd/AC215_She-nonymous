@@ -8,6 +8,7 @@ Sources (one module each in `ingestion/sources/`, so every teammate owns one fil
                     re-fetches the engagement of days that turned 30 days old -> hackernews_engagement.jsonl
     arxiv           arXiv API: every cs.AI / cs.LG paper, same 7-day lag
     huggingface     Hugging Face Hub: daily papers, same 7-day lag
+    hf_articles     Hugging Face blog posts and community articles (titles + upvotes), same 7-day lag
 
 The record format each collector must yield is documented in its module and in
 src/data-collector/README.md. Modes (INGESTION_MODE or configs/pipeline.yaml):

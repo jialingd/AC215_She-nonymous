@@ -8,7 +8,8 @@ import LoadError from "../components/LoadError.jsx";
 import { pct, reasonText } from "../lib/format.js";
 import { LIST_SCREENS, lastList } from "../lib/session.js";
 
-// /explain waits on retrieval and Gemini, so it is fetched after the page is shown and never blocks it.
+// /explain is fetched after the page is shown and never blocks it: for a topic the pipeline did not precompute it
+// waits on retrieval and Gemini (k=4 must match explanations.k in configs/pipeline.yaml to get the stored answer).
 function Explanation({ id }) {
   const [state, setState] = useState({ loading: true });
   useEffect(() => {
@@ -28,10 +29,15 @@ function Explanation({ id }) {
   }
   const { e } = state;
   const llm = e.llm ? e.llm : e.llm_error ? `unavailable (${e.llm_error})` : "not configured";
+  const fromPosts = e.evidence_type === "topic_posts";
   return (
     <>
       <div className="explain">{e.explanation}</div>
-      <div className="small muted" style={{ margin: "8px 0" }}>retrieval query: “{e.query}” · LLM: {llm}</div>
+      <div className="small muted" style={{ margin: "8px 0" }}>
+        {fromPosts
+          ? "based on this topic’s own posts (the paper knowledge base has no close match)"
+          : `retrieval query: “${e.query}”`} · LLM: {llm}
+        {e.precomputed && e.generated_at ? ` · generated ${e.generated_at.slice(0, 10)}` : ""}</div>
       {e.evidence.map((p, i) => <Post key={i} p={p} />)}
     </>
   );
@@ -43,7 +49,7 @@ function Related({ rows }) {
     const nums = [r.semantic != null ? `sim ${r.semantic.toFixed(2)}` : "", r.correlation != null ? `corr ${r.correlation.toFixed(2)}` : ""]
       .filter(Boolean).join(" · ");
     return (
-      <div key={r.topic_id} style={{ marginBottom: 8 }}>
+      <div key={r.topic_id} className="related">
         <Link to={`/topic/${r.topic_id}`}>{r.label}</Link>
         {nums && <span className="muted small"> {nums}</span>}
         <Chips items={(r.reasons || []).map((k) => reasonText(k, r))} />
@@ -63,15 +69,17 @@ export default function TopicDetail() {
   const back = lastList();
   return (
     <>
-      <Link to={back}>← {LIST_SCREENS[back]}</Link>
+      <Link className="back" to={back}>← {LIST_SCREENS[back]}</Link>
       <h1>{d.topic.label}</h1>
       <Chips items={d.topic.keywords} />
-      <div className="stats">
-        <span>P(grow) <b>{t.confidence != null ? `${Math.round(100 * t.confidence)}%` : "–"}</b></span>
-        <span>7d posts <b>{t.volume_7d ?? "–"}</b></span>
-        <span>WoW <b>{t.growth_wow != null ? pct(t.growth_wow) : "–"}</b></span>
-        <span>{d.topic.size} posts total</span>
-        <span>sources: {Object.entries(d.topic.platforms || {}).map(([k, v]) => `${k} ${v}`).join(", ")}</span>
+      <div className="trend-stats four">
+        <div><div className="num hot">{t.confidence != null ? `${Math.round(100 * t.confidence)}%` : "–"}</div><div className="lbl">Likely to<br />grow</div></div>
+        <div><div className="num">{t.volume_7d ?? "–"}</div><div className="lbl">Posts, 7 d</div></div>
+        <div><div className={`num ${t.growth_wow > 0 ? "up" : "down"}`}>{t.growth_wow != null ? pct(t.growth_wow) : "–"}</div><div className="lbl">Week over week</div></div>
+        <div><div className="num">{d.topic.size}</div><div className="lbl">Posts in total</div></div>
+      </div>
+      <div className="small muted meta-line">
+        sources: {Object.entries(d.topic.platforms || {}).map(([k, v]) => `${k} ${v}`).join(", ")}
       </div>
       <div className="two">
         <div>
