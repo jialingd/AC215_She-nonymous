@@ -1,5 +1,11 @@
 # App mock-up (MS2, updated in MS4)
 
+> **These are the MS2 / MS4 wireframes, kept as the design record.** The app changed in MS5 (2026-12-12): a new
+> look with a dark mode, a "Hot right now" list on the right of the Emerging trends cards and a "Hot articles" list
+> on the right of screen 3, which is now called **For you** (the route is still `#/researcher`); the snapshot id
+> left the top bar, and the line under the title only says "as of <date>" (model, ranking, snapshot and sources
+> are pages behind the footer). The current screens: [app_design.md §1](app_design.md#1-user-interface).
+
 These wireframes refine the MS1 mock-up after building the app against the real pipeline. Every screen below
 is implemented in [`src/frontend-app/`](../src/frontend-app/README.md) and calls the FastAPI backend in
 [`src/api-service/`](../src/api-service/README.md). Screenshots of the running app are linked under each wireframe. Sections 1–4 were designed in MS2;
@@ -62,6 +68,8 @@ Screenshot: [02_app_topic_detail_growth_curve_why_rising.png](evidence/screensho
 API: `GET /api/topics/{id}`, `GET /api/topics/{id}/explain`
 
 ## 3. Researcher view
+
+*Since 2026-12-12 this screen is called "For you" in the app; the wireframe below is the MS2 design.*
 
 ```text
 +-----------------------------------------------------------------------------------+

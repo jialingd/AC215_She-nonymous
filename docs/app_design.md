@@ -1,7 +1,9 @@
-# ResearchPulse: application design document (MS4)
+# ResearchPulse: application design document (MS4, updated for MS5)
 
 This is the MS4 design document: the user interface, the architecture, how data and requests move through the
-system, the API contract and the code organization. It is the short version that ties the pieces together; the
+system, the API contract and the code organization. The user-interface part (§1) and the API contract (§6) were
+updated on 2026-12-12 for the MS5 app: a new look with a dark mode, two "hot" lists next to the cards, "About the
+data" pages behind the footer, and the Researcher view renamed **For you**. It is the short version that ties the pieces together; the
 detailed diagrams and the GCP production setup are in [architecture.md](architecture.md), the MS1 / MS2
 wireframes in [mockup.md](mockup.md), the assistant in [assistant.md](assistant.md), post search in
 [post_search.md](post_search.md) and cold starts in [cold_start.md](cold_start.md).
@@ -20,9 +22,9 @@ the data each element comes from, are in **[mockup.md](mockup.md)**:
 
 | Screen | Route | Wireframe | Purpose |
 |---|---|---|---|
-| Emerging trends (dashboard) | `#/` | [mockup.md §1](mockup.md#1-emerging-trends-dashboard) | ranked topic cards: label, P(grow) from the LSTM, 7-day volume, week-over-week growth, 28-day sparkline, research-area filter |
+| Emerging trends (dashboard) | `#/` | [mockup.md §1](mockup.md#1-emerging-trends-dashboard) | ranked topic cards: label, "Likely to grow" (P(grow) from the LSTM), 7-day volume, week-over-week growth, 28-day sparkline, research-area filter; on the right the **Hot right now** list (MS5) |
 | Topic detail | `#/topic/:id` | [mockup.md §2](mockup.md#2-topic-detail) | growth curve by source, "why is it rising?" (retrieved papers + Gemini, with citations), representative posts, related topics |
-| Researcher view | `#/researcher` | [mockup.md §3](mockup.md#3-researcher-view) | the same ranking re-weighted for a persona, watchlist |
+| For you (called "Researcher view" until 2026-12-12; the route kept its name) | `#/researcher` | [mockup.md §3](mockup.md#3-researcher-view) | the same ranking re-weighted for a persona, watchlist; on the right the **Hot articles** list (MS5) |
 | Search evidence | `#/search` | [mockup.md §4](mockup.md#4-search-evidence) | search the NeurIPS / ICML / ICLR paper knowledge base |
 
 MS4 adds two screens. Their wireframes:
@@ -31,7 +33,7 @@ MS4 adds two screens. Their wireframes:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ ResearchPulse   Emerging trends  Explore a term  Researcher view  Search  …  │
+│ ResearchPulse   Emerging trends  Explore a term  For you  Search  …          │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ Explore a term                                                               │
 │ [ VLM                                   ] [Search]   try: decision models ·… │
@@ -66,6 +68,43 @@ MS4 adds two screens. Their wireframes:
                                                                          (●) ← button, bottom right
 ```
 
+MS5 changes the two list screens and adds the "About the data" pages. Both list screens are wider (1400 px of
+content, the other screens keep 1068 px) and have a tall list on the right of the cards:
+
+**Emerging trends with "Hot right now" (`#/`), and For you with "Hot articles" (`#/researcher`)**
+
+```
+┌───────────────────────────────────────────────────────────────────────────────────────────────┐
+│ ResearchPulse   Emerging trends  Explore a term  For you  Search evidence   System Light Dark │
+├───────────────────────────────────────────────────────────────────────────────────────────────┤
+│ Emerging trends                                                │ Hot right now                │
+│ Topics most likely to grow next week          as of 2026-11-24 │ Most discussed on Hacker     │
+│ Research area (all ▾)                                          │ News, 7 days up to 2026-11-24│
+│ ┌────────────────────────────────────────────────────────────┐ │ 01 ipo / anthropic           │
+│ │ 01  small vision language models       ▁▂▃▅▇   72%    41   │ │    25 HN stories ×4 🔥 vs usual│
+│ │     vlm · edge · phone …              Likely  Posts  +38%  │ │    ▲1147 Anthropic's Nasdaq… │
+│ │                                       to grow  7 d   WoW   │ │    ▲435  Anthropic breaks b… │
+│ └────────────────────────────────────────────────────────────┘ │ 02 agents / agent            │
+│ ┌ 02 … ──────────────────────────────────────────────────────┐ │    …            (up to 30)   │
+└───────────────────────────────────────────────────────────────────────────────────────────────┘
+  ResearchPulse · Model · Ranking · Snapshot · Sources · Data versions · API docs      ← footer
+```
+
+- **Cards** are the forecast: the "Likely to grow" number is orange, week over week is green when positive.
+- **Hot right now** describes the present, it is not a forecast: up to 30 topics that Hacker News (and Hugging Face
+  articles, once they are in the warehouse) discussed in the last 7 days of data, each with at least 3 stories and 2
+  of them shown; "×N 🔥 vs usual" marks a topic at 3 or more times its usual weekly heat. Computed by the trends
+  stage (`trends/hot.py` → `trends/<sid>/hot.json` → `GET /api/hot`).
+- **Hot articles** on the For you screen is Hugging Face's own trending list of community articles (20, in
+  Hugging Face's order, with the upvotes of the last 7 days), fetched by the api at most once an hour
+  (`GET /api/hot/hf-trending`).
+- **Footer → About the data** (`#/about/model`, `/ranking`, `/snapshot`, `/sources`): four pages, opened in a new
+  tab, that say in plain words which model made the forecast, how the list is ordered, what a snapshot is and which
+  posts it was built from. They replace the technical line that used to stand under the page title; only
+  "as of <date>" stays there.
+- **Light and dark:** the app follows the computer's setting; the switch at the top right (System / Light / Dark)
+  overrides it and is remembered in the browser.
+
 ### 1.2 Primary user flows
 
 | Flow | Steps (screen → action) | API calls |
@@ -73,10 +112,12 @@ MS4 adds two screens. Their wireframes:
 | **A. Find a rising topic and see why** (main flow) | dashboard → filter by research area → open a topic card → read the growth curve → "why is it rising?" loads below → back to the dashboard | `GET /api/trends?limit=50`, `GET /api/topics/{id}`, `GET /api/topics/{id}/explain` |
 | **B. Explore any term** | Explore → type a term or click an example → weekly curve and example posts → open one of the topics the posts belong to | `GET /api/posts/search?q=…`, `GET /api/topics/{id}` |
 | **C. Ask the assistant** | any page → open the assistant → ask or click a suggestion → watch the tool status and the streamed answer → click a card (topic link or "Open in Explore") | `POST /api/chat` (SSE), which calls the four tools in §6 |
-| **D. Follow topics as a researcher** | Researcher view → pick a persona → re-ranked list → add to watchlist | `GET /api/trends`, `GET/POST/DELETE /api/watchlist` |
+| **D. Follow topics as a researcher** | For you → pick a persona → re-ranked list → add to watchlist | `GET /api/trends`, `GET/POST/DELETE /api/watchlist` |
 | **E. Check the evidence** | Search evidence → query the paper base → papers with venue, year, similarity | `GET /api/search?q=…` |
+| **F. See what is discussed right now** (MS5) | dashboard → "Hot right now" on the right → open a story on Hacker News; For you → "Hot articles" → open an article on Hugging Face | `GET /api/hot?limit=30`, `GET /api/hot/hf-trending?limit=20` |
+| **G. Check where the numbers come from** (MS5) | footer → Model / Ranking / Snapshot / Sources → a page in a new tab | `GET /api/trends?limit=1`, `GET /api/meta` |
 
-Each flow is covered by a Playwright end-to-end test in `src/frontend-app/e2e/app.spec.mjs` (16 tests).
+Each flow is covered by a Playwright end-to-end test in `src/frontend-app/e2e/app.spec.mjs` (24 tests; 16 in MS4).
 
 ### 1.3 Usability states
 
@@ -85,11 +126,15 @@ Each flow is covered by a Playwright end-to-end test in `src/frontend-app/e2e/ap
 | Loading | a placeholder ("Loading…", "Retrieving evidence…", "Searching posts…", a typing indicator in the assistant); after 4–5 s the app adds "Waking up the server – the first request after a quiet period can take up to a minute" | every screen |
 | Error | `Could not load data: <status>`; on the topic page only the failed part shows "explanation unavailable", the rest stays usable; the assistant shows the error with a Retry button | every screen |
 | Empty | "No topics in this area.", "No posts mention “…”.", a note when the paper base is empty | dashboard, Explore, evidence |
+| A list on the right is missing | each list loads on its own: "No hot list for this data snapshot yet." (a snapshot made before the hot list), "Hugging Face trending articles are not available right now." (huggingface.co not reachable), or its own error line; the cards beside it stay usable | dashboard, For you |
 | No LLM | answers come from templates and are labelled "basic mode (no LLM)" | explanation, assistant |
 
-Layout: desktop browsers are the target; the pages use a responsive grid, so they also work on a narrow window.
+Layout: desktop browsers are the target; the pages use a responsive grid, so they also work on a narrow window
+(the list on the right moves below the cards).
 
 ### 1.4 Screenshots of the running app (MS4)
+
+These show the app as it looked in MS4; the current look is in [§1.5](#15-screenshots-of-the-app-after-2026-12-12-ms5).
 
 Screenshots 1–4 were taken on 2026-11-30 from the deployed app on Cloud Run (researchpulse-frontend). Screenshots 5–6 were taken on 2026-12-01 from a **local run** (`just run` on a fresh clone: frontend on `http://localhost:8080`, api on `http://localhost:8000`), so they show the frontend and the api interacting end to end in the local environment. All files are in [`evidence/screenshots/`](evidence/screenshots/):
 
@@ -125,6 +170,37 @@ Screenshots 1–4 were taken on 2026-11-30 from the deployed app on Cloud Run (r
 **Local run (localhost:8080): assistant, the streamed answer with a cited paper**
 
 ![Assistant answer with citation](evidence/screenshots/ms4_06_assistant_answer_cited.png)
+
+### 1.5 Screenshots of the app after 2026-12-12 (MS5)
+
+Taken on 2026-12-12 from a **local run on real data**: the api and the built frontend of this repository, serving
+the pipeline snapshot `20261201T033143Z-8e337e` (data as of 2026-11-24; the explanations were written by Gemini in
+the precompute run of 2026-12-03). Nothing in them is mocked. The "Hot articles" list of the For you screen is not
+shown: it is fetched from huggingface.co at request time, which the machine that took the screenshots cannot reach.
+
+| Shows | File |
+|---|---|
+| Emerging trends: the ranked cards ("Likely to grow" in orange, week over week in green when positive) and "Hot right now" on the right | [`ms5_app_01_emerging_trends_hot_right_now.png`](evidence/screenshots/ms5_app_01_emerging_trends_hot_right_now.png) |
+| The same screen in dark mode | [`ms5_app_02_emerging_trends_dark.png`](evidence/screenshots/ms5_app_02_emerging_trends_dark.png) |
+| Topic detail: growth curve, "why is it rising?" (precomputed, with the cited papers), related topics | [`ms5_app_03_topic_explanation.png`](evidence/screenshots/ms5_app_03_topic_explanation.png) |
+| About the data → Model (from the footer) | [`ms5_app_04_about_model.png`](evidence/screenshots/ms5_app_04_about_model.png) |
+| About the data → Sources, dark mode | [`ms5_app_05_about_sources_dark.png`](evidence/screenshots/ms5_app_05_about_sources_dark.png) |
+
+**Emerging trends with "Hot right now"**
+
+![Emerging trends with the Hot right now list](evidence/screenshots/ms5_app_01_emerging_trends_hot_right_now.png)
+
+**Dark mode**
+
+![Emerging trends in dark mode](evidence/screenshots/ms5_app_02_emerging_trends_dark.png)
+
+**Topic detail with the precomputed explanation**
+
+![Topic detail with the explanation and cited papers](evidence/screenshots/ms5_app_03_topic_explanation.png)
+
+**About the data: Model**
+
+![About the data: Model](evidence/screenshots/ms5_app_04_about_model.png)
 
 ## 2. Solution architecture
 
@@ -221,7 +297,7 @@ flowchart LR
 | ingestion | HN Algolia, arXiv API, Hugging Face API; `state/` (days already collected) | `raw/<sid>/{hackernews,arxiv,huggingface,hf_articles}.jsonl` | nightly (Cloud Scheduler → Workflows → Cloud Run Job) |
 | preprocessing | `raw/LATEST` | `processed/<sid>/posts.parquet`, cumulative `warehouse/posts.parquet`, `rejected.parquet` with reasons | nightly, right after ingestion |
 | topic_model | warehouse | `topics/<sid>/` topic per post, keywords, post embeddings | on demand (Vertex AI or `just pipeline`) |
-| trends | warehouse + topics | `trends/<sid>/trends.json` (LSTM P(grow) per topic), `topic_daily.parquet`, `backtest.json`, `lstm.npz` | on demand, after topic_model |
+| trends | warehouse + topics | `trends/<sid>/trends.json` (LSTM P(grow) per topic), `topic_daily.parquet`, `backtest.json`, `lstm.npz`, `hot.json` (the "Hot right now" list, MS5) | on demand, after topic_model |
 | rag | paper files in `data/kb/raw/` | Chroma collection + `rag/<sid>/chroma/` | when the papers or the rag code change |
 | api | `LATEST` of every stage, checked at most once a minute | REST + SSE responses | per request |
 | frontend | `/api/*` | the screens in §1 | per page |
@@ -309,6 +385,8 @@ All endpoints return JSON except `/api/chat`, which streams Server-Sent Events. 
 | GET | `/api/posts/search` (MS4) | `q` 3–200 chars, `mode` hybrid / semantic / lexical, `min_sim` 0.2–0.95 (0.45), `k` 1–50 | `{query, semantic_available, matches, summary {mentions, peak_week, recent_vs_prior_share}, weekly: [{week, mentions, total, share, hn, arxiv, hf}], topics, posts}` | 422; 503 |
 | POST | `/api/chat` (MS4) | body `{messages: [{role, content ≤ 4000 chars}] (1–40, last one from the user), context?: {page, topic_id}}` | SSE events: `meta {llm}`, `tool {name, args}`, `card {type: post_trend / topics / topic / papers, …}`, `text {delta}`, `done {llm, llm_error?, steps}` | 422 invalid body; 503 |
 | GET | `/api/warmup` (MS4) | – | warm-up progress: ready flag, seconds per step, files downloaded | – |
+| GET | `/api/hot` (MS5) | `limit` 1–50 (default 10) | `{available, snapshot_id, asof, window_days, topics: [{hot_topic_id, label, heat, hn_stories, hf_articles, vs_usual, stories: [{title, url, score, created_at}], articles, further_reading}]}` | a snapshot without `hot.json` answers 200 with `available: false` and no topics |
+| GET | `/api/hot/hf-trending` (MS5) | `limit` 1–20 (default 5) | `{source, fetched_at, stale, articles: [{title, url, author, upvotes, upvotes_7d, published_at}], error?}`: Hugging Face's own trending list, cached for an hour | never 5xx: an empty list with `error` when huggingface.co cannot be reached |
 | GET | `/api/watchlist` | – | `{topic_ids}` | – |
 | POST / DELETE | `/api/watchlist/{id}` | path `id` | the updated watchlist | 403 unless `WATCHLIST_WRITE=true` |
 

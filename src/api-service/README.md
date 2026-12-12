@@ -14,7 +14,7 @@ picked up automatically. This is the "model deploy" step of our pipeline.
 | GET | `/api/topics/{topic_id}` | screen 2, topic detail | daily growth by source (`hn`, `arxiv`, `hf`), representative posts, papers, communities, related topics |
 | GET | `/api/topics/{topic_id}/explain?k=5` | screen 2, *why is it rising* | papers retrieved from the knowledge base (NeurIPS / ICML / ICLR) for the topic's keywords + explanation (Gemini if `GOOGLE_CLOUD_PROJECT` (Vertex AI, ADC) or `GEMINI_API_KEY`, otherwise a template; on an LLM error the template with `llm_error`); empty evidence and a note while `data/kb/raw/` has no papers |
 | GET | `/api/search?q=…&k=5` | search page | paper retrieval from ChromaDB (empty list while the knowledge base is empty) |
-| GET / POST / DELETE | `/api/watchlist[/{topic_id}]` | screen 3, researcher view | watchlist (in memory; writes need `WATCHLIST_WRITE=true`, off on the public deployment) |
+| GET / POST / DELETE | `/api/watchlist[/{topic_id}]` | screen 3, For you (the former researcher view) | watchlist (in memory; writes need `WATCHLIST_WRITE=true`, off on the public deployment) |
 | POST | `/api/chat` | assistant (chat widget, MS4) | Server-Sent Events from a tool-using agent: `meta`, `tool`, `card`, `text`, `done` |
 | GET | `/api/posts/search?q=…` | Explore a term (MS4) | weekly mention curve of any term over every warehouse post, topics, example posts |
 | GET | `/api/warmup` | monitoring (MS4) | progress of the cold-start warm-up |
