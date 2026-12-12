@@ -6,6 +6,7 @@ import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { get } from "./api.js";
 import ChatWidget from "./chat/ChatWidget.jsx";
 import { LIST_SCREENS, lastList, save } from "./lib/session.js";
+import { THEME_CHOICES, useTheme } from "./lib/theme.js";
 import Dashboard from "./pages/Dashboard.jsx";
 import Explore from "./pages/Explore.jsx";
 import Researcher from "./pages/Researcher.jsx";
@@ -19,9 +20,27 @@ const NAV = [
   { to: "/search", label: "Search evidence" },
 ];
 
+// The screens without a list on the right keep the narrower text column.
+const NARROW = ["/explore", "/search", "/topic"];
+
+// System (follow the computer's light / dark setting, the default) / Light / Dark; kept in this browser.
+function ThemeSwitch() {
+  const [choice, setChoice] = useTheme();
+  return (
+    <div className="theme-switch" role="group" aria-label="Color theme">
+      {THEME_CHOICES.map((c) => (
+        <button key={c} type="button" id={`theme-${c}`} aria-pressed={choice === c} onClick={() => setChoice(c)}>
+          {c}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function App() {
   const { pathname } = useLocation();
   const [snapshot, setSnapshot] = useState(null);
+  const wide = !NARROW.some((p) => pathname.startsWith(p));
 
   if (pathname in LIST_SCREENS) save("lastList", pathname);
   // a topic page highlights the tab it was opened from, not always the dashboard
@@ -43,9 +62,10 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <span id="dataver" className="muted small">{snapshot ? `data snapshot ${snapshot}` : ""}</span>
+        <span id="dataver" className="muted">{snapshot ? `data snapshot ${snapshot}` : ""}</span>
+        <ThemeSwitch />
       </header>
-      <main id="app">
+      <main id="app" className={wide ? "wide" : undefined}>
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/topic/:id" element={<TopicDetail />} />
@@ -56,7 +76,7 @@ export default function App() {
         </Routes>
       </main>
       <footer className="muted small">
-        ResearchPulse MS4 · data from the latest pipeline snapshot ·{" "}
+        ResearchPulse · data from the latest pipeline snapshot ·{" "}
         <a href="/api/meta" target="_blank" rel="noreferrer">data versions</a> ·{" "}
         <a href="/docs" target="_blank" rel="noreferrer">API docs</a>
       </footer>

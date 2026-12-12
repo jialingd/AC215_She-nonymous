@@ -6,15 +6,22 @@ FastAPI service, so the browser talks to one origin and the api needs no CORS (`
 
 | Route | Screen | API calls |
 |---|---|---|
-| `#/` | Emerging trends: ranked topic cards, research-area filter; above them the **"Hot right now" panel** (`components/HotPanel.jsx`): tab 1 = top 10 discussion topics of the last 7 days (Hacker News + Hugging Face articles), tab 2 = Hugging Face's trending articles (loaded when the tab is opened) | `/api/trends?limit=50`, `/api/hot`, `/api/hot/hf-trending` |
+| `#/` | Emerging trends: ranked topic cards (rank, 28-day curve, *likely to grow*, posts in 7 days, week over week), research-area filter; on their right **"Hot right now"** (`components/HotRail.jsx`): the discussion topics of the last 7 days on Hacker News + Hugging Face articles, up to 30, two stories each | `/api/trends?limit=50`, `/api/hot?limit=30` |
 | `#/topic/:id` | Topic detail: growth curve, "why is it rising?" (RAG + Gemini), posts, related topics | `/api/topics/{id}`, `/api/topics/{id}/explain` |
 | `#/explore?q=…` | **Explore a term (MS4)**: any phrase → weekly mention curve over every warehouse post, example posts, which topics the matches sit in | `/api/posts/search` |
-| `#/researcher` | Persona re-ranking + watchlist | `/api/trends`, `/api/watchlist`, `/health` |
+| `#/researcher` | Persona re-ranking + watchlist; on the right **"Hot articles"**: Hugging Face's 20 trending community articles with the upvotes of the last 7 days | `/api/trends`, `/api/watchlist`, `/health`, `/api/hot/hf-trending?limit=20` |
 | `#/search` | Evidence search in the conference-paper knowledge base | `/api/search` |
 
 On every page, the round button in the bottom-right corner opens the **assistant** (MS4): a chat that answers with
 the trend data and the paper base and shows charts / topic links / papers as cards (`POST /api/chat`, streamed;
 see `docs/assistant.md`).
+
+**Look and themes.** White page, ink-black type, 3px rules instead of boxed cards; Source Serif 4 for headlines and
+numbers, Inter for text (Google Fonts, linked in `index.html`; Georgia / the system font without network). All colours
+are CSS variables in `src/styles.css`; `html[data-theme="dark"]` redefines them (background `#1f1f1f`). The theme
+follows the computer's light / dark setting; the **System / Light / Dark** switch in the header overrides it and is
+remembered in the browser (`src/lib/theme.js`, localStorage `rp-theme`; `index.html` applies it before the first
+paint). The two list screens use up to 1400 px, the other screens keep the narrower text column.
 
 Every screen has a loading state (after 4 s it explains that the server may be waking up), an error state (`Could not load data: <status>`) and an empty state.
 
@@ -28,6 +35,7 @@ src/App.jsx             header / nav (defined once), routes, footer
 src/api.js              get() / qs() / useApi(): every backend call
 src/lib/format.js       pure helpers (formatting, binning, area filter, trend sentence) + format.test.js, chat.test.js (Vitest)
 src/lib/session.js      sessionStorage helpers (filter, persona, last query, back link)
+src/lib/theme.js        light / dark: the visitor's choice or the computer's setting + theme.test.js
 src/components/         TrendCard, Charts (SVG sparkline + growth bars), PostTrendChart (Recharts), Common, LoadError
 src/pages/              Dashboard, TopicDetail, Explore, Researcher, SearchEvidence
 src/chat/               ChatWidget (button + panel), useChat (conversation + streaming), ChatCards

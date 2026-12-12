@@ -49,7 +49,7 @@ function Related({ rows }) {
     const nums = [r.semantic != null ? `sim ${r.semantic.toFixed(2)}` : "", r.correlation != null ? `corr ${r.correlation.toFixed(2)}` : ""]
       .filter(Boolean).join(" · ");
     return (
-      <div key={r.topic_id} style={{ marginBottom: 8 }}>
+      <div key={r.topic_id} className="related">
         <Link to={`/topic/${r.topic_id}`}>{r.label}</Link>
         {nums && <span className="muted small"> {nums}</span>}
         <Chips items={(r.reasons || []).map((k) => reasonText(k, r))} />
@@ -69,15 +69,17 @@ export default function TopicDetail() {
   const back = lastList();
   return (
     <>
-      <Link to={back}>← {LIST_SCREENS[back]}</Link>
+      <Link className="back" to={back}>← {LIST_SCREENS[back]}</Link>
       <h1>{d.topic.label}</h1>
       <Chips items={d.topic.keywords} />
-      <div className="stats">
-        <span>P(grow) <b>{t.confidence != null ? `${Math.round(100 * t.confidence)}%` : "–"}</b></span>
-        <span>7d posts <b>{t.volume_7d ?? "–"}</b></span>
-        <span>WoW <b>{t.growth_wow != null ? pct(t.growth_wow) : "–"}</b></span>
-        <span>{d.topic.size} posts total</span>
-        <span>sources: {Object.entries(d.topic.platforms || {}).map(([k, v]) => `${k} ${v}`).join(", ")}</span>
+      <div className="trend-stats four">
+        <div><div className="num hot">{t.confidence != null ? `${Math.round(100 * t.confidence)}%` : "–"}</div><div className="lbl">Likely to<br />grow</div></div>
+        <div><div className="num">{t.volume_7d ?? "–"}</div><div className="lbl">Posts, 7 d</div></div>
+        <div><div className={`num ${t.growth_wow > 0 ? "up" : "down"}`}>{t.growth_wow != null ? pct(t.growth_wow) : "–"}</div><div className="lbl">Week over week</div></div>
+        <div><div className="num">{d.topic.size}</div><div className="lbl">Posts in total</div></div>
+      </div>
+      <div className="small muted meta-line">
+        sources: {Object.entries(d.topic.platforms || {}).map(([k, v]) => `${k} ${v}`).join(", ")}
       </div>
       <div className="two">
         <div>

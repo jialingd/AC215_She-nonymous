@@ -1,4 +1,4 @@
-"""Discussion hot list endpoints (the two tabs of the "Hot right now" panel on the dashboard).
+"""Discussion hot list endpoints (the lists on the right of the two list screens, components/HotRail.jsx).
 
     GET /api/hot              hot topics of the last 7 days: trends/<sid>/hot.json, written by the trends stage
                               (trends/hot.py: HN + Hugging Face articles, clustered on their own, ranked by heat)
@@ -9,14 +9,14 @@ Both describe what is being discussed now; neither is a prediction (that is /api
 
 /api/hot is batch data like every other pipeline output: read once per trends snapshot. A snapshot made before
 the hot list existed has no hot.json; the endpoint then answers 200 with `available: false` and an empty list, so
-the panel shows its empty state instead of an error.
+the list shows its empty state instead of an error.
 
 /api/hot/hf-trending is the one place where the api reads an external site at request time. The ranking is
 Hugging Face's, not ours, and changes during the day, so it is not a pipeline output. To keep the page fast and
 polite to the site: one request to GET https://huggingface.co/api/blog per HF_TRENDING_TTL seconds (default 1 h)
 per instance, 6 s timeout; if the request fails the previous list is served with `stale: true`, or an empty list
 with `error` when there is none yet. The endpoint is public and undocumented (response shape checked 2026-11-30:
-`communityBlogPosts` = the trending community articles); if it changes, the tab shows its empty state.
+`communityBlogPosts` = the trending community articles); if it changes, the list shows its empty state.
 
 The module imports api.main lazily (inside functions): main.py includes this router at its end, and the tests
 replace api.main.DATA_ROOT, which must be read at call time.

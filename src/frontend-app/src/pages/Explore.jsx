@@ -89,7 +89,7 @@ export default function Explore() {
   return (
     <>
       <h1>Explore a term</h1>
-      <div className="muted">How often do Hacker News, arXiv and Hugging Face posts mention it, week by week? Works for
+      <div className="sub">How often do Hacker News, arXiv and Hugging Face posts mention it, week by week? Works for
         any term, also ones the topic model did not turn into a topic.</div>
       <form className="filters" onSubmit={(e) => { e.preventDefault(); if (!tooShort) update({ q: input.trim() }); }}>
         <input id="pq" type="text" className="grow" placeholder="e.g. decision models" value={input}

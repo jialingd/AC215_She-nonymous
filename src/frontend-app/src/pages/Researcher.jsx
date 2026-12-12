@@ -1,7 +1,9 @@
-// Screen 3: researcher view - the same topics re-ranked for a persona, plus a watchlist (stored in the api).
+// Screen 3: researcher view - the same topics re-ranked for a persona, plus a watchlist (stored in the api), and on
+// its right "Hot articles": Hugging Face's trending community articles (/api/hot/hf-trending).
 import { useEffect, useState } from "react";
 import { get, useApi } from "../api.js";
 import { Loading } from "../components/Common.jsx";
+import { HotArticlesRail } from "../components/HotRail.jsx";
 import LoadError from "../components/LoadError.jsx";
 import TrendCard from "../components/TrendCard.jsx";
 import { AREAS, inArea } from "../lib/format.js";
@@ -36,20 +38,25 @@ export default function Researcher() {
   return (
     <>
       <h1>Researcher view</h1>
-      <div className="muted">Re-ranks the same topics for a research persona and keeps a watchlist (stored in the API).</div>
-      <div className="filters">
-        <label>
-          Persona{" "}
-          <select id="persona" value={persona} onChange={(e) => { setPersona(e.target.value); save("persona", e.target.value); }}>
-            {Object.keys(AREAS).filter((a) => a !== "all").map((a) => <option key={a}>{a}</option>)}
-          </select>
-        </label>
-        <span className="muted small">
-          Watchlist: {watchIds.size} topic(s){writable ? "" : " · read-only on this deployment"}
-        </span>
-      </div>
-      <div className="grid">
-        {ranked.map((t) => <TrendCard key={t.topic_id} t={t} watch={{ ids: watchIds, writable, toggle }} />)}
+      <p className="sub meta-line">Re-ranks the same topics for a research persona and keeps a watchlist.</p>
+      <div className="with-rail">
+        <section>
+          <div className="filters">
+            <label>
+              Persona{" "}
+              <select id="persona" value={persona} onChange={(e) => { setPersona(e.target.value); save("persona", e.target.value); }}>
+                {Object.keys(AREAS).filter((a) => a !== "all").map((a) => <option key={a}>{a}</option>)}
+              </select>
+            </label>
+            <span className="muted small">
+              Watchlist: {watchIds.size} topic(s){writable ? "" : " · read-only on this deployment"}
+            </span>
+          </div>
+          <div className="grid">
+            {ranked.map((t) => <TrendCard key={t.topic_id} t={t} watch={{ ids: watchIds, writable, toggle }} />)}
+          </div>
+        </section>
+        <HotArticlesRail />
       </div>
     </>
   );

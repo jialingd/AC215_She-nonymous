@@ -24,7 +24,7 @@ function TopicsCard({ c }) {
         <div key={t.topic_id} className="small">
           <span className="rank">#{t.rank}</span>
           <Link to={`/topic/${t.topic_id}`}>{t.label || `topic ${t.topic_id}`}</Link>
-          <span className="muted"> · P(grow) {conf(t.p_grow)}</span>
+          <span className="muted"> · {conf(t.p_grow)} likely to grow</span>
         </div>
       ))}
     </div>
@@ -36,7 +36,7 @@ function TopicCard({ c }) {
     <div className="chat-card" data-testid="chat-card-topic">
       <Link to={`/topic/${c.topic_id}`}><b>{c.label}</b></Link>
       <div className="small muted">
-        P(grow) {conf(c.p_grow)} · 7d posts {c.volume_7d ?? "–"} · WoW {c.growth_wow == null ? "–" : pct(c.growth_wow)}
+        {conf(c.p_grow)} likely to grow · 7d posts {c.volume_7d ?? "–"} · week over week {c.growth_wow == null ? "–" : pct(c.growth_wow)}
       </div>
     </div>
   );

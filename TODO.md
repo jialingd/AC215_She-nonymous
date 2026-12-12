@@ -194,15 +194,16 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
       in the warehouse and get a topic, but trends does not count them yet. Still open:
   - [~] **Discussion ranking = a hot list, not a prediction** (decided 2026-12-01; built 2026-12-11, Bernice):
         `trends/hot.py` writes `trends/<sid>/hot.json` in the trends stage (k-means on the MiniLM embeddings of HN +
-        `hf_article` posts, top 10 by 7-day heat, Hugging Face weight 2, burst limit, further reading at cosine
+        `hf_article` posts, up to 30 topics with >= 3 stories by 7-day heat, Hugging Face weight 2, burst limit, further reading at cosine
         >= 0.7; settings: `pipeline.yaml` -> `trends.hot`), `GET /api/hot` + `GET /api/hot/hf-trending` (`api/hot.py`),
-        "Hot right now" panel on the dashboard (`HotPanel.jsx`). Run on the 2026-12-01 snapshot: 10 topics from
+        "Hot right now" on the right of the Emerging trends cards and "Hot articles" (Hugging Face trending, 20) on the
+        right of the Researcher view (`HotRail.jsx`, 2026-12-12). Run on the 2026-12-01 snapshot: 28 topics from
         51,334 HN stories in 12 s. Still open:
     - [ ] the hot list uses the 7-day-lagged warehouse ("as of" = today - 7): feed it the last days from a fresher
           nightly fetch (build_hot() already takes plain frames + fitted centroids).
     - [ ] no `hf_article` rows in the warehouse until the nightly job runs the `hf_articles` collector (first run
           pages through the whole history, ~280 requests); until then the list is Hacker News only.
-    - [ ] snapshots made before this change have no `hot.json`: the panel shows its empty state until the next
+    - [ ] snapshots made before this change have no `hot.json`: the list shows its empty state until the next
           retrain; `just demo` (bundled snapshot) too.
     - [ ] k-means puts every post in a cluster, so some topics are mixed and labels are c-TF-IDF terms.
         Original plan, for reference: (1) a separate topic model

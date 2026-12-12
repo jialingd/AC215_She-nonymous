@@ -24,6 +24,10 @@ HEAT of a topic in the window (the `window_days` days ending at the as-of day):
     `max_per_author_day_topic` (2) per day and topic count, the most upvoted ones. Main-section articles (hf/blog)
     and organisations with a paid plan (hf/org) are exempt.
 
+LISTED are the `top_n` (30) hottest topics that have at least `min_items` (3) counted posts in the window (notable HN
+stories + Hugging Face articles): a single viral story is a post, not a topic. On the 2026-12-01 snapshot 141 topics
+had some heat in the week, but only 28 had 3 or more stories, 52 had 2 or more, and 89 had exactly one.
+
 FURTHER READING of a hot topic: Hugging Face articles of the last `reading_days` days whose embedding has a cosine
 of at least `reading_min_similarity` (0.7) with the topic centroid. Below that nothing is shown: a generic article
 is "somewhat similar" (0.5-0.65) to every topic.
@@ -45,13 +49,14 @@ HOT_VERSION = "hot-v1"
 DISCUSSION_PLATFORMS = ("hn", "hf_article")
 DEFAULTS = {
     "enabled": True,
-    "top_n": 10,                       # topics in hot.json
+    "top_n": 30,                       # topics in hot.json (the list beside the trend cards shows all of them)
+    "min_items": 3,                    # counted posts (notable HN stories + HF articles) a topic needs in the window
     "window_days": 7,
     "n_topics": 300,                   # k-means clusters (capped at docs / min_docs_per_topic)
     "min_docs_per_topic": 20,
     "hf_weight": 2.0,
     "max_per_author_day_topic": 2,     # burst limit, hf/community only (0 = off)
-    "stories_per_topic": 3,
+    "stories_per_topic": 2,            # HN stories stored per topic (the list shows two lines per topic)
     "reading_days": 60,
     "reading_min_similarity": 0.7,
     "reading_per_topic": 2,
@@ -154,8 +159,8 @@ def build_hot(docs: pd.DataFrame, emb: np.ndarray, asof: pd.Timestamp, cfg: dict
     asof = pd.Timestamp(asof)
     asof = (asof.tz_localize("UTC") if asof.tzinfo is None else asof.tz_convert("UTC")).normalize()
     base = {"version": HOT_VERSION, "asof": str(asof.date()), "window_days": int(c["window_days"]),
-            "params": {k: c[k] for k in ("n_topics", "hf_weight", "max_per_author_day_topic", "reading_min_similarity",
-                                         "reading_days")}}
+            "params": {k: c[k] for k in ("n_topics", "min_items", "hf_weight", "max_per_author_day_topic",
+                                         "reading_min_similarity", "reading_days")}}
     if len(docs) < 2 * int(c["min_docs_per_topic"]):
         return {**base, "topics": [], "note": f"only {len(docs)} discussion posts: not enough for a hot list"}
     e = normalize(emb)
@@ -174,8 +179,10 @@ def build_hot(docs: pd.DataFrame, emb: np.ndarray, asof: pd.Timestamp, cfg: dict
     hf_rows = np.flatnonzero((d["src"] == "hf").to_numpy())
     recent_hf = hf_rows[((d["day"].iloc[hf_rows] > asof - pd.Timedelta(days=int(c["reading_days"])))
                          & (d["day"].iloc[hf_rows] <= asof)).to_numpy()]
+    n_items = win[win["counted"]].groupby("topic").size()
+    listed = heat[(heat > 0) & (n_items.reindex(heat.index).fillna(0) >= int(c["min_items"]))]
     topics = []
-    for t in heat[heat > 0].sort_values(ascending=False).head(int(c["top_n"])).index:
+    for t in listed.sort_values(ascending=False).head(int(c["top_n"])).index:
         w = win[(win["topic"] == t) & win["counted"]]
         hn, hf = w[w["src"] == "hn"], w[w["src"] == "hf"]
         shown = set(hf["post_id"])

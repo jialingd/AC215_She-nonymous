@@ -12,7 +12,8 @@ from trends import hot
 ASOF = pd.Timestamp("2026-11-20", tz="UTC")
 AXES = {"agents": 0, "robots": 1, "policy": 2}
 WORDS = {"agents": "coding agents", "robots": "robot learning", "policy": "ai regulation"}
-CFG = {"min_docs_per_topic": 5, "n_topics": 3, "baseline_weeks": 2}
+# min_items 1: these tests are about heat, limits and reading; the default (3) has its own test below
+CFG = {"min_docs_per_topic": 5, "n_topics": 3, "baseline_weeks": 2, "min_items": 1}
 
 
 def make(rows):
@@ -49,7 +50,7 @@ def test_ranks_topics_by_heat_in_the_window():
     assert [t["hn_stories"] for t in payload["topics"]] == [4, 1]  # policy has no heat in the window: not listed
     first = payload["topics"][0]
     assert "agents" in first["label"] and first["heat"] == 3.6 and first["stories"][0]["score"] == 100
-    assert len(first["stories"]) == 3 and first["authors"] == 4
+    assert len(first["stories"]) == 2 and first["authors"] == 4  # stories_per_topic: the two with the most points
 
 
 # A low-tier HN story (a 20 % sample, sample_weight 5) is not "notable": it adds no heat however many there are.
@@ -111,6 +112,18 @@ def test_vs_usual_compares_with_earlier_weeks():
     payload = hot.build_hot(*make(rows), ASOF, CFG)
     assert topic_of(payload, "agents")["vs_usual"] == 8.0   # 4 stories now vs a mean of 0.5 per week before
     assert topic_of(payload, "robot")["vs_usual"] is None  # no heat in the two weeks before
+
+
+# By default a topic needs 3 counted posts in the window: two stories, however many points they have, are not listed.
+def test_default_min_items_drops_thin_topics():
+    rows = history() + [("agents", "hn", a, 100, {}) for a in (0, 1, 2)] \
+        + [("robots", "hn", 1, 900, {}), ("robots", "hn", 2, 800, {})]
+    defaults = {k: v for k, v in CFG.items() if k != "min_items"}
+    payload = hot.build_hot(*make(rows), ASOF, defaults)
+    assert [t["hn_stories"] for t in payload["topics"]] == [3] and "agents" in payload["topics"][0]["label"]
+    assert payload["params"]["min_items"] == 3
+    assert [t["hn_stories"] for t in hot.build_hot(*make(rows), ASOF, {**defaults, "min_items": 2})["topics"]] == [3, 2]
+    assert (hot.DEFAULTS["top_n"], hot.DEFAULTS["stories_per_topic"]) == (30, 2)
 
 
 # Too few posts -> an empty list with a note instead of an error; top_n caps the list.
