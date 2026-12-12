@@ -5,7 +5,8 @@
 //   HotArticlesRail  For you          GET /api/hot/hf-trending Hugging Face's own trending community articles (20),
 //                                                             in Hugging Face's order (upvotes of the last 7 days)
 // Each list loads on its own and has its own loading / error / empty state, so a slow or failing list never blocks
-// the cards.
+// the cards. The fetch (HotTopicsRail / HotArticlesRail) and the markup (HotTopicsView / HotArticlesView, which take
+// the request state as props) are separate, so HotRail.test.jsx renders every state without a browser or an api.
 import { get, useApi } from "../api.js";
 
 const TOPICS = 30;        // = trends.hot.top_n in configs/pipeline.yaml
@@ -28,7 +29,10 @@ function Rail({ id, title, sub, children }) {
 }
 
 export function HotTopicsRail() {
-  const { loading, error, data } = useApi(() => get(`/api/hot?limit=${TOPICS}`), []);
+  return <HotTopicsView {...useApi(() => get(`/api/hot?limit=${TOPICS}`), [])} />;
+}
+
+export function HotTopicsView({ loading, error, data }) {
   let body;
   if (loading) body = <p className="muted small" id="hot-loading">Loading hot topics…</p>;
   else if (error) body = <p className="err small" id="hot-error">Hot topics unavailable: {error.message}</p>;
@@ -64,7 +68,10 @@ export function HotTopicsRail() {
 }
 
 export function HotArticlesRail() {
-  const { loading, error, data } = useApi(() => get(`/api/hot/hf-trending?limit=${ARTICLES}`), []);
+  return <HotArticlesView {...useApi(() => get(`/api/hot/hf-trending?limit=${ARTICLES}`), [])} />;
+}
+
+export function HotArticlesView({ loading, error, data }) {
   let body;
   if (loading) body = <p className="muted small" id="hf-loading">Loading Hugging Face trending…</p>;
   else if (error) body = <p className="err small" id="hf-error">Hugging Face trending unavailable: {error.message}</p>;
