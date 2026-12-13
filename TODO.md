@@ -209,8 +209,19 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
         "Hot right now" on the right of the Emerging trends cards and "Hot articles" (Hugging Face trending, 20) on the
         right of the For you screen, the former Researcher view (`HotRail.jsx`, 2026-12-12). Run on the 2026-12-01 snapshot: 28 topics from
         51,334 HN stories in 12 s. Still open:
-    - [ ] the hot list uses the 7-day-lagged warehouse ("as of" = today - 7): feed it the last days from a fresher
-          nightly fetch (build_hot() already takes plain frames + fitted centroids).
+    - [~] the hot list used the 7-day-lagged warehouse ("as of" = today - 7) and was only rebuilt at a retrain.
+          Built 2026-12-13 (Bernice): a daily list on fresh posts. `ingestion/fresh.py` writes `fresh/<id>/` at the
+          end of every ingestion run (last 8 days of HN + HF articles, today's points, embedded),
+          `trends/hot.py` saves `trends/<sid>/hot_model.npz` (centroids + usual heat), `python -m trends.hot_fresh`
+          writes `hot/<id>/hot.json`, `/api/hot` serves it when it belongs to the served snapshot and is newer;
+          `just hot-fresh` runs both steps by hand. Tested with stand-ins for the network. Still open:
+      - [ ] not yet run against the real Hacker News API (first `just hot-fresh`), and the first list needs a
+            trends snapshot trained after this change (`hot_model.npz`).
+      - [ ] the nightly part (third step in `scripts/nightly/workflow.yaml`, Cloud Run Job `researchpulse-hot` in
+            `scripts/deploy_nightly.sh`) is written but not deployed or run: `just push-images` +
+            `just deploy-nightly <tag>` by someone with the GCP rights, then `just nightly-run` once.
+      - [ ] after a retrain promotes a new model the site shows that snapshot's week-old list until the next
+            night (or `just hot-fresh`): the daily list belongs to the topics of one model.
     - [ ] no `hf_article` rows in the warehouse until the nightly job runs the `hf_articles` collector (first run
           pages through the whole history, ~280 requests); until then the list is Hacker News only.
     - [~] snapshots made before this change have no `hot.json`: the list shows its empty state until the next

@@ -319,6 +319,12 @@ One-time setup for the Retrain workflow: run `pulumi up` again. It gives the dep
   7 days of data (`GET /api/hot`, written by the trends stage); **Hot articles** on the right of For you, Hugging
   Face's own trending community articles (`GET /api/hot/hf-trending`); and four "About the data" pages behind the
   footer (model, ranking, snapshot, sources) instead of a technical line under the title.
+- **Hot right now, once a day** (2026-12-13): the list was 7 to 14 days old, because it was built from the
+  warehouse (a post enters it 7 days after it was written) and only at a retrain. Now every nightly run also fetches
+  the last 8 days of Hacker News stories and Hugging Face articles with today's points (`fresh/<id>/`,
+  `ingestion/fresh.py`) and scores them against the topics of the served model (`python -m trends.hot_fresh` →
+  `hot/<id>/hot.json`); the api serves that list when it is newer. By hand: `just hot-fresh`. Details:
+  [src/trend-scoring/README.md](src/trend-scoring/README.md#the-hot-list-once-a-day).
 - **2026-12-13, colour and motion.** On the topic page two colours carry a meaning: orange is discussion (Hacker
   News, Hugging Face), blue is papers (growth curve, sources, communities, paper titles, citations); keywords are
   small boxed tags. The data draws itself: a card's curve is drawn and its forecast counts up when it scrolls into
@@ -791,7 +797,7 @@ never runs the trend model. `/explain` does call the retriever and Gemini live.
 | POST | `/api/chat` (MS4) | body `{messages, context?}` | Server-Sent Events: `meta`, `tool`, `card`, `text` (answer in pieces), `done`; see [docs/assistant.md](docs/assistant.md) |
 | GET | `/api/posts/search` (MS4) | `q` (3–200 chars), `mode`, `min_sim`, `k` | `{query, matches, summary, weekly: [{week, mentions, share, hn, arxiv, hf}], topics, posts}`; see [docs/post_search.md](docs/post_search.md) |
 | GET | `/api/warmup` (MS4) | – | warm-up progress (ready, seconds per step, files downloaded); see [docs/cold_start.md](docs/cold_start.md) |
-| GET | `/api/hot` | `limit` (1–50, default 10) | discussion hot list (not a forecast): `{available, asof, window_days, topics: [{label, heat, hn_stories, hf_articles, vs_usual, stories, articles, further_reading}]}` from `trends/<sid>/hot.json`; `available: false` for a snapshot without it |
+| GET | `/api/hot` | `limit` (1–50, default 10) | discussion hot list (not a forecast): `{available, asof, window_days, topics: [{label, heat, hn_stories, hf_articles, vs_usual, stories, articles, further_reading}]}` from the daily list `hot/<id>/hot.json` (then also `fresh: true, generated_at`) when it belongs to the served trends snapshot and is newer, else from `trends/<sid>/hot.json`; `available: false` for a snapshot without either |
 | GET | `/api/hot/hf-trending` | `limit` (1–20, default 5) | Hugging Face's own trending community articles (cached 1 h): `{articles: [{title, url, author, upvotes}], fetched_at, stale}` |
 
 Errors: `503 No '<stage>' data yet` before the first pipeline run; `404` for an unknown topic; `422` for invalid

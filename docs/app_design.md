@@ -94,7 +94,9 @@ content, the other screens keep 1068 px) and have a tall list on the right of th
 - **Hot right now** describes the present, it is not a forecast: up to 30 topics that Hacker News (and Hugging Face
   articles, once they are in the warehouse) discussed in the last 7 days of data, each with at least 3 stories and 2
   of them shown; "×N 🔥 vs usual" marks a topic at 3 or more times its usual weekly heat. Computed by the trends
-  stage (`trends/hot.py` → `trends/<sid>/hot.json` → `GET /api/hot`).
+  stage (`trends/hot.py` → `trends/<sid>/hot.json` → `GET /api/hot`), and since 2026-12-13 once a day on posts
+  fetched that night (`ingestion/fresh.py` → `trends/hot_fresh.py` → `hot/<id>/hot.json`), so the 7 days end
+  today and not a week ago.
 - **Hot articles** on the For you screen is Hugging Face's own trending list of community articles (20, in
   Hugging Face's order, with the upvotes of the last 7 days), fetched by the api at most once an hour
   (`GET /api/hot/hf-trending`).
@@ -326,7 +328,8 @@ flowchart LR
 | ingestion | HN Algolia, arXiv API, Hugging Face API; `state/` (days already collected) | `raw/<sid>/{hackernews,arxiv,huggingface,hf_articles}.jsonl` | nightly (Cloud Scheduler → Workflows → Cloud Run Job) |
 | preprocessing | `raw/LATEST` | `processed/<sid>/posts.parquet`, cumulative `warehouse/posts.parquet`, `rejected.parquet` with reasons | nightly, right after ingestion |
 | topic_model | warehouse | `topics/<sid>/` topic per post, keywords, post embeddings | on demand (Vertex AI or `just pipeline`) |
-| trends | warehouse + topics | `trends/<sid>/trends.json` (LSTM P(grow) per topic), `topic_daily.parquet`, `backtest.json`, `lstm.npz`, `hot.json` (the "Hot right now" list, MS5) | on demand, after topic_model |
+| trends | warehouse + topics | `trends/<sid>/trends.json` (LSTM P(grow) per topic), `topic_daily.parquet`, `backtest.json`, `lstm.npz`, `hot.json` (the "Hot right now" list, MS5), `hot_model.npz` (its topics, for the daily list) | on demand, after topic_model |
+| fresh feed + daily hot list | Hacker News + Hugging Face articles of the last 8 days (fetched again every night), `trends/<sid>/hot_model.npz` | `fresh/<id>/posts.jsonl` + `embeddings.npy` (end of the ingestion run), `hot/<id>/hot.json` (`python -m trends.hot_fresh`, trends image) | nightly, after preprocessing |
 | rag | paper files in `data/kb/raw/` | Chroma collection + `rag/<sid>/chroma/` | when the papers or the rag code change |
 | api | `LATEST` of every stage, checked at most once a minute | REST + SSE responses | per request |
 | frontend | `/api/*` | the screens in §1 | per page |
@@ -414,7 +417,7 @@ All endpoints return JSON except `/api/chat`, which streams Server-Sent Events. 
 | GET | `/api/posts/search` (MS4) | `q` 3–200 chars, `mode` hybrid / semantic / lexical, `min_sim` 0.2–0.95 (0.45), `k` 1–50 | `{query, semantic_available, matches, summary {mentions, peak_week, recent_vs_prior_share}, weekly: [{week, mentions, total, share, hn, arxiv, hf}], topics, posts}` | 422; 503 |
 | POST | `/api/chat` (MS4) | body `{messages: [{role, content ≤ 4000 chars}] (1–40, last one from the user), context?: {page, topic_id}}` | SSE events: `meta {llm}`, `tool {name, args}`, `card {type: post_trend / topics / topic / papers, …}`, `text {delta}`, `done {llm, llm_error?, steps}` | 422 invalid body; 503 |
 | GET | `/api/warmup` (MS4) | – | warm-up progress: ready flag, seconds per step, files downloaded | – |
-| GET | `/api/hot` (MS5) | `limit` 1–50 (default 10) | `{available, snapshot_id, asof, window_days, topics: [{hot_topic_id, label, heat, hn_stories, hf_articles, vs_usual, stories: [{title, url, score, created_at}], articles, further_reading}]}` | a snapshot without `hot.json` answers 200 with `available: false` and no topics |
+| GET | `/api/hot` (MS5) | `limit` 1–50 (default 10) | `{available, snapshot_id, asof, window_days, topics: [{hot_topic_id, label, heat, hn_stories, hf_articles, vs_usual, stories: [{title, url, score, created_at}], articles, further_reading}]}` | the daily list (`fresh: true`, `generated_at`) when it belongs to the served trends snapshot and is newer, else the snapshot's own; a snapshot without either answers 200 with `available: false` and no topics |
 | GET | `/api/hot/hf-trending` (MS5) | `limit` 1–20 (default 5) | `{source, fetched_at, stale, articles: [{title, url, author, upvotes, upvotes_7d, published_at}], error?}`: Hugging Face's own trending list, cached for an hour | never 5xx: an empty list with `error` when huggingface.co cannot be reached |
 | GET | `/api/watchlist` | – | `{topic_ids}` | – |
 | POST / DELETE | `/api/watchlist/{id}` | path `id` | the updated watchlist | 403 unless `WATCHLIST_WRITE=true` |
