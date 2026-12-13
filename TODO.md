@@ -133,7 +133,7 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
       public site); growth chart: partial last week, legend that HF is drawn with HN; research-area filter by whole
       words ("rl" matches "world"). (1)
       Status 2026-12-12: `esc()` is gone with the React app (MS4: React escapes every string it renders); the growth
-      chart's legend says "solid = Hacker News / Hugging Face, faded = arXiv papers"; the research-area filter now
+      chart's legend names its two colours (orange = Hacker News / Hugging Face, blue = arXiv papers); the research-area filter now
       matches whole words (`inArea` in `src/frontend-app/src/lib/format.js`: short keywords = the word or its plural,
       longer ones = the start of a word; tests in `format.test.js`). Still open: the topic page's growth chart draws
       the partial last week like a full one (not checked again).

@@ -95,7 +95,7 @@ MS5 moves production onto **Kubernetes** and closes the loop from code and data 
 |---|---|---|
 | Deploy to a Kubernetes cluster | GKE Autopilot cluster `researchpulse` (Pulumi: cluster, static IPs, Workload Identity for the api pods and for GitHub Actions); Deployments + Services for api and frontend, HTTPS Ingress with a Google-managed certificate | [src/deployment/](src/deployment/README.md), `src/deployment/k8s/`, [MS5 deployment](#ms5-deployment) |
 | Scaling up and down, documented, with evidence | `kubectl scale` by hand, HPAs (CPU target 40 %, frontend 1–4 pods, api 1–3 pods), a load-test workflow that records replicas and autoscaler events | [MS5 scaling](#ms5-scaling), [SCALING_AND_HTTPS.md](src/deployment/SCALING_AND_HTTPS.md), `.github/workflows/scaling-demo.yml`, [scaling demo screenshot](docs/evidence/screenshots/ms5_k8s_scale_hpa_demo.png) |
-| CI: unit tests of every container | job `test`: one job per container (pytest: unit + integration + system), frontend Vitest (48 tests) + 24 Playwright tests | `.github/workflows/ci.yml` |
+| CI: unit tests of every container | job `test`: one job per container (pytest: unit + integration + system), frontend Vitest (59 tests) + 31 Playwright tests | `.github/workflows/ci.yml` |
 | CI: integration tests against the exposed API on every PR | job `api-integration`: the api **image** serves a test snapshot, every public endpoint is called over HTTP | `tests/test_live_api.py`, `scripts/api_integration.sh` |
 | CD: deploy to the cluster on merge to main | jobs `promote` (same image digest GHCR → Artifact Registry) and `deploy` (kubectl apply by digest → rollout → smoke test → rollback on failure) | `ci.yml`, `scripts/deploy_k8s.sh`, `scripts/promote_images.sh`, [CI run #92 screenshot](docs/evidence/screenshots/ms5_cd_promote_deploy_gke.png) |
 | Coverage ≥ 70 % of API / backend code, gaps documented | gate `--cov-fail-under=70` on `api` + `rp_common`: **87 %**; every module's gaps listed | [docs/coverage.md](docs/coverage.md), [coverage screenshot](docs/evidence/screenshots/ms5_ci_coverage_api.png) |
@@ -319,6 +319,12 @@ One-time setup for the Retrain workflow: run `pulumi up` again. It gives the dep
   7 days of data (`GET /api/hot`, written by the trends stage); **Hot articles** on the right of For you, Hugging
   Face's own trending community articles (`GET /api/hot/hf-trending`); and four "About the data" pages behind the
   footer (model, ranking, snapshot, sources) instead of a technical line under the title.
+- **2026-12-13, colour and motion.** On the topic page two colours carry a meaning: orange is discussion (Hacker
+  News, Hugging Face), blue is papers (growth curve, sources, communities, paper titles, citations); keywords are
+  small boxed tags. The data draws itself: a card's curve is drawn and its forecast counts up when it scrolls into
+  view, the bars of the growth curve rise; screens fade in and their blocks rise into place. The page answers the
+  pointer: the growth curve reads out the week under it, and a citation `[n]` lights up the paper it cites. None of
+  it runs for a visitor who set "reduce motion" ([design](docs/app_design.md#16-colour-and-motion-2026-12-13)).
 - **QR code** for the HTTPS app:
 
   ![QR](docs/evidence/qr_app.png)
@@ -463,7 +469,7 @@ ruff and ESLint (lint), `scripts/smoke_test.sh` (curl checks against a running s
 | system | the REST API over a full tiny snapshot, following the user flows | dashboard → topic detail → explain → watchlist; post search; the assistant's tool loop |
 | pipeline | the KFP pipeline compiles | `src/ml-workflow` |
 | smoke | every endpoint of the running stack + the app + the app→api proxy | `just smoke`, `just smoke-cloud` |
-| e2e (frontend) | a real browser through the frontend container and the real api on the test snapshot (16 tests in MS4, 24 since 2026-12-12): dashboard, dashboard → topic → explanation → back, For you (the former researcher view) and search, explore a term, the assistant, the two hot lists, the footer pages, light / dark, loading / error / empty states (error and empty answers are injected in the browser) | `just e2e` (`src/frontend-app/e2e/app.spec.mjs`) |
+| e2e (frontend) | a real browser through the frontend container and the real api on the test snapshot (16 tests in MS4, 31 since 2026-12-13): dashboard, dashboard → topic → explanation → back, For you (the former researcher view) and search, explore a term, the assistant, the two hot lists, the footer pages, light / dark, what moves (and that nothing does with reduced motion), loading / error / empty states (error and empty answers are injected in the browser) | `just e2e` (`src/frontend-app/e2e/app.spec.mjs`) |
 
 Coverage from CI run #23 (commit `c6e292f`; gate: 50 % on the api):
 

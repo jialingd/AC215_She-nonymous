@@ -117,7 +117,7 @@ content, the other screens keep 1068 px) and have a tall list on the right of th
 | **F. See what is discussed right now** (MS5) | dashboard → "Hot right now" on the right → open a story on Hacker News; For you → "Hot articles" → open an article on Hugging Face | `GET /api/hot?limit=30`, `GET /api/hot/hf-trending?limit=20` |
 | **G. Check where the numbers come from** (MS5) | footer → Model / Ranking / Snapshot / Sources → a page in a new tab | `GET /api/trends?limit=1`, `GET /api/meta` |
 
-Each flow is covered by a Playwright end-to-end test in `src/frontend-app/e2e/app.spec.mjs` (24 tests; 16 in MS4).
+Each flow is covered by a Playwright end-to-end test in `src/frontend-app/e2e/app.spec.mjs` (31 tests; 16 in MS4).
 
 ### 1.3 Usability states
 
@@ -173,7 +173,7 @@ Screenshots 1–4 were taken on 2026-11-30 from the deployed app on Cloud Run (r
 
 ### 1.5 Screenshots of the app after 2026-12-12 (MS5)
 
-Taken on 2026-12-12 from a **local run on real data**: the api and the built frontend of this repository, serving
+Taken on 2026-12-13 (with the colours and tags of §1.6) from a **local run on real data**: the api and the built frontend of this repository, serving
 the pipeline snapshot `20261201T033143Z-8e337e` (data as of 2026-11-24; the explanations were written by Gemini in
 the precompute run of 2026-12-03). Nothing in them is mocked. The "Hot articles" list of the For you screen is not
 shown: it is fetched from huggingface.co at request time, which the machine that took the screenshots cannot reach.
@@ -201,6 +201,35 @@ shown: it is fetched from huggingface.co at request time, which the machine that
 **About the data: Model**
 
 ![About the data: Model](evidence/screenshots/ms5_app_04_about_model.png)
+
+### 1.6 Colour and motion (2026-12-13)
+
+**Colour with a meaning.** The app is black on white with one accent (red: rank numerals, the open tab) and two
+signal colours on the cards (orange: "Likely to grow"; green: a positive week over week). The topic page adds one
+rule: **orange is discussion** (Hacker News, Hugging Face) and **blue is papers** (arXiv, conference papers). It is
+used wherever a source is shown: the bars and the legend of the growth curve, the dots of the sources line, the
+share bars of Communities, paper titles and arXiv links, and the citations. "Why is it rising?" is a tinted panel
+whose `[n]` markers have the colour of the numbered papers under it. Keywords and "why related" tags are small
+boxes, the box lighter than its text. Light and dark have their own values (`--talk`, `--paper`, `--paper-ink`,
+`--tint`, `--cite` in `src/styles.css`).
+
+**Motion.** One signature, and the rest is an answer to the visitor (`src/lib/motion.js`, the "motion" section of
+`src/styles.css`):
+
+| What moves | When | Why |
+|---|---|---|
+| A card's 28-day curve is drawn from left to right, a dot lands on today, the forecast counts up to its value | the card scrolls into view (once) | the signature: the data draws itself |
+| The bars of the growth curve rise from left to right; the share bars of Communities fill | the chart scrolls into view / the page opens | same idea on the topic page |
+| A screen fades in; its blocks (cards, list items, and on a topic page the explanation, every paper, post and related topic) rise into place, one after the other when several arrive together | a screen opens / a block scrolls into view (once) | the page arrives calmly instead of all at once |
+| The curve of a card is drawn again, its rule turns red | pointing at the card | shows which card is under the pointer |
+| The legend of the growth curve becomes that week's numbers, the other bars fade | pointing at a bar (or tapping it) | read the chart week by week |
+| A citation and the paper it cites light up together; a click or Enter scrolls to the paper | pointing at `[n]` or at a paper | follow a claim to its source |
+| The side column of the topic page stays in view | scrolling the long column | papers, communities and related topics stay at hand |
+| Tab underline grows, outline buttons fill, "Watching" pops, the flame of a hot topic flickers, the pulse under the name is drawn, the assistant blinks | pointing / pressing; the pulse also once when the app opens | small confirmations |
+
+Rules: nothing loops except the assistant's blink; a block appears once and stays; with
+`prefers-reduced-motion: reduce` nothing is animated or hidden and every number shows its final value at once (also
+in print). The end-to-end tests check both the motion and the reduced-motion case.
 
 ## 2. Solution architecture
 

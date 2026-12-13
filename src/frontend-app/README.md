@@ -37,6 +37,8 @@ vite.config.mjs         build (dist/), dev server + proxy to the api, Vitest set
 src/main.jsx            React root + HashRouter
 src/App.jsx             header / nav (defined once), routes, footer
 src/api.js              get() / qs() / useApi(): every backend call
+src/lib/motion.js       what moves: in-view detection, the count-up, blocks that rise, citations + motion.test.js;
+                        the rules themselves are the "motion" section at the end of src/styles.css
 src/lib/format.js       pure helpers (formatting, binning, area filter by whole words, trend sentence) + format.test.js, chat.test.js (Vitest)
 src/lib/session.js      sessionStorage helpers (filter, persona, last query, back link)
 src/lib/theme.js        light / dark: the visitor's choice or the computer's setting + theme.test.js
@@ -62,6 +64,6 @@ API_UPSTREAM=https://researchpulse-api-....run.app npm run dev   # against the d
 
 ```bash
 npm run lint         # ESLint 9 + react + react-hooks rules (CI: lint job)
-npm run test:unit    # Vitest, src/**/*.test.{js,jsx}: 48 tests (CI: lint job)
-just e2e             # Playwright in Chromium: 24 tests incl. Explore, the assistant, the two lists and the themes (CI: e2e job)
+npm run test:unit    # Vitest, src/**/*.test.{js,jsx}: 59 tests (CI: lint job)
+just e2e             # Playwright in Chromium: 31 tests incl. Explore, the assistant, the two lists, the themes and the motion (CI: e2e job)
 ```

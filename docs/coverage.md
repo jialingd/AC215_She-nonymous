@@ -30,7 +30,7 @@ Run locally: `just cov` (api), or in any container folder
 
 Integration tests across the exposed API (job `api-integration`, `tests/test_live_api.py`): the api **image** serves
 the test snapshot and every public endpoint is called over HTTP (status codes, validation errors, response shapes,
-watchlist writes). The frontend's 24 Playwright tests (job `e2e`) cover the same api through the nginx proxy.
+watchlist writes). The frontend's 31 Playwright tests (job `e2e`) cover the same api through the nginx proxy.
 
 ## Pipeline and ML containers (tested, not gated)
 
