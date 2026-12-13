@@ -348,3 +348,76 @@ test("assistant: the answer streams in (typing indicator while waiting)", async 
   await expect(page.getByTestId("chat-card-topics")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("#chat-send")).toBeVisible();
 });
+
+// ---- motion (styles.css "motion", lib/motion.js): what draws itself, and what answers the visitor ----
+
+test("motion: a card in view draws its curve and counts the forecast up to its value", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  await page.goto("/");
+  const card = page.locator(".grid .card").first();
+  await expect(card).toHaveClass(/\bseen\b/);
+  await expect(card.locator(".spark-wrap")).toHaveClass(/\bdrawn\b/);
+  // the number ends on the api's value (it passes through smaller ones on the way)
+  await expect(card.locator(".num.hot")).toHaveText(`${Math.round(100 * top.confidence)}%`);
+});
+
+test("motion: with reduced motion everything is in its final state at once", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const card = page.locator(".grid .card").first();
+  await expect(card.locator(".num.hot")).toHaveText(`${Math.round(100 * top.confidence)}%`);
+  await expect(card.locator(".spark-wrap")).toHaveClass(/\bdrawn\b/);
+  await expect(page.locator(".brand-pulse")).toBeHidden();
+  // the curve is not clipped away, and nothing is still running
+  expect(await page.evaluate("getComputedStyle(document.querySelector('.grid .card .spark-line')).clipPath")).not.toContain("100%");
+  expect(await page.evaluate("document.getAnimations().length")).toBe(0);
+});
+
+test("motion: the growth curve reads out the week under the pointer", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  await page.goto(`/#/topic/${top.topic_id}`);
+  const chart = page.locator("svg.chart");
+  await expect(chart).toHaveClass(/\bseen\b/);
+  const key = page.locator("#chart-key");
+  await expect(key).toContainText(/(weekly|daily) posts/);
+  await expect(key).toContainText("arXiv papers");
+  // a bar: the legend becomes that period's numbers
+  await chart.locator("g .bar").last().hover();
+  await expect(key.locator("b")).toHaveText(/^(week of )?\d{4}-\d{2}-\d{2}$/);
+  await expect(key).toContainText(/\d+ Hacker News \/ Hugging Face/);
+  await expect(key).toContainText(/\d+ arXiv papers/);
+  await expect(chart.locator("g.at")).toHaveCount(1);
+  // leaving the chart: the legend is back
+  await page.getByRole("heading", { level: 1 }).hover();
+  await expect(key.locator("b")).toHaveCount(0);
+  await expect(chart.locator("g.at")).toHaveCount(0);
+});
+
+test("motion: a citation and the paper it cites light up together", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  const paper = (n) => ({ title: `Paper number ${n}`, platform: "conference", community: "NeurIPS 2025", url: `https://example.org/p${n}`,
+    text: `Abstract of paper ${n}.`, similarity: 0.6 - n / 100 });
+  await page.route("**/api/topics/*/explain**", (route) => route.fulfill({ json: {
+    topic_id: top.topic_id, explanation: "It grows because of new methods [2]. Earlier work set the stage [1, 3].", query: "why",
+    llm: "test", evidence_type: "papers", evidence: [paper(1), paper(2), paper(3)] } }));
+  await page.goto(`/#/topic/${top.topic_id}`);
+  await expect(page.locator(".explain .cite")).toHaveText(["[2]", "[1, 3]"]);
+  await expect(page.locator(".evidence .cite-n")).toHaveText(["1", "2", "3"]);
+  await expect(page.locator(".evidence.lit")).toHaveCount(0);
+
+  // a marker -> its papers
+  await page.locator(".explain .cite").nth(1).hover();
+  await expect(page.locator("#evidence-1")).toHaveClass(/\blit\b/);
+  await expect(page.locator("#evidence-3")).toHaveClass(/\blit\b/);
+  await expect(page.locator("#evidence-2")).not.toHaveClass(/\blit\b/);
+  // a paper -> its markers
+  await page.locator("#evidence-2").hover();
+  await expect(page.locator(".explain .cite").nth(0)).toHaveClass(/\blit\b/);
+  await expect(page.locator(".explain .cite").nth(1)).not.toHaveClass(/\blit\b/);
+  // keyboard: Enter on a marker goes to the paper and lights it
+  await page.locator(".explain .cite").nth(0).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#evidence-2")).toHaveClass(/\blit\b/);
+  await expect(page.locator("#evidence-2")).toBeInViewport();
+});

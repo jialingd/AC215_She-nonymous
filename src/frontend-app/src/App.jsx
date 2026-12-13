@@ -47,7 +47,13 @@ export default function App() {
   return (
     <>
       <header className="top">
-        <Link className="brand" to="/">ResearchPulse</Link>
+        <Link className="brand" to="/">
+          ResearchPulse
+          {/* the pulse under the name: drawn once when the app opens and again when the name is pointed at */}
+          <span className="brand-pulse" aria-hidden="true">
+            <svg viewBox="0 0 160 12" preserveAspectRatio="none"><path d="M0 8 H58 l6 -7 l7 10 l6 -8 l5 5 H160" /></svg>
+          </span>
+        </Link>
         <nav>
           {NAV.map((n) => (
             <NavLink key={n.to} to={n.to} end className={() => (current === n.to ? "active" : undefined)}>

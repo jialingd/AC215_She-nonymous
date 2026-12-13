@@ -65,8 +65,9 @@ describe("HotTopicsView", () => {
 
   it("marks a topic with the flame only from 3 times its usual heat", () => {
     const badge = (vs) => html(<HotTopicsView data={hot([topic(1, { vs_usual: vs })])} />);
-    expect(badge(4.32)).toContain("×4 🔥 vs usual");
-    expect(badge(3)).toContain("×3 🔥 vs usual");
+    // the flame is its own element: it flickers when the topic is pointed at
+    expect(badge(4.32)).toContain('×4 <span class="flame">🔥</span> vs usual');
+    expect(badge(3)).toContain('×3 <span class="flame">🔥</span> vs usual');
     expect(badge(2.9)).not.toContain("vs usual");
     expect(badge(null)).not.toContain("vs usual");   // a topic without history has no "usual"
   });

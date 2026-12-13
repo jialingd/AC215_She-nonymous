@@ -43,8 +43,11 @@ function RobotIcon({ size = 60 }) {
       <path d={bubble} fill="#a82a17" transform="translate(0 6)" />
       <path d={bubble} fill="url(#bot-body)" />
       <rect x="28" y="26" width="64" height="9" rx="4.5" fill="#fff" opacity="0.3" />
-      <circle cx="45" cy="54" r="6.5" fill="#3b0d05" /><circle cx="75" cy="54" r="6.5" fill="#3b0d05" />
-      <circle cx="47" cy="52" r="2.2" fill="#fff" /><circle cx="77" cy="52" r="2.2" fill="#fff" />
+      {/* the eyes are one group: they blink now and then (styles.css, "motion") */}
+      <g className="bot-eyes">
+        <circle cx="45" cy="54" r="6.5" fill="#3b0d05" /><circle cx="75" cy="54" r="6.5" fill="#3b0d05" />
+        <circle cx="47" cy="52" r="2.2" fill="#fff" /><circle cx="77" cy="52" r="2.2" fill="#fff" />
+      </g>
       <path d="M51 68 Q60 77 69 68" fill="none" stroke="#3b0d05" strokeWidth="3.5" strokeLinecap="round" />
       <circle cx="33" cy="66" r="4.5" fill="#ffd0c2" opacity="0.8" /><circle cx="87" cy="66" r="4.5" fill="#ffd0c2" opacity="0.8" />
     </svg>

@@ -49,7 +49,7 @@ export function HotTopicsView({ loading, error, data }) {
                 {[t.hn_stories > 0 && plural(t.hn_stories, "HN story", "HN stories"),
                   t.hf_articles > 0 && plural(t.hf_articles, "HF article", "HF articles")].filter(Boolean).join(" · ")}
                 {t.vs_usual != null && t.vs_usual >= HOT_FROM && (
-                  <span className="rail-badge">×{Math.round(t.vs_usual)} 🔥 vs usual</span>
+                  <span className="rail-badge">×{Math.round(t.vs_usual)} <span className="flame">🔥</span> vs usual</span>
                 )}
               </div>
               {[...(t.stories || []), ...(t.articles || [])].slice(0, LINES).map((s) => (
