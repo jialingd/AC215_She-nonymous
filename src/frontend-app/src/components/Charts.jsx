@@ -36,7 +36,11 @@ export function GrowthChart({ daily, w = 640, h = 160 }) {
         <text x="0" y={h - 2}>{daily[0]?.day ?? ""}</text>
         <text x={w} y={h - 2} textAnchor="end">{daily.at(-1)?.day ?? ""}</text>
       </svg>
-      <div className="small muted">{unit} posts · solid = Hacker News / Hugging Face, faded = arXiv papers</div>
+      <div className="small muted chart-key">
+        {unit} posts
+        <span><i className="key key-talk" />Hacker News / Hugging Face</span>
+        <span><i className="key key-paper" />arXiv papers</span>
+      </div>
     </>
   );
 }

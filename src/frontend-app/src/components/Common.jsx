@@ -27,8 +27,10 @@ export const Chips = ({ items = [] }) => (
   <div className="chips">{items.map((k) => <span key={k} className="chip">{k}</span>)}</div>
 );
 
-export function Post({ p }) {
+// `n` (optional): the number this item is cited with in the explanation above it ("[2]"), shown before its title.
+export function Post({ p, n }) {
   const paper = isPaper(p);
+  const num = n ? <span className="cite-n">{n}</span> : null;
   const meta = (
     <div className="meta">
       {[sourceLabel(p), postDate(p)].filter(Boolean).join(" · ")}
@@ -41,7 +43,7 @@ export function Post({ p }) {
     const link = (inner) => (p.url ? <a href={p.url} target="_blank" rel="noreferrer">{inner}</a> : inner);
     return (
       <div className="post">
-        <div style={{ marginBottom: 4 }}><b>{link(p.title)}</b></div>
+        <div style={{ marginBottom: 4 }}>{num}<b>{link(p.title)}</b></div>
         {meta}
         {postText(p)}
       </div>
@@ -54,7 +56,7 @@ export function Post({ p }) {
   return (
     <div className="post">
       {meta}
-      <div className="post-title">{href ? ext(href, headline) : headline}</div>
+      <div className="post-title">{num}{href ? ext(href, headline) : headline}</div>
       {body && <div className="post-body">{body}</div>}
       {(links.length > 0 || discussion) && (
         <div className="post-links">

@@ -8,6 +8,10 @@
   --hot: #d9620c;     /* the "likely to grow" number */
   --up: #0b6b3a;      /* a positive week-over-week change (a negative one stays ink) */
   --err: #b42318;
+  /* two colours with a meaning, wherever a source is shown: discussion (Hacker News, Hugging Face) and papers */
+  --talk: #d9620c; --paper: #2f66c4; --paper-ink: #1c4a9e;  /* bars and dots; paper titles and arXiv links */
+  --tint: #fff5e9;    /* the "why is it rising?" panel */
+  --cite: #2458b3;    /* [n] in the explanation and the number of the paper it points to */
   --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
   --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   color-scheme: light;
@@ -15,6 +19,7 @@
 :root[data-theme="dark"] {
   --bg: #1f1f1f; --ink: #f2f2f0; --muted: #a3a3a3; --line: #3c3c3c; --surface: #2a2a2a;
   --accent: #ff6a4d; --hot: #ff9a3d; --up: #5fd08a; --err: #ff8a75;
+  --talk: #ff9a3d; --paper: #4d8ef2; --paper-ink: #86b6ff; --tint: #2f2822; --cite: #6ea8ff;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -92,15 +97,14 @@ button.ghost { background: transparent; color: var(--ink); }
 .lbl { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .up { color: var(--up); } .down { color: var(--ink); }
 .watch { margin-top: 12px; }
-/* keywords: a quiet upper-case line, "opd · onpolicy distillation · teacher" */
-.chips { display: flex; flex-wrap: wrap; margin-top: 12px; align-items: center; font-size: 12px; letter-spacing: 0.04em;
+/* keywords and "why related" tags: one small box per tag, the box lighter than its text */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; align-items: center; font-size: 11px; letter-spacing: 0.04em;
   text-transform: uppercase; color: var(--muted); }
-.chip:not(:last-child)::after { content: "·"; margin: 0 7px; }
+.chip { border: 1px solid var(--line); padding: 3px 8px; line-height: 1.3; }
 /* a chip that is a button (example terms, the assistant's suggestions) */
 .chips:has(.chip-btn) { gap: 8px; }
 .chip-btn { min-height: 0; padding: 7px 12px; border: 1px solid var(--ink); background: transparent; color: var(--ink);
   font: 13px var(--sans); letter-spacing: 0; text-transform: none; }
-.chip-btn::after { content: none !important; }
 .chip-btn:hover { background: var(--ink); color: var(--bg); }
 /* a long unbroken word (e.g. a keyword made of a url) must wrap inside its card instead of overflowing it */
 .card h3, .chip { overflow-wrap: anywhere; }
@@ -134,14 +138,28 @@ button.ghost { background: transparent; color: var(--ink); }
   .two { grid-template-columns: 1fr; } .top { gap: 8px 16px; padding: 12px 16px; } main { padding: 24px 16px 32px; }
   h1 { font-size: 32px; } .theme-switch { margin-left: 0; }
 }
-.explain { white-space: pre-wrap; background: var(--surface); padding: 14px 16px; }
+.explain { white-space: pre-wrap; background: var(--tint); border-left: 3px solid var(--talk); padding: 14px 16px; }
+.cite { color: var(--cite); font-weight: 600; }
+.paper-link, .post b a { color: var(--paper-ink); }
+.cite-n { display: inline-block; min-width: 20px; margin-right: 8px; padding: 0 4px; font: 700 11px/20px var(--sans); text-align: center;
+  color: var(--bg); background: var(--cite); vertical-align: 2px; }
+.sources { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.source::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--paper); }
+.source-talk::before { background: var(--talk); }
+.share { display: grid; grid-template-columns: minmax(72px, 32%) 1fr auto; gap: 10px; align-items: center; padding: 3px 0; }
+.share-name { overflow-wrap: anywhere; }
+.share-track { height: 8px; background: var(--surface); }
+.share-fill { display: block; height: 100%; background: var(--paper); } .share-talk .share-fill { background: var(--talk); }
 .topic-share { margin-bottom: 6px; }
 .related { margin-bottom: 12px; } .related .chips { margin-top: 2px; }
 
 /* ---- charts ---- */
 svg.spark { display: block; width: 100%; margin-top: 12px; }
 svg.spark path { fill: none; stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
-svg.chart .bar { fill: var(--ink); } svg.chart .barx { fill: var(--muted); opacity: .55; }
+svg.chart .bar { fill: var(--talk); } svg.chart .barx { fill: var(--paper); }
+.chart-key { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; margin-top: 4px; }
+.key { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
+.key-talk { background: var(--talk); } .key-paper { background: var(--paper); }
 svg.chart text { font-size: 10px; fill: var(--muted); }
 .err { color: var(--err); }
 .slow-hint { margin-top: -6px; }
