@@ -348,3 +348,136 @@ test("assistant: the answer streams in (typing indicator while waiting)", async 
   await expect(page.getByTestId("chat-card-topics")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("#chat-send")).toBeVisible();
 });
+
+// ---- motion (styles.css "motion", lib/motion.js): what draws itself, and what answers the visitor ----
+
+test("motion: a card in view draws its curve and counts the forecast up to its value", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  await page.goto("/");
+  const card = page.locator(".grid .card").first();
+  await expect(card).toHaveClass(/\bseen\b/);
+  await expect(card.locator(".spark-wrap")).toHaveClass(/\bdrawn\b/);
+  // the number ends on the api's value (it passes through smaller ones on the way)
+  await expect(card.locator(".num.hot")).toHaveText(`${Math.round(100 * top.confidence)}%`);
+});
+
+test("motion: with reduced motion everything is in its final state at once", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const card = page.locator(".grid .card").first();
+  await expect(card.locator(".num.hot")).toHaveText(`${Math.round(100 * top.confidence)}%`);
+  await expect(card.locator(".spark-wrap")).toHaveClass(/\bdrawn\b/);
+  await expect(page.locator(".brand-pulse")).toBeHidden();
+  // the curve is not clipped away, and nothing is still running
+  expect(await page.evaluate("getComputedStyle(document.querySelector('.grid .card .spark-line')).clipPath")).not.toContain("100%");
+  expect(await page.evaluate("document.getAnimations().length")).toBe(0);
+});
+
+test("motion: the growth curve reads out the week under the pointer", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  await page.goto(`/#/topic/${top.topic_id}`);
+  const chart = page.locator("svg.chart");
+  await expect(chart).toHaveClass(/\bseen\b/);
+  const key = page.locator("#chart-key");
+  await expect(key).toContainText(/(weekly|daily) posts/);
+  await expect(key).toContainText("arXiv papers");
+  // a bar: the legend becomes that period's numbers
+  await chart.locator("g .bar").last().hover();
+  await expect(key.locator("b")).toHaveText(/^(week of )?\d{4}-\d{2}-\d{2}$/);
+  await expect(key).toContainText(/\d+ Hacker News \/ Hugging Face/);
+  await expect(key).toContainText(/\d+ arXiv papers/);
+  await expect(chart.locator("g.at")).toHaveCount(1);
+  // leaving the chart: the legend is back
+  await page.getByRole("heading", { level: 1 }).hover();
+  await expect(key.locator("b")).toHaveCount(0);
+  await expect(chart.locator("g.at")).toHaveCount(0);
+});
+
+test("motion: a citation and the paper it cites light up together", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  const paper = (n) => ({ title: `Paper number ${n}`, platform: "conference", community: "NeurIPS 2025", url: `https://example.org/p${n}`,
+    text: `Abstract of paper ${n}.`, similarity: 0.6 - n / 100 });
+  await page.route("**/api/topics/*/explain**", (route) => route.fulfill({ json: {
+    topic_id: top.topic_id, explanation: "It grows because of new methods [2]. Earlier work set the stage [1, 3].", query: "why",
+    llm: "test", evidence_type: "papers", evidence: [paper(1), paper(2), paper(3)] } }));
+  await page.goto(`/#/topic/${top.topic_id}`);
+  await expect(page.locator(".explain .cite")).toHaveText(["[2]", "[1, 3]"]);
+  await expect(page.locator(".evidence .cite-n")).toHaveText(["1", "2", "3"]);
+  await expect(page.locator(".evidence.lit")).toHaveCount(0);
+
+  // a marker -> its papers
+  await page.locator(".explain .cite").nth(1).hover();
+  await expect(page.locator("#evidence-1")).toHaveClass(/\blit\b/);
+  await expect(page.locator("#evidence-3")).toHaveClass(/\blit\b/);
+  await expect(page.locator("#evidence-2")).not.toHaveClass(/\blit\b/);
+  // a paper -> its markers
+  await page.locator("#evidence-2").hover();
+  await expect(page.locator(".explain .cite").nth(0)).toHaveClass(/\blit\b/);
+  await expect(page.locator(".explain .cite").nth(1)).not.toHaveClass(/\blit\b/);
+  // keyboard: Enter on a marker goes to the paper and lights it
+  await page.locator(".explain .cite").nth(0).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#evidence-2")).toHaveClass(/\blit\b/);
+  await expect(page.locator("#evidence-2")).toBeInViewport();
+});
+
+
+test("motion: blocks wait below the fold and rise when they scroll into view", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  await page.setViewportSize({ width: 1280, height: 360 });   // a short window: most of the topic page is below it
+  await page.goto(`/#/topic/${top.topic_id}`);
+  const first = page.locator(".two .card").first();
+  const posts = page.locator(".two .card", { hasText: "Representative posts" });
+  await expect(first).toHaveAttribute("data-reveal", /wait|in/);
+  await expect(posts).toHaveAttribute("data-reveal", "wait");
+  await expect(posts).toHaveCSS("opacity", "0");
+  await posts.scrollIntoViewIfNeeded();
+  await expect(posts).toHaveAttribute("data-reveal", "in");
+  await expect(posts).toHaveCSS("opacity", "1");
+  // it stays: scrolling away and back does not hide or replay it
+  await page.mouse.wheel(0, -2000);
+  await expect(posts).toHaveAttribute("data-reveal", "in");
+});
+
+test("motion: inside a topic page every paper, post and related topic is a block of its own", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  const paper = (n) => ({ title: `Paper number ${n}`, platform: "conference", community: "NeurIPS 2025", url: `https://example.org/p${n}`,
+    text: `Abstract of paper ${n}. `.repeat(12), similarity: 0.6 - n / 100 });
+  await page.route("**/api/topics/*/explain**", (route) => route.fulfill({ json: {
+    topic_id: top.topic_id, explanation: "It grows [1]. And more [2], [3], [4].", query: "why", llm: "test",
+    evidence_type: "papers", evidence: [paper(1), paper(2), paper(3), paper(4)] } }));
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto(`/#/topic/${top.topic_id}`);
+  await expect(page.locator(".trend-stats.four")).toHaveAttribute("data-reveal", "in");   // in the window when the page opens
+  const last = page.locator("#evidence-4");
+  await expect(last).toHaveAttribute("data-reveal", "wait");
+  await expect(last.locator(".post")).not.toHaveAttribute("data-reveal");                // one block per paper, not two
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toHaveAttribute("data-reveal", "in");
+  await expect(last).toHaveCSS("opacity", "1");
+  const post = page.locator(".two .card", { hasText: "Representative posts" }).locator(".post").first();
+  await post.scrollIntoViewIfNeeded();
+  await expect(post).toHaveAttribute("data-reveal", "in");
+  // the assistant's cards do not take part
+  await page.locator("#chat-toggle").click();
+  await expect(page.locator("#chat-panel [data-reveal]")).toHaveCount(0);
+});
+
+test("motion: every screen fades in when it opens; with reduced motion nothing waits", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".grid .card").first()).toHaveAttribute("data-reveal", "in");
+  await expect(page.locator("main .page")).toHaveCSS("animation-name", "page-in");
+  await page.evaluate("document.querySelector('main .page').dataset.old = '1'");
+  await page.getByRole("link", { name: "Explore a term" }).click();
+  await expect(page).toHaveURL(/#\/explore/);
+  await expect(page.locator("main .page")).toHaveCount(1);
+  await expect(page.locator("main .page[data-old]")).toHaveCount(0);   // a new element, so the animation runs again
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.reload();
+  await expect(page.locator(".grid .card").first()).toBeVisible();
+  await expect(page.locator("[data-reveal]")).toHaveCount(0);
+  await expect(page.locator("main .page")).toHaveCSS("animation-name", "none");
+});

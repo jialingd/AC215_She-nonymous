@@ -95,7 +95,7 @@ MS5 moves production onto **Kubernetes** and closes the loop from code and data 
 |---|---|---|
 | Deploy to a Kubernetes cluster | GKE Autopilot cluster `researchpulse` (Pulumi: cluster, static IPs, Workload Identity for the api pods and for GitHub Actions); Deployments + Services for api and frontend, HTTPS Ingress with a Google-managed certificate | [src/deployment/](src/deployment/README.md), `src/deployment/k8s/`, [MS5 deployment](#ms5-deployment) |
 | Scaling up and down, documented, with evidence | `kubectl scale` by hand, HPAs (CPU target 40 %, frontend 1–4 pods, api 1–3 pods), a load-test workflow that records replicas and autoscaler events | [MS5 scaling](#ms5-scaling), [SCALING_AND_HTTPS.md](src/deployment/SCALING_AND_HTTPS.md), `.github/workflows/scaling-demo.yml`, [scaling demo screenshot](docs/evidence/screenshots/ms5_k8s_scale_hpa_demo.png) |
-| CI: unit tests of every container | job `test`: one job per container (pytest: unit + integration + system), frontend Vitest + 16 Playwright tests | `.github/workflows/ci.yml` |
+| CI: unit tests of every container | job `test`: one job per container (pytest: unit + integration + system), frontend Vitest (59 tests) + 31 Playwright tests | `.github/workflows/ci.yml` |
 | CI: integration tests against the exposed API on every PR | job `api-integration`: the api **image** serves a test snapshot, every public endpoint is called over HTTP | `tests/test_live_api.py`, `scripts/api_integration.sh` |
 | CD: deploy to the cluster on merge to main | jobs `promote` (same image digest GHCR → Artifact Registry) and `deploy` (kubectl apply by digest → rollout → smoke test → rollback on failure) | `ci.yml`, `scripts/deploy_k8s.sh`, `scripts/promote_images.sh`, [CI run #92 screenshot](docs/evidence/screenshots/ms5_cd_promote_deploy_gke.png) |
 | Coverage ≥ 70 % of API / backend code, gaps documented | gate `--cov-fail-under=70` on `api` + `rp_common`: **87 %**; every module's gaps listed | [docs/coverage.md](docs/coverage.md), [coverage screenshot](docs/evidence/screenshots/ms5_ci_coverage_api.png) |
@@ -301,14 +301,30 @@ One-time setup for the Retrain workflow: run `pulumi up` again. It gives the dep
 | [ms5_retrain10_gate_rejected.png](docs/evidence/screenshots/ms5_retrain10_gate_rejected.png) | Retrain #10, the gate demo: red run, decision "gate demo, thresholds overridden: min_precision=0.9" ([validation.json](docs/evidence/ms5_retrain10_validation.json): `passed: false`, precision@5 0.677 < 0.9) |
 | [ms5_retrain10_failure_email.png](docs/evidence/screenshots/ms5_retrain10_failure_email.png) | the GitHub e-mail for the failed Retrain run (the team is notified when the gate rejects a model) |
 | [ms5_ci_coverage_api.png](docs/evidence/screenshots/ms5_ci_coverage_api.png) | coverage of `api` + `rp_common` in CI: 87 % (gate 70 %) |
+| [ms5_app_01_emerging_trends_hot_right_now.png](docs/evidence/screenshots/ms5_app_01_emerging_trends_hot_right_now.png) | the app after 2026-12-12: Emerging trends with the new cards and the "Hot right now" list (local run on real data, see [app_design.md §1.5](docs/app_design.md#15-screenshots-of-the-app-after-2026-12-12-ms5)) |
+| [ms5_app_02_emerging_trends_dark.png](docs/evidence/screenshots/ms5_app_02_emerging_trends_dark.png) | the same screen in dark mode |
+| [ms5_app_03_topic_explanation.png](docs/evidence/screenshots/ms5_app_03_topic_explanation.png) | topic page: growth curve, the precomputed Gemini explanation with cited papers, related topics |
+| [ms5_app_04_about_model.png](docs/evidence/screenshots/ms5_app_04_about_model.png) · [ms5_app_05_about_sources_dark.png](docs/evidence/screenshots/ms5_app_05_about_sources_dark.png) | "About the data" pages opened from the footer: Model (light), Sources (dark) |
 
 ### MS5 usage
 
 - **App:** the GKE deployment is at `http://34.75.247.35`, and over HTTPS at `https://136-82-142-208.sslip.io`
   (see `kubectl -n researchpulse get ingress frontend`). The Cloud Run deployment from MS3 stays up at the URLs at
   the top of this README. The app has five screens: a dashboard of emerging topics, a topic page with a
-  Gemini explanation and paper evidence, a researcher view, evidence search and "explore a term". An assistant is
-  available on every page.
+  Gemini explanation and paper evidence, "For you" (personas and a watchlist; called researcher view until
+  2026-12-12), evidence search and "explore a term". An assistant is available on every page.
+- **What changed in the app on 2026-12-12** ([design](docs/app_design.md#1-user-interface),
+  [screenshots](#ms5-evidence)): a new look with a dark mode (follows the computer's setting, switch at the top
+  right); **Hot right now** on the right of the dashboard cards, the topics Hacker News discussed in the last
+  7 days of data (`GET /api/hot`, written by the trends stage); **Hot articles** on the right of For you, Hugging
+  Face's own trending community articles (`GET /api/hot/hf-trending`); and four "About the data" pages behind the
+  footer (model, ranking, snapshot, sources) instead of a technical line under the title.
+- **2026-12-13, colour and motion.** On the topic page two colours carry a meaning: orange is discussion (Hacker
+  News, Hugging Face), blue is papers (growth curve, sources, communities, paper titles, citations); keywords are
+  small boxed tags. The data draws itself: a card's curve is drawn and its forecast counts up when it scrolls into
+  view, the bars of the growth curve rise; screens fade in and their blocks rise into place. The page answers the
+  pointer: the growth curve reads out the week under it, and a citation `[n]` lights up the paper it cites. None of
+  it runs for a visitor who set "reduce motion" ([design](docs/app_design.md#16-colour-and-motion-2026-12-13)).
 - **QR code** for the HTTPS app:
 
   ![QR](docs/evidence/qr_app.png)
@@ -448,12 +464,12 @@ ruff and ESLint (lint), `scripts/smoke_test.sh` (curl checks against a running s
 
 | Type | What | Example |
 |---|---|---|
-| unit | one function on in-memory inputs, in every container and in the frontend | label construction, confidence scaling, text cleaning, author hashing; `format.test.js`, `chat.test.js` |
+| unit | one function on in-memory inputs, in every container and in the frontend | label construction, confidence scaling, text cleaning, author hashing; the collectors' HTTP clients against a fake API (`test_*_http.py`); `format.test.js`, `chat.test.js`, `HotRail.test.jsx`, `About.test.jsx` |
 | integration | several parts together: files on disk, a bucket stand-in, the embedded Chroma index | rag export → api opens the embedded index |
 | system | the REST API over a full tiny snapshot, following the user flows | dashboard → topic detail → explain → watchlist; post search; the assistant's tool loop |
 | pipeline | the KFP pipeline compiles | `src/ml-workflow` |
 | smoke | every endpoint of the running stack + the app + the app→api proxy | `just smoke`, `just smoke-cloud` |
-| e2e (frontend) | a real browser through the frontend container and the real api on the test snapshot (16 tests): dashboard, dashboard → topic → explanation → back, researcher view and search, explore a term, the assistant, loading / error / empty states (error and empty answers are injected in the browser) | `just e2e` (`src/frontend-app/e2e/app.spec.mjs`) |
+| e2e (frontend) | a real browser through the frontend container and the real api on the test snapshot (16 tests in MS4, 31 since 2026-12-13): dashboard, dashboard → topic → explanation → back, For you (the former researcher view) and search, explore a term, the assistant, the two hot lists, the footer pages, light / dark, what moves (and that nothing does with reduced motion), loading / error / empty states (error and empty answers are injected in the browser) | `just e2e` (`src/frontend-app/e2e/app.spec.mjs`) |
 
 Coverage from CI run #23 (commit `c6e292f`; gate: 50 % on the api):
 
@@ -496,7 +512,8 @@ just demo      # ONE command: builds the images, indexes the papers once, starts
 `just demo` (`docker-compose.demo.yml`, `scripts/demo.sh`) reads no `.env`, sets no bucket and mounts no credentials, so
 it works on any machine and never touches the team's data. It serves a bundled snapshot, `demo/data/` (7 MB, built
 by `scripts/make_demo_snapshot.py` from the snapshot served on 2026-11-30): the full ranking of 407 topics with their
-daily series and related topics, and a sample of 22,358 of the 311,883 posts (per topic the representative posts,
+daily series and related topics, the "Hot right now" list for the same as-of date (added 2026-12-12, see
+`demo/data/README.md`), and a sample of 22,358 of the 311,883 posts (per topic the representative posts,
 the 10 newest and up to 40 more). Post search uses exact-phrase matching (no post embeddings in the bundle), the
 paper index uses the base MiniLM (`RAG_EMBEDDING_MODEL`: the fine-tuned encoder is read from the team bucket), and
 the paper index is built from `data/kb/raw/` on the first start: about 10 minutes on a laptop (building the images,

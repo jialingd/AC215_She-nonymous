@@ -116,7 +116,8 @@ function Sources({ t }) {
   );
 }
 
-const SECTIONS = { model: Model, ranking: Ranking, snapshot: Snapshot, sources: Sources };
+// exported for About.test.jsx: each section is plain markup of (t = /api/trends, meta = /api/meta or null)
+export const SECTIONS = { model: Model, ranking: Ranking, snapshot: Snapshot, sources: Sources };
 
 export default function About() {
   const { section } = useParams();

@@ -14,11 +14,30 @@ describe("pct", () => {
 
 describe("inArea", () => {
   const t = { label: "small vision language models", keywords: ["vlm", "edge"] };
+  const topic = (label, keywords = []) => ({ label, keywords });
   it("matches keywords of the area in label or keywords", () => {
     expect(inArea(t, "all")).toBe(true);
     expect(inArea(t, "vision")).toBe(true);
     expect(inArea(t, "rl")).toBe(false);
     expect(inArea(t, "unknown-area")).toBe(false);
+  });
+  it("short keywords match whole words only", () => {
+    expect(inArea(topic("world models / video"), "rl")).toBe(false);        // "rl" inside "world"
+    expect(inArea(topic("knowledge graphs"), "systems")).toBe(false);       // "edge" inside "knowledge"
+    expect(inArea(topic("gravity / activity"), "vision")).toBe(false);      // "vit" inside both
+    expect(inArea(topic("offline rl / benchmarks"), "rl")).toBe(true);
+    expect(inArea(topic("on-device", ["edge", "latency"]), "systems")).toBe(true);
+    expect(inArea(topic("small llms"), "llm")).toBe(true);                   // plural
+    expect(inArea(topic("self-supervised", ["dinov2"]), "vision")).toBe(true);
+  });
+  it("longer keywords match the start of a word", () => {
+    expect(inArea(topic("agentic workflows"), "llm")).toBe(true);           // agent -> agentic
+    expect(inArea(topic("robotics / manipulation"), "rl")).toBe(true);      // robot -> robotics
+    expect(inArea(topic("tokenizers"), "llm")).toBe(true);
+    expect(inArea(topic("dispatch systems"), "vision")).toBe(false);        // "patch" inside "dispatch"
+    expect(inArea(topic("microphone arrays"), "multimodal")).toBe(false);   // "phone" inside "microphone"
+    expect(inArea(topic("vision-language-action"), "multimodal")).toBe(true);
+    expect(inArea(topic("state space models"), "systems")).toBe(true);      // keyword with a space
   });
 });
 

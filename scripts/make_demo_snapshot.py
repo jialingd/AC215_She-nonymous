@@ -2,11 +2,12 @@
 
 Input (--src): a local copy of ONE served snapshot in the usual DATA_ROOT layout, e.g. pulled from the bucket:
     trends/<sid>/{trends.json, topic_daily.parquet, related.json, manifest.json, monitoring.json, backtest.json}
+                 + hot.json when the snapshot has one (the "Hot right now" list; snapshots since 2026-12-12)
     topics/<sid>/{topics.json, doc_topics.parquet, manifest.json}
     raw/<sid>/manifest.json, processed/<sid>/manifest.json, warehouse/posts.parquet
 
 Output (--out, default demo/data/), the same layout:
-    trends/<sid>/*            as served (rankings, daily series, related topics, backtest, monitoring)
+    trends/<sid>/*            as served (rankings, daily series, related topics, backtest, monitoring, hot list)
     topics/<sid>/topics.json  as served; doc_topics.parquet only for the kept posts
     warehouse/posts.parquet   a sample of the posts: per topic the representative posts, the 10 newest (what the topic
                               page shows) and up to --per-topic more, drawn at random over the whole period (so the
@@ -31,7 +32,7 @@ import pandas as pd
 POST_COLS = ["post_id", "platform", "kind", "community", "created_at", "title", "text", "score", "num_comments",
              "url", "sample_weight"]
 TRENDS_FILES = ["trends.json", "topic_daily.parquet", "related.json", "manifest.json", "monitoring.json",
-                "backtest.json"]
+                "backtest.json", "hot.json"]  # copied when present: hot.json is self-contained (titles, links, points)
 
 
 def sample_posts(posts: pd.DataFrame, doc: pd.DataFrame, topics: list[dict], per_topic: int, newest: int,
@@ -81,12 +82,14 @@ def main() -> None:
     out_posts.to_parquet(a.out / "warehouse" / "posts.parquet", index=False, compression="zstd")
     doc[doc["post_id"].isin(set(out_posts["post_id"]))].reset_index(drop=True).to_parquet(
         a.out / "topics" / a.sid / "doc_topics.parquet", index=False, compression="zstd")
+    hot = "The hot list (hot.json) is the snapshot's own." if (a.out / "trends" / a.sid / "hot.json").exists() else (
+        "The snapshot has no hot list (hot.json): the \"Hot right now\" list shows its empty state.")
     (a.out / "README.md").write_text(
         f"Demo snapshot for `just demo`, built by `scripts/make_demo_snapshot.py` from the served snapshot `{a.sid}`.\n"
         f"Rankings, daily series and related topics are complete; the posts are a sample ({len(out_posts):,} of "
         f"{len(posts):,}: per topic the representative posts, the {a.newest} newest and up to {a.per_topic} more at "
         f"random), text cut to 400 characters, without author hashes. No post embeddings (post search uses "
-        f"exact-phrase matching) and no rag index (built from data/kb/raw on the demo's first start).\n")
+        f"exact-phrase matching) and no rag index (built from data/kb/raw on the demo's first start).\n\n{hot}\n")
     size = sum(f.stat().st_size for f in a.out.rglob("*") if f.is_file())
     print(f"{a.out}: {len(out_posts):,} of {len(posts):,} posts, {len(topics)} topics, {size / 2**20:.1f} MB")
 

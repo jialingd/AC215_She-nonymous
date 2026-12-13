@@ -129,11 +129,21 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
       roles). (1) Still open: first deploy + screenshot of the public URL.
 - [~] Integration test against the deployed URL: `just smoke-cloud` runs `scripts/smoke_test.sh` against both Cloud
       Run URLs (read from gcloud); the public `POST /api/watchlist` is read-only (C). Still open: run it, screenshot. (0.75)
-- [ ] Frontend fixes: `esc()` (single quotes, URL schemes, unescaped arXiv ids / platform names / chart dates: now a
+- [~] Frontend fixes: `esc()` (single quotes, URL schemes, unescaped arXiv ids / platform names / chart dates: now a
       public site); growth chart: partial last week, legend that HF is drawn with HN; research-area filter by whole
       words ("rl" matches "world"). (1)
-- [ ] Docs cleanup: `docs/pipeline.md` (`--no-deps`), `docs/experiments.md` (v0.2 heading), ingestion docstring
+      Status 2026-12-12: `esc()` is gone with the React app (MS4: React escapes every string it renders); the growth
+      chart's legend names its two colours (orange = Hacker News / Hugging Face, blue = arXiv papers); the research-area filter now
+      matches whole words (`inArea` in `src/frontend-app/src/lib/format.js`: short keywords = the word or its plural,
+      longer ones = the start of a word; tests in `format.test.js`). Still open: the topic page's growth chart draws
+      the partial last week like a full one (not checked again).
+- [~] Docs cleanup: `docs/pipeline.md` (`--no-deps`), `docs/experiments.md` (v0.2 heading), ingestion docstring
       ("in progress"), topic_model docstring (`topic_prob` is not written). (0.25)
+      Status 2026-12-12: `docs/experiments.md` (v0.2 = the first grid only) and `docs/data_versioning.md` (model
+      versions v0.3 / v0.6) fixed; the ingestion docstring and the `--no-deps` command were already right. Left on
+      purpose: `src/model-training/README.md` (line 37 still says `topics-baseline-v0.2`) and the `topic_prob` line
+      in the `topic_model/main.py` docstring: a change under `src/model-training/` starts a ~50 min Retrain run on
+      merge (`retrain.yml`), so fix them together with the next real change there.
 - [x] README: D rows in "Changes from MS2" and "at a glance", §3 app deploy, §5 monitoring (JSON logs, queries), §6–§8;
       `docs/architecture.md` §4 production architecture (two projects, IAM, nightly flow, Cloud Run, monitoring);
       `docs/monitoring.md`. (1)
@@ -203,8 +213,10 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
           nightly fetch (build_hot() already takes plain frames + fitted centroids).
     - [ ] no `hf_article` rows in the warehouse until the nightly job runs the `hf_articles` collector (first run
           pages through the whole history, ~280 requests); until then the list is Hacker News only.
-    - [ ] snapshots made before this change have no `hot.json`: the list shows its empty state until the next
-          retrain; `just demo` (bundled snapshot) too.
+    - [~] snapshots made before this change have no `hot.json`: the list shows its empty state until the next
+          retrain. `just demo`: done 2026-12-12, the bundled snapshot has a `hot.json` computed for its as-of date
+          (how: `demo/data/README.md`), and `scripts/make_demo_snapshot.py` copies the snapshot's own `hot.json`
+          from now on.
     - [ ] k-means puts every post in a cluster, so some topics are mixed and labels are c-TF-IDF terms.
         Original plan, for reference: (1) a separate topic model
         fitted on HN + `hf_article` only (today's topics are fitted on a mostly-arXiv sample: one topic holds 24 % of
@@ -236,8 +248,9 @@ the deployed service), commit hash on Canvas. Images go to the team's Docker Hub
             tiers, sampling weights) from `hackernews_engagement.jsonl`
       - [ ] deploy notes from 2026-11-30: `deploy_nightly.sh` re-adds IAM bindings, which an Editor cannot do even
             when they exist (skip existing ones); `.env.example` has `VERTEX_A2=all`, but the Vertex project has CPU
-            quota and no A100 (the pipeline then fails with RESOURCE_EXHAUSTED): default to `none` and fix the
-            comment in `src/ml-workflow/pipeline.py`; `.env.example` `GOOGLE_CLOUD_PROJECT` is the Vertex project, but
+            quota and no A100 (the pipeline then fails with RESOURCE_EXHAUSTED): default to `none` (done 2026-12-12 in
+            `.env.example`) and fix the comment and the `--a2` default in `src/ml-workflow/pipeline.py` (still open:
+            a change there starts a Retrain run on merge); `.env.example` `GOOGLE_CLOUD_PROJECT` is the Vertex project, but
             `just deploy-api` must keep `unique-voice-511517-b8` (the api's Gemini project)
       - [ ] preprocessing reads only `raw/LATEST`: if it fails one night, that night's raw snapshot (new posts and the
             engagement refresh) is never merged; process every raw snapshot newer than the last merged one

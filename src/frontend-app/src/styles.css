@@ -8,6 +8,10 @@
   --hot: #d9620c;     /* the "likely to grow" number */
   --up: #0b6b3a;      /* a positive week-over-week change (a negative one stays ink) */
   --err: #b42318;
+  /* two colours with a meaning, wherever a source is shown: discussion (Hacker News, Hugging Face) and papers */
+  --talk: #d9620c; --paper: #2f66c4; --paper-ink: #1c4a9e;  /* bars and dots; paper titles and arXiv links */
+  --tint: #fff5e9;    /* the "why is it rising?" panel */
+  --cite: #2458b3;    /* [n] in the explanation and the number of the paper it points to */
   --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
   --sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   color-scheme: light;
@@ -15,6 +19,7 @@
 :root[data-theme="dark"] {
   --bg: #1f1f1f; --ink: #f2f2f0; --muted: #a3a3a3; --line: #3c3c3c; --surface: #2a2a2a;
   --accent: #ff6a4d; --hot: #ff9a3d; --up: #5fd08a; --err: #ff8a75;
+  --talk: #ff9a3d; --paper: #4d8ef2; --paper-ink: #86b6ff; --tint: #2f2822; --cite: #6ea8ff;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -27,12 +32,17 @@ code { font-size: 13px; background: var(--surface); padding: 1px 5px; }
 
 /* ---- header ---- */
 .top { display: flex; gap: 8px 32px; align-items: center; padding: 16px 32px; border-bottom: 3px solid var(--ink); flex-wrap: wrap; }
-.brand { font: 700 24px var(--serif); letter-spacing: -0.01em; color: var(--ink); }
+.brand { position: relative; font: 700 24px var(--serif); letter-spacing: -0.01em; color: var(--ink); }
 .brand:hover { text-decoration: none; }
 nav { display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; }
-nav a { padding: 12px 0; color: var(--muted); border-bottom: 3px solid transparent; }
+/* the rule under a tab grows from the left when the tab is pointed at; the open tab keeps it, in the accent colour */
+nav a { position: relative; padding: 12px 0 15px; color: var(--muted); }
+nav a::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--ink);
+  transform: scaleX(0); transform-origin: 0 50%; transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
 nav a:hover { color: var(--ink); text-decoration: none; }
-nav a.active { color: var(--ink); border-bottom-color: var(--accent); }
+nav a:hover::after { transform: scaleX(1); }
+nav a.active { color: var(--ink); }
+nav a.active::after { transform: scaleX(1); background: var(--accent); }
 .theme-switch { display: flex; margin-left: auto; border: 2px solid var(--ink); }
 .theme-switch button { min-height: 0; padding: 11px 14px; border: 0; background: transparent; color: var(--ink); }
 .theme-switch button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
@@ -92,15 +102,14 @@ button.ghost { background: transparent; color: var(--ink); }
 .lbl { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .up { color: var(--up); } .down { color: var(--ink); }
 .watch { margin-top: 12px; }
-/* keywords: a quiet upper-case line, "opd · onpolicy distillation · teacher" */
-.chips { display: flex; flex-wrap: wrap; margin-top: 12px; align-items: center; font-size: 12px; letter-spacing: 0.04em;
+/* keywords and "why related" tags: one small box per tag, the box lighter than its text */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; align-items: center; font-size: 11px; letter-spacing: 0.04em;
   text-transform: uppercase; color: var(--muted); }
-.chip:not(:last-child)::after { content: "·"; margin: 0 7px; }
+.chip { border: 1px solid var(--line); padding: 3px 8px; line-height: 1.3; }
 /* a chip that is a button (example terms, the assistant's suggestions) */
 .chips:has(.chip-btn) { gap: 8px; }
 .chip-btn { min-height: 0; padding: 7px 12px; border: 1px solid var(--ink); background: transparent; color: var(--ink);
   font: 13px var(--sans); letter-spacing: 0; text-transform: none; }
-.chip-btn::after { content: none !important; }
 .chip-btn:hover { background: var(--ink); color: var(--bg); }
 /* a long unbroken word (e.g. a keyword made of a url) must wrap inside its card instead of overflowing it */
 .card h3, .chip { overflow-wrap: anywhere; }
@@ -134,14 +143,28 @@ button.ghost { background: transparent; color: var(--ink); }
   .two { grid-template-columns: 1fr; } .top { gap: 8px 16px; padding: 12px 16px; } main { padding: 24px 16px 32px; }
   h1 { font-size: 32px; } .theme-switch { margin-left: 0; }
 }
-.explain { white-space: pre-wrap; background: var(--surface); padding: 14px 16px; }
+.explain { white-space: pre-wrap; background: var(--tint); border-left: 3px solid var(--talk); padding: 14px 16px; }
+.cite { color: var(--cite); font-weight: 600; }
+.paper-link, .post b a { color: var(--paper-ink); }
+.cite-n { display: inline-block; min-width: 20px; margin-right: 8px; padding: 0 4px; font: 700 11px/20px var(--sans); text-align: center;
+  color: var(--bg); background: var(--cite); vertical-align: 2px; }
+.sources { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.source::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--paper); }
+.source-talk::before { background: var(--talk); }
+.share { display: grid; grid-template-columns: minmax(72px, 32%) 1fr auto; gap: 10px; align-items: center; padding: 3px 0; }
+.share-name { overflow-wrap: anywhere; }
+.share-track { height: 8px; background: var(--surface); }
+.share-fill { display: block; height: 100%; background: var(--paper); } .share-talk .share-fill { background: var(--talk); }
 .topic-share { margin-bottom: 6px; }
 .related { margin-bottom: 12px; } .related .chips { margin-top: 2px; }
 
 /* ---- charts ---- */
-svg.spark { display: block; width: 100%; margin-top: 12px; }
+svg.spark { display: block; width: 100%; }
 svg.spark path { fill: none; stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
-svg.chart .bar { fill: var(--ink); } svg.chart .barx { fill: var(--muted); opacity: .55; }
+svg.chart .bar { fill: var(--talk); } svg.chart .barx { fill: var(--paper); }
+.chart-key { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; margin-top: 4px; }
+.key { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
+.key-talk { background: var(--talk); } .key-paper { background: var(--paper); }
 svg.chart text { font-size: 10px; fill: var(--muted); }
 .err { color: var(--err); }
 .slow-hint { margin-top: -6px; }
@@ -182,4 +205,103 @@ svg.chart text { font-size: 10px; fill: var(--muted); }
 @media (max-width: 600px) {
   .chat-panel { right: 8px; left: 8px; bottom: 84px; width: auto; max-width: none; height: calc(100vh - 100px); }
   .chat-toggle { right: 12px; bottom: 12px; }
+}
+
+/* ---- motion ----
+   The signature: the data draws itself. A curve is drawn from left to right the first time it scrolls into view (the
+   sparkline of a card, the bars of the growth curve) and the forecast counts up beside it (lib/motion.js).
+   Around it, the page arrives calmly: a screen fades in when it opens, and its blocks rise into place as they
+   scroll into view. The rest answers the visitor: pointing at a card draws its curve again, the growth curve reads
+   out the week under the pointer, a citation lights up the paper it cites, a button shows that it was pressed.
+   With "reduce motion" set on the computer none of it runs (last rule of this file). */
+
+/* a screen fades in and settles when it opens (App.jsx gives every screen its own .page element) */
+.page { animation: page-in .36s cubic-bezier(.2, .7, .2, 1) backwards; }
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* blocks (lib/motion.js, REVEAL) wait invisible below the fold and rise into place when they scroll into view;
+   blocks that arrive together follow one another (--rise-wait) */
+[data-reveal="wait"] { opacity: 0; transform: translateY(18px); }
+[data-reveal="in"] { animation: rise .55s cubic-bezier(.2, .7, .2, 1) var(--rise-wait, 0ms) backwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+@media print { [data-reveal] { opacity: 1 !important; transform: none !important; animation: none !important; } }
+
+/* the pulse under the name: once when the app opens, again while the name is pointed at */
+.brand-pulse { position: absolute; left: 0; right: 0; bottom: -8px; height: 9px; opacity: 0;
+  animation: pulse-once 1.6s cubic-bezier(.3, .6, .2, 1) .3s both; }
+.brand-pulse svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.brand-pulse path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.brand:hover .brand-pulse { opacity: 1; animation: draw .7s cubic-bezier(.3, .6, .2, 1) both; }
+@keyframes pulse-once {
+  0% { clip-path: inset(-3px 100% -3px 0); opacity: 1; } 55%, 75% { clip-path: inset(-3px 0 -3px 0); opacity: 1; }
+  100% { clip-path: inset(-3px 0 -3px 0); opacity: 0; }
+}
+@keyframes draw { from { clip-path: inset(-4px 100% -4px 0); } to { clip-path: inset(-4px 0 -4px 0); } }
+
+/* a card's 28-day curve: drawn when the card scrolls into view, then a dot lands on today and rings once */
+.spark-wrap { position: relative; margin-top: 12px; }
+.spark-line { clip-path: inset(-4px 100% -4px 0); }
+.spark-wrap.drawn .spark-line { clip-path: inset(-4px 0 -4px 0); transition: clip-path .9s cubic-bezier(.3, .6, .2, 1); }
+.spark-dot { position: absolute; right: -3px; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%;
+  background: var(--accent); transform: scale(0); }
+.spark-wrap.drawn .spark-dot { transform: scale(1); transition: transform .25s cubic-bezier(.3, 1.6, .5, 1) .85s; }
+.spark-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--accent); opacity: 0; }
+.spark-wrap.drawn .spark-dot::after { animation: ring 1s ease-out 1.05s both; }
+@keyframes ring { from { transform: scale(1); opacity: .7; } to { transform: scale(3.4); opacity: 0; } }
+@keyframes land { from { transform: scale(0); } to { transform: scale(1); } }
+/* pointing at a card: its rule takes the accent colour and the curve is drawn again */
+.card.trend { transition: border-color .2s; }
+.card.trend:hover { border-top-color: var(--accent); }
+.card.trend:hover .spark-line { animation: draw .8s cubic-bezier(.3, .6, .2, 1); }
+.card.trend:hover .spark-dot { animation: land .25s cubic-bezier(.3, 1.6, .5, 1) .75s both; }
+.card.trend:hover .spark-dot::after { animation: ring 1s ease-out .95s both; }
+
+/* the growth curve: bars rise from left to right when it scrolls into view; the bar under the pointer stands out */
+svg.chart g { transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); }
+svg.chart.seen g { transform: scaleY(1); transition: transform .55s cubic-bezier(.2, .8, .2, 1) var(--wait, 0ms); }
+svg.chart .hit { fill: transparent; }
+svg.chart .bar, svg.chart .barx { transition: opacity .12s; }
+svg.chart:has(g.at) g:not(.at) .bar, svg.chart:has(g.at) g:not(.at) .barx { opacity: .35; }
+.chart-key b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* a citation and the paper it cites light up together */
+.cite { cursor: pointer; padding: 0 1px; border-radius: 2px; transition: background-color .15s, color .15s; }
+.cite:hover, .cite.lit { background: var(--cite); color: var(--bg); }
+.evidence { margin: 0 -10px; padding: 0 10px; transition: background-color .25s, box-shadow .25s; }
+.evidence.lit { background: var(--tint); box-shadow: inset 3px 0 0 var(--cite); }
+
+/* the share bars of Communities fill from the left */
+.share-fill { transform-origin: 0 50%; animation: fill .7s cubic-bezier(.2, .8, .2, 1) .15s both; }
+@keyframes fill { from { transform: scaleX(0); } }
+
+/* topic page: the side column (papers, communities, related topics) stays in view beside the long column */
+@media (min-width: 761px) and (min-height: 700px) {
+  .two > div:last-child { position: sticky; top: 20px; align-self: start; max-height: calc(100vh - 40px); overflow-y: auto;
+    scrollbar-width: thin; }
+}
+
+/* buttons answer: a press moves them down a pixel, an outline button fills from the bottom, "Watching" pops once */
+button { transition: background-color .15s, color .15s, transform .08s; }
+button:not(.chat-toggle):active:not(:disabled) { transform: translateY(1px); }
+button.ghost { background: linear-gradient(var(--ink), var(--ink)) no-repeat 0 100% / 100% 0;
+  transition: background-size .2s ease-out, color .2s, transform .08s; }
+button.ghost:hover:not(:disabled) { background-size: 100% 100%; color: var(--bg); }
+button.ghost.watching { animation: pop .3s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes pop { 50% { transform: scale(1.06); } }
+
+/* small characters: the flame of a hot topic flickers when the topic is pointed at; the assistant blinks */
+.flame { display: inline-block; transform-origin: 50% 90%; }
+.rail-item:hover .flame { animation: flicker .7s ease-in-out; }
+@keyframes flicker {
+  0%, 100% { transform: none; } 25% { transform: scale(1.25) rotate(-8deg); } 50% { transform: scale(1.1) rotate(6deg); }
+  75% { transform: scale(1.3) rotate(-4deg); }
+}
+.bot-eyes { transform-box: fill-box; transform-origin: 50% 50%; animation: blink 7s infinite; }
+@keyframes blink { 0%, 93%, 100% { transform: none; } 96% { transform: scaleY(.1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .spark-line { clip-path: none; } .spark-dot { transform: none; } svg.chart g { transform: none; }
+  [data-reveal] { opacity: 1; transform: none; }
+  .brand-pulse { display: none; }
 }
