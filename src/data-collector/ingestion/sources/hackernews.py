@@ -560,6 +560,28 @@ def _record(h: dict, ai_domains: list[str]) -> dict:
     }
 
 
+def recent_records(cfg: dict, days: list[date]) -> list[dict]:
+    """The AI/ML stories of `days` (consecutive, oldest first) as they are NOW: same filter, tiers and record as
+    collect(), but no state is read or written. For the fresh feed of the hot list (ingestion/fresh.py), which fetches
+    the same days again every night. An API failure raises."""
+    if not days:
+        return []
+    tiers = cfg.get("tiers") or {}
+    scorer = SemanticScorer(cfg.get("semantic_anchors") or DEFAULT_ANCHORS,
+                            cfg.get("embedding_model", "sentence-transformers/all-MiniLM-L6-v2"))
+    start = int(datetime(days[0].year, days[0].month, days[0].day, tzinfo=timezone.utc).timestamp())
+    end = int(datetime(days[-1].year, days[-1].month, days[-1].day, tzinfo=timezone.utc).timestamp()) + 86400
+    hits = _fetch_range(start, end, int(cfg.get("min_points", 2)))
+    candidates = apply_tiers(hits, float(tiers.get("high_quantile", 0.95)), float(tiers.get("mid_quantile", 0.75)),
+                             float(tiers.get("low_sample_rate", 0.2)))
+    kept = _classify(candidates, cfg, scorer, compile_terms(cfg.get("ai_terms") or DEFAULT_AI_TERMS))
+    add_day_rank(kept)
+    log.info("HN fresh %s..%s: %d stories, %d after tier sampling, %d AI/ML kept", days[0], days[-1], len(hits),
+             len(candidates), len(kept))
+    ai_domains = cfg.get("ai_domains") or DEFAULT_AI_DOMAINS
+    return [_record(h, ai_domains) for h in kept]
+
+
 def collect(cfg: dict, today: date | None = None) -> Iterable[dict]:
     ai_domains = cfg.get("ai_domains") or DEFAULT_AI_DOMAINS
     pattern = compile_terms(cfg.get("ai_terms") or DEFAULT_AI_TERMS)

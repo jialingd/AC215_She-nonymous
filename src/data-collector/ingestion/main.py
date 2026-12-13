@@ -9,6 +9,8 @@ Sources (one module each in `ingestion/sources/`, so every teammate owns one fil
     arxiv           arXiv API: every cs.AI / cs.LG paper, same 7-day lag
     huggingface     Hugging Face Hub: daily papers, same 7-day lag
     hf_articles     Hugging Face blog posts and community articles (titles + upvotes), same 7-day lag
+After the raw snapshot, every run also writes the FRESH FEED of the hot list (ingestion/fresh.py): the last 8 days of
+Hacker News stories and Hugging Face articles with today's numbers, under fresh/<id>/ (not in raw/, not in the warehouse).
 
 The record format each collector must yield is documented in its module and in
 src/data-collector/README.md. Modes (INGESTION_MODE or configs/pipeline.yaml):
@@ -178,6 +180,14 @@ def main() -> None:
     set_latest("raw", snapshot_id)
     push_snapshot_then_state(snapshot_id)
     log.info("done. raw snapshot %s sources=%s -> %s", snapshot_id, sources, out_dir)
+    # The fresh feed of the hot list (ingestion/fresh.py): this week's posts with today's points, in its own
+    # fresh/<id>/. It is not part of the raw snapshot, and a failure here must never fail the collection above.
+    try:
+        from ingestion import fresh
+
+        fresh.run(load_config())
+    except Exception as e:  # noqa: BLE001
+        log.warning("fresh feed not written (%s: %s) -> the hot list keeps the feed it has", type(e).__name__, e)
 
 
 if __name__ == "__main__":

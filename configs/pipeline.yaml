@@ -8,6 +8,12 @@ ingestion:
   # Only real API data is collected (no offline sample). Each source writes data/raw/<sid>/<name>.jsonl;
   # record formats: src/data-collector/README.md
   mode: auto
+  # The fresh feed of the hot list (ingestion/fresh.py): every run also fetches the last `days` days of Hacker News
+  # stories and Hugging Face articles as they are today (no 7-day wait) into fresh/<id>/, apart from raw/ and the
+  # warehouse. trends/hot_fresh.py turns it into hot/<id>/hot.json; the api serves that list while it is newer.
+  fresh:
+    enabled: true
+    days: 8                    # the hot list's window (trends.hot.window_days = 7) + today, which is not over yet
   hackernews:    # official HN Algolia API, free, no key (IMPLEMENTED; nightly + incremental, see `just schedule`)
     enabled: true
     # STORIES ONLY (no comment texts): popularity = points, num_comments, points_pct, day_rank.
