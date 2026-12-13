@@ -421,3 +421,39 @@ test("motion: a citation and the paper it cites light up together", async ({ pag
   await expect(page.locator("#evidence-2")).toHaveClass(/\blit\b/);
   await expect(page.locator("#evidence-2")).toBeInViewport();
 });
+
+
+test("motion: blocks wait below the fold and rise when they scroll into view", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  await page.setViewportSize({ width: 1280, height: 360 });   // a short window: most of the topic page is below it
+  await page.goto(`/#/topic/${top.topic_id}`);
+  const first = page.locator(".two .card").first();
+  const posts = page.locator(".two .card", { hasText: "Representative posts" });
+  await expect(first).toHaveAttribute("data-reveal", /wait|in/);
+  await expect(posts).toHaveAttribute("data-reveal", "wait");
+  await expect(posts).toHaveCSS("opacity", "0");
+  await posts.scrollIntoViewIfNeeded();
+  await expect(posts).toHaveAttribute("data-reveal", "in");
+  await expect(posts).toHaveCSS("opacity", "1");
+  // it stays: scrolling away and back does not hide or replay it
+  await page.mouse.wheel(0, -2000);
+  await expect(posts).toHaveAttribute("data-reveal", "in");
+});
+
+test("motion: every screen fades in when it opens; with reduced motion nothing waits", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".grid .card").first()).toHaveAttribute("data-reveal", "in");
+  await expect(page.locator("main .page")).toHaveCSS("animation-name", "page-in");
+  await page.evaluate("document.querySelector('main .page').dataset.old = '1'");
+  await page.getByRole("link", { name: "Explore a term" }).click();
+  await expect(page).toHaveURL(/#\/explore/);
+  await expect(page.locator("main .page")).toHaveCount(1);
+  await expect(page.locator("main .page[data-old]")).toHaveCount(0);   // a new element, so the animation runs again
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.reload();
+  await expect(page.locator(".grid .card").first()).toBeVisible();
+  await expect(page.locator("[data-reveal]")).toHaveCount(0);
+  await expect(page.locator("main .page")).toHaveCSS("animation-name", "none");
+});

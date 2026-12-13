@@ -1,6 +1,6 @@
 // The pure parts of lib/motion.js (the hooks need a browser: e2e/app.spec.mjs covers what a visitor sees move).
 import { describe, expect, it } from "vitest";
-import { citedNumbers, countAt, easeOut, reducedMotion, splitCitations } from "./motion.js";
+import { REVEAL, citedNumbers, countAt, easeOut, reducedMotion, riseWait, splitCitations, watchReveals } from "./motion.js";
 
 describe("easeOut", () => {
   it("starts at 0, ends at 1 and is ahead of linear in between", () => {
@@ -53,5 +53,22 @@ describe("citations", () => {
 describe("reducedMotion", () => {
   it("is false where there is no window (tests, server rendering)", () => {
     expect(reducedMotion()).toBe(false);
+  });
+});
+
+describe("blocks that rise into place", () => {
+  it("blocks that arrive together follow one another, and the sixth no longer waits longer", () => {
+    expect([0, 1, 2, 3].map(riseWait)).toEqual([0, 70, 140, 210]);
+    expect(riseWait(5)).toBe(350);
+    expect(riseWait(29)).toBe(350);   // the 30th item of a list starts with the 6th
+    expect(riseWait(-1)).toBe(0);
+  });
+  it("names the blocks: cards, list items, fact lists and tables", () => {
+    expect(REVEAL.split(", ")).toEqual([".card", ".rail-item", ".facts", "table.plain"]);
+  });
+  it("does nothing, and can be stopped, where the browser cannot watch the page (tests, old browsers)", () => {
+    const stop = watchReveals();
+    expect(typeof stop).toBe("function");
+    expect(() => stop()).not.toThrow();
   });
 });

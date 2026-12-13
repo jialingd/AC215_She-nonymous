@@ -208,11 +208,23 @@ svg.chart text { font-size: 10px; fill: var(--muted); }
 }
 
 /* ---- motion ----
-   One idea: the data draws itself. A curve is drawn from left to right the first time it scrolls into view (the
-   sparkline of a card, the bars of the growth curve) and the forecast counts up beside it (lib/motion.js). The rest
-   answers the visitor: pointing at a card draws its curve again, the growth curve reads out the week under the
-   pointer, a citation lights up the paper it cites, a button shows that it was pressed. Nothing fades or slides in
-   for its own sake. With "reduce motion" set on the computer none of it runs (last rule of this file). */
+   The signature: the data draws itself. A curve is drawn from left to right the first time it scrolls into view (the
+   sparkline of a card, the bars of the growth curve) and the forecast counts up beside it (lib/motion.js).
+   Around it, the page arrives calmly: a screen fades in when it opens, and its blocks rise into place as they
+   scroll into view. The rest answers the visitor: pointing at a card draws its curve again, the growth curve reads
+   out the week under the pointer, a citation lights up the paper it cites, a button shows that it was pressed.
+   With "reduce motion" set on the computer none of it runs (last rule of this file). */
+
+/* a screen fades in and settles when it opens (App.jsx gives every screen its own .page element) */
+.page { animation: page-in .36s cubic-bezier(.2, .7, .2, 1) backwards; }
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* blocks (lib/motion.js, REVEAL) wait invisible below the fold and rise into place when they scroll into view;
+   blocks that arrive together follow one another (--rise-wait) */
+[data-reveal="wait"] { opacity: 0; transform: translateY(18px); }
+[data-reveal="in"] { animation: rise .55s cubic-bezier(.2, .7, .2, 1) var(--rise-wait, 0ms) backwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+@media print { [data-reveal] { opacity: 1 !important; transform: none !important; animation: none !important; } }
 
 /* the pulse under the name: once when the app opens, again while the name is pointed at */
 .brand-pulse { position: absolute; left: 0; right: 0; bottom: -8px; height: 9px; opacity: 0;
@@ -290,5 +302,6 @@ button.ghost.watching { animation: pop .3s cubic-bezier(.3, 1.6, .5, 1); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .spark-line { clip-path: none; } .spark-dot { transform: none; } svg.chart g { transform: none; }
+  [data-reveal] { opacity: 1; transform: none; }
   .brand-pulse { display: none; }
 }

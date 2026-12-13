@@ -1,5 +1,6 @@
 // Motion: the few helpers behind what moves in the app. The rule of the app's motion is in styles.css ("motion");
-// here: when an element has scrolled into view, a number that counts up, and which papers a "[1, 3]" marker cites.
+// here: when an element has scrolled into view, blocks that rise into place, a number that counts up, and which
+// papers a "[1, 3]" marker cites.
 // Everything is skipped for a visitor who asked the computer for reduced motion: the final state is shown at once.
 import { useEffect, useRef, useState } from "react";
 
@@ -24,6 +25,49 @@ export function useInView() {
     return () => io.disconnect();
   }, [seen]);
   return [ref, seen];
+}
+
+// Blocks that fade in and slide up the first time they scroll into view (styles.css: [data-reveal]).
+export const REVEAL = ".card, .rail-item, .facts, table.plain";
+// How long a block waits when several come into view together: the n-th starts 70 ms after the one before it,
+// up to 350 ms, so a row of cards arrives one after the other and a long list does not keep the visitor waiting.
+export const riseWait = (n) => Math.min(Math.max(n, 0), 5) * 70;
+
+// Watches the page for such blocks, also the ones React renders later (another screen, a list that has loaded).
+// A block is marked data-reveal="wait" (invisible) as soon as it exists and "in" when it enters the window; the
+// attribute is ours, React never sets or removes it. Returns a function that stops watching.
+// Without IntersectionObserver, or with reduced motion, nothing is marked: every block is simply there.
+export function watchReveals(selector = REVEAL) {
+  if (reducedMotion() || typeof IntersectionObserver === "undefined" || typeof MutationObserver === "undefined") {
+    return () => {};
+  }
+  const io = new IntersectionObserver((entries) => {
+    let n = 0;
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      e.target.style.setProperty("--rise-wait", `${riseWait(n)}ms`);
+      e.target.dataset.reveal = "in";
+      io.unobserve(e.target);
+      n += 1;
+    }
+  }, { rootMargin: "0px 0px -6% 0px" });
+  const adopt = (el) => {
+    if (el.dataset.reveal) return;
+    el.dataset.reveal = "wait";
+    io.observe(el);
+  };
+  const scan = (node) => {
+    if (node.nodeType !== 1) return;
+    if (node.matches(selector)) adopt(node);
+    node.querySelectorAll(selector).forEach(adopt);
+  };
+  scan(document.body);
+  const mo = new MutationObserver((changes) => changes.forEach((c) => c.addedNodes.forEach(scan)));
+  mo.observe(document.body, { childList: true, subtree: true });
+  return () => {
+    mo.disconnect();
+    io.disconnect();
+  };
 }
 
 // Fast at first, slow at the end (cubic): progress 0..1 -> 0..1.

@@ -1,8 +1,10 @@
 // App shell: header with navigation (defined once), the current screen, footer.
 // Hash routing (#/topic/3): the part after # never reaches the server, so nginx only ever serves index.html and
 // the built assets, and old links of the MS3 app keep working.
+import { useEffect } from "react";
 import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import ChatWidget from "./chat/ChatWidget.jsx";
+import { watchReveals } from "./lib/motion.js";
 import { LIST_SCREENS, lastList, save } from "./lib/session.js";
 import { THEME_CHOICES, useTheme } from "./lib/theme.js";
 import About, { ABOUT } from "./pages/About.jsx";
@@ -39,6 +41,8 @@ function ThemeSwitch() {
 export default function App() {
   const { pathname } = useLocation();
   const wide = !NARROW.some((p) => pathname.startsWith(p));
+  // blocks (cards, list items, tables) fade in and slide up the first time they scroll into view
+  useEffect(() => watchReveals(), []);
 
   if (pathname in LIST_SCREENS) save("lastList", pathname);
   // a topic page highlights the tab it was opened from, not always the dashboard
@@ -64,15 +68,18 @@ export default function App() {
         <ThemeSwitch />
       </header>
       <main id="app" className={wide ? "wide" : undefined}>
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/topic/:id" element={<TopicDetail />} />
-          <Route path="/researcher" element={<Researcher />} />
-          <Route path="/search" element={<SearchEvidence />} />
-          <Route path="/explore" element={<Explore />} />
-          <Route path="/about/:section" element={<About />} />
-          <Route path="*" element={<Dashboard />} />
-        </Routes>
+        {/* a new key per screen: the screen is a new element, so it fades in (styles.css, .page) */}
+        <div key={pathname} className="page">
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/topic/:id" element={<TopicDetail />} />
+            <Route path="/researcher" element={<Researcher />} />
+            <Route path="/search" element={<SearchEvidence />} />
+            <Route path="/explore" element={<Explore />} />
+            <Route path="/about/:section" element={<About />} />
+            <Route path="*" element={<Dashboard />} />
+          </Routes>
+        </div>
       </main>
       {/* Footer: where the numbers come from. Model / Ranking / Snapshot / Sources open a page that explains the item
           and shows its current value (pages/About.jsx); all links open in a new tab and look like the footer text. */}
