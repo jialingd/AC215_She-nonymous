@@ -28,7 +28,14 @@ export function useInView() {
 }
 
 // Blocks that fade in and slide up the first time they scroll into view (styles.css: [data-reveal]).
-export const REVEAL = ".card, .rail-item, .facts, table.plain";
+// On the list screens: the cards and the items of the lists beside them. On a topic page a card can be several
+// windows tall, so the things inside it are blocks of their own: the numbers under the title, the explanation,
+// every paper and post, every related topic. Not the posts inside the assistant's answers (they stream in).
+export const REVEAL = [
+  ".card", ".rail-item", ".facts", "table.plain",
+  ".trend-stats.four", ".explain", ".evidence", ".related",
+  ".post:not(.evidence .post):not(.chat-card .post)",
+].join(", ");
 // How long a block waits when several come into view together: the n-th starts 70 ms after the one before it,
 // up to 350 ms, so a row of cards arrives one after the other and a long list does not keep the visitor waiting.
 export const riseWait = (n) => Math.min(Math.max(n, 0), 5) * 70;

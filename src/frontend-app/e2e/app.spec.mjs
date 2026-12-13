@@ -440,6 +440,30 @@ test("motion: blocks wait below the fold and rise when they scroll into view", a
   await expect(posts).toHaveAttribute("data-reveal", "in");
 });
 
+test("motion: inside a topic page every paper, post and related topic is a block of its own", async ({ page, request }) => {
+  const [top] = await rankedTopics(request);
+  const paper = (n) => ({ title: `Paper number ${n}`, platform: "conference", community: "NeurIPS 2025", url: `https://example.org/p${n}`,
+    text: `Abstract of paper ${n}. `.repeat(12), similarity: 0.6 - n / 100 });
+  await page.route("**/api/topics/*/explain**", (route) => route.fulfill({ json: {
+    topic_id: top.topic_id, explanation: "It grows [1]. And more [2], [3], [4].", query: "why", llm: "test",
+    evidence_type: "papers", evidence: [paper(1), paper(2), paper(3), paper(4)] } }));
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await page.goto(`/#/topic/${top.topic_id}`);
+  await expect(page.locator(".trend-stats.four")).toHaveAttribute("data-reveal", "in");   // in the window when the page opens
+  const last = page.locator("#evidence-4");
+  await expect(last).toHaveAttribute("data-reveal", "wait");
+  await expect(last.locator(".post")).not.toHaveAttribute("data-reveal");                // one block per paper, not two
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toHaveAttribute("data-reveal", "in");
+  await expect(last).toHaveCSS("opacity", "1");
+  const post = page.locator(".two .card", { hasText: "Representative posts" }).locator(".post").first();
+  await post.scrollIntoViewIfNeeded();
+  await expect(post).toHaveAttribute("data-reveal", "in");
+  // the assistant's cards do not take part
+  await page.locator("#chat-toggle").click();
+  await expect(page.locator("#chat-panel [data-reveal]")).toHaveCount(0);
+});
+
 test("motion: every screen fades in when it opens; with reduced motion nothing waits", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".grid .card").first()).toHaveAttribute("data-reveal", "in");

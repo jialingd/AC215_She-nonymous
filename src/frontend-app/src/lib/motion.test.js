@@ -63,8 +63,11 @@ describe("blocks that rise into place", () => {
     expect(riseWait(29)).toBe(350);   // the 30th item of a list starts with the 6th
     expect(riseWait(-1)).toBe(0);
   });
-  it("names the blocks: cards, list items, fact lists and tables", () => {
-    expect(REVEAL.split(", ")).toEqual([".card", ".rail-item", ".facts", "table.plain"]);
+  it("names the blocks: cards and list items, and on a topic page the things inside a card", () => {
+    const blocks = REVEAL.split(", ");
+    expect(blocks).toEqual(expect.arrayContaining([".card", ".rail-item", ".facts", "table.plain", ".explain", ".evidence", ".related"]));
+    // a paper under the explanation is one block (its wrapper), and the assistant's cards are left alone
+    expect(blocks.filter((b) => b.startsWith(".post"))).toEqual([".post:not(.evidence .post):not(.chat-card .post)"]);
   });
   it("does nothing, and can be stopped, where the browser cannot watch the page (tests, old browsers)", () => {
     const stop = watchReveals();
