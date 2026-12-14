@@ -118,6 +118,18 @@ test("emerging trends: hot discussion topics on the right of the cards", async (
   await expect(page.locator("#hf-rail")).toHaveCount(0);           // the articles list is on the For you screen
 });
 
+// The nightly list (fresh: true) tells the visitor how recent it is; the list of a trends snapshot keeps its end date.
+test("emerging trends: the daily hot list says how long ago it was updated", async ({ page, request }) => {
+  const hot = await (await request.get("/api/hot?limit=30")).json();
+  const sub = page.locator("#hot-rail .rail-sub");
+  await page.goto("/");
+  await expect(sub).toHaveText(`Most discussed on Hacker News, ${hot.window_days} days up to ${hot.asof}`);
+  const made = new Date(Date.now() - 3.5 * 3_600_000).toISOString();
+  await page.route("**/api/hot?*", (route) => route.fulfill({ json: { ...hot, fresh: true, generated_at: made } }));
+  await page.reload();
+  await expect(sub).toHaveText("Most discussed on Hacker News in the last 7 days. Updated 3 hours ago.");
+});
+
 test("emerging trends: an unavailable or empty hot list stays inside its column", async ({ page }) => {
   await page.route(/\/api\/hot(\?|$)/, (route) => route.fulfill({ status: 503, body: "no hot list" }));
   await page.goto("/");

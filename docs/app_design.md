@@ -97,6 +97,9 @@ content, the other screens keep 1068 px) and have a tall list on the right of th
   stage (`trends/hot.py` → `trends/<sid>/hot.json` → `GET /api/hot`), and since 2026-12-13 once a day on posts
   fetched that night (`ingestion/fresh.py` → `trends/hot_fresh.py` → `hot/<id>/hot.json`), so the 7 days end
   today and not a week ago.
+  The subtitle of that daily list says how fresh it is in words ("Most discussed on Hacker News in the last 7
+  days. Updated 3 hours ago."); the list that comes with a trends snapshot keeps its end date ("…, 7 days up to
+  2026-12-06"), because it can be a week or more old.
 - **Hot articles** on the For you screen is Hugging Face's own trending list of community articles (20, in
   Hugging Face's order, with the upvotes of the last 7 days), fetched by the api at most once an hour
   (`GET /api/hot/hf-trending`).

@@ -39,6 +39,19 @@ describe("HotTopicsView", () => {
     expect(out).toContain('<span class="rail-rank">02</span>');
   });
 
+  // The daily list is made every night: its subtitle says how long ago, instead of a date to work out.
+  it("says how long ago the daily list was made", () => {
+    const daily = { ...hot([topic(1)]), asof: "2026-12-14", fresh: true, generated_at: "2026-12-14T04:20:33+00:00" };
+    const out = html(<HotTopicsView data={daily} now={Date.parse("2026-12-14T14:30:00Z")} />);
+    expect(out).toContain("Most discussed on Hacker News in the last 7 days. Updated 10 hours ago.");
+    expect(out).not.toContain("days up to");
+  });
+
+  it("keeps the end date for a list without a readable time of making", () => {
+    const out = html(<HotTopicsView data={{ ...hot([topic(1)]), fresh: true }} />);
+    expect(out).toContain("Most discussed on Hacker News, 7 days up to 2026-11-24");
+  });
+
   it("shows two stories per topic, each a link that opens in a new tab", () => {
     const out = html(<HotTopicsView data={hot([topic(1)])} />);
     expect(count(out, 'class="rail-line"')).toBe(2);
