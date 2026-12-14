@@ -94,7 +94,9 @@ export default function ChatWidget() {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [messages, open]);
   useEffect(() => {
-    if (open) inputRef.current?.focus();
+    // with a mouse or trackpad the cursor goes to the field; on a touch screen that would open the keyboard over
+    // the suggestions before anything was read, so there the field waits for a tap
+    if (open && !window.matchMedia?.("(pointer: coarse)").matches) inputRef.current?.focus();
   }, [open]);
 
   const submit = (text) => {

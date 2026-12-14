@@ -351,6 +351,53 @@ test("assistant: the answer streams in (typing indicator while waiting)", async 
 
 // ---- motion (styles.css "motion", lib/motion.js): what draws itself, and what answers the visitor ----
 
+// ---------------------------------------------------------------- phone
+// Visitors who scan the QR code arrive on a phone. The assistant has to fit that screen: before, the field took the
+// focus on opening, iOS zoomed the page because its text was under 16px, and the panel's right edge, its title and
+// its close button ended up off screen.
+test.describe("phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("the assistant fits the screen, with its close button and Send in view", async ({ page }) => {
+    await page.goto("/");
+    await page.locator("#chat-toggle").click();
+    const panel = page.locator("#chat-panel");
+    await expect(panel).toBeVisible();
+    const inside = async (locator) => {
+      const b = await locator.boundingBox();
+      return b.x >= 0 && b.y >= 0 && b.x + b.width <= 390 && b.y + b.height <= 844;
+    };
+    for (const part of [panel, panel.locator(".chat-close"), page.locator("#chat-send"), page.locator("#chat-input")])
+      expect(await inside(part)).toBe(true);
+    const [p, t] = [await panel.boundingBox(), await page.locator("#chat-toggle").boundingBox()];
+    expect(p.y + p.height).toBeLessThanOrEqual(t.y);              // the panel ends above its button
+    expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(390);
+    // no zoom on iOS: every field a visitor can tap is at least 16px; and no keyboard before they tap
+    await expect(page.locator("#chat-input")).toHaveCSS("font-size", "16px");
+    await expect(page.locator("#chat-input")).not.toBeFocused();
+    await panel.locator(".chat-close").click();
+    await expect(panel).toBeHidden();
+    await expect(page.locator("select").first()).toHaveCSS("font-size", "16px");
+    await page.goto("/#/explore");
+    await expect(page.locator("input[type=text]").first()).toHaveCSS("font-size", "16px");
+  });
+
+  test("the assistant still answers there", async ({ page }) => {
+    await page.goto("/");
+    await page.locator("#chat-toggle").click();
+    await page.locator("#chat-input").fill("How is VLM trending?");
+    await page.locator("#chat-send").click();
+    await expect(page.locator("#chat-panel .chat-msg.user")).toHaveText("How is VLM trending?");
+    await expect(page.locator("#chat-panel .chat-text")).toContainText("VLM", { timeout: 30_000 });
+  });
+});
+
+test("assistant: with a mouse the field has the focus as soon as the panel opens", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#chat-toggle").click();
+  await expect(page.locator("#chat-input")).toBeFocused();
+});
+
 test("motion: a card in view draws its curve and counts the forecast up to its value", async ({ page, request }) => {
   const [top] = await rankedTopics(request);
   await page.goto("/");
