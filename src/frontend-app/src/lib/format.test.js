@@ -1,7 +1,7 @@
 // Frontend unit tests (Vitest): the pure helpers the screens use. `npm run test:unit` (CI: lint job).
 import { describe, expect, it } from "vitest";
 import {
-  binDaily, inArea, isPaper, pct, postDate, postParts, postText, reasonText, sourceLabel, toChartRows, trendSentence,
+  ago, binDaily, inArea, isPaper, pct, postDate, postParts, postText, reasonText, sourceLabel, toChartRows, trendSentence,
 } from "./format.js";
 
 describe("pct", () => {
@@ -145,5 +145,23 @@ describe("post search summary", () => {
   });
   it("converts share to percent for the chart", () => {
     expect(toChartRows([{ week: "w", share: 0.012345 }])[0].sharePct).toBe(1.23);
+  });
+});
+
+// The hot list says how long ago it was made, in words a visitor reads at a glance.
+describe("ago", () => {
+  const now = Date.parse("2026-12-14T15:00:00Z");
+  it("counts whole hours, then days", () => {
+    expect(ago("2026-12-14T14:20:00Z", now)).toBe("less than an hour ago");
+    expect(ago("2026-12-14T13:59:00Z", now)).toBe("1 hour ago");
+    expect(ago("2026-12-14T04:20:33.184729+00:00", now)).toBe("10 hours ago"); // the api's own timestamp format
+    expect(ago("2026-12-13T15:00:00Z", now)).toBe("yesterday");
+    expect(ago("2026-12-11T09:00:00Z", now)).toBe("3 days ago");
+  });
+  it("a clock that is a little behind the server does not give a negative time", () => {
+    expect(ago("2026-12-14T15:00:20Z", now)).toBe("less than an hour ago");
+  });
+  it("is empty without a readable timestamp", () => {
+    for (const bad of [undefined, null, "", "not a date"]) expect(ago(bad, now)).toBe("");
   });
 });

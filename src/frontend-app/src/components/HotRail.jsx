@@ -8,6 +8,7 @@
 // the cards. The fetch (HotTopicsRail / HotArticlesRail) and the markup (HotTopicsView / HotArticlesView, which take
 // the request state as props) are separate, so HotRail.test.jsx renders every state without a browser or an api.
 import { get, useApi } from "../api.js";
+import { ago } from "../lib/format.js";
 
 const TOPICS = 30;        // = trends.hot.top_n in configs/pipeline.yaml
 const LINES = 2;          // stories shown under a topic
@@ -32,7 +33,7 @@ export function HotTopicsRail() {
   return <HotTopicsView {...useApi(() => get(`/api/hot?limit=${TOPICS}`), [])} />;
 }
 
-export function HotTopicsView({ loading, error, data }) {
+export function HotTopicsView({ loading, error, data, now }) {
   let body;
   if (loading) body = <p className="muted small" id="hot-loading">Loading hot topics…</p>;
   else if (error) body = <p className="err small" id="hot-error">Hot topics unavailable: {error.message}</p>;
@@ -63,7 +64,12 @@ export function HotTopicsView({ loading, error, data }) {
       </ol>
     );
   }
-  const when = data?.asof ? `, ${data.window_days} days up to ${data.asof}` : "";
+  // The daily list (fresh, made last night from that day's posts) says how long ago it was made; the list that
+  // comes with a trends snapshot ends a week or more back, so it keeps its end date and promises nothing recent.
+  const updated = data?.fresh ? ago(data.generated_at, now) : "";
+  let when = "";
+  if (updated) when = ` in the last ${data.window_days} days. Updated ${updated}.`;
+  else if (data?.asof) when = `, ${data.window_days} days up to ${data.asof}`;
   return <Rail id="hot-rail" title="Hot right now" sub={`Most discussed on Hacker News${when}`}>{body}</Rail>;
 }
 

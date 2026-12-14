@@ -138,3 +138,15 @@ export function trendSentence(res) {
 // Recharts series for the weekly curve: share as % (2 decimals) or raw counts per platform.
 export const toChartRows = (weekly) =>
   weekly.map((w) => ({ ...w, sharePct: Math.round(w.share * 10000) / 100 }));
+
+// "3 hours ago" for the moment a list was made (ISO timestamp), so that a reader sees at once how fresh it is.
+// Empty when the timestamp is missing or unreadable: the caller then falls back to a plain date.
+export function ago(iso, now = Date.now()) {
+  const t = Date.parse(iso);
+  if (!iso || Number.isNaN(t)) return "";
+  const hours = Math.floor(Math.max(0, now - t) / 3_600_000);
+  if (hours < 1) return "less than an hour ago";
+  if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "yesterday" : `${days} days ago`;
+}
