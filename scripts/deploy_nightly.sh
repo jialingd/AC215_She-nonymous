@@ -5,6 +5,8 @@
 #       -> Cloud Workflows researchpulse-nightly (scripts/nightly/workflow.yaml)
 #            1. Cloud Run Job researchpulse-ingestion       ingestion image: new raw/<sid> + raw/LATEST, then state/
 #            2. Cloud Run Job researchpulse-preprocessing   preprocessing image: raw/LATEST -> warehouse/posts.parquet
+#            3. Cloud Run Job researchpulse-hot             trends image: fresh/LATEST (written by step 1) -> hot/LATEST,
+#                                                           today's "Hot right now" list (may fail without failing the night)
 #
 # Training is NOT part of the nightly run: the Vertex AI pipeline (just pipeline-vertex) trains topic_model + trends on
 # the warehouse when we choose to. This replaces the VM cron (`just schedule`) as THE nightly scheduler; run only one
@@ -13,7 +15,7 @@
 #   just deploy-nightly                 # create / update jobs + workflow + schedule (image tag = HEAD's short sha)
 #   just deploy-nightly 0.3.0           # another image tag (must exist in Artifact Registry: just push-images)
 #   just nightly-run                    # run the workflow once now and wait (first test, or a catch-up)
-#   just nightly-status                 # last executions of the workflow and of both jobs
+#   just nightly-status                 # last executions of the workflow and of the jobs
 #
 # Reads from .env: GCP_PROJECT, GCP_REGION, GAR_REPO, DATA_BUCKET. Optional:
 #   TRAINER_SA      runtime identity of the jobs, the workflow and the scheduler call (default trainer-sa@<project>)
@@ -36,18 +38,18 @@ CRON="${NIGHTLY_CRON:-30 3 * * *}"
 SALT_SECRET="${SALT_SECRET:-author-hash-salt}"
 NAME=researchpulse-nightly
 
-for s in ingestion preprocessing; do
+for s in ingestion preprocessing trends; do
   gcloud artifacts docker images describe "$REGISTRY/$s:$TAG" --project="$P" >/dev/null 2>&1 \
     || { echo "image $REGISTRY/$s:$TAG not found: run just push-images on this commit, or pass an existing tag"; exit 1; }
 done
-echo "project $P  region $R  images $REGISTRY/{ingestion,preprocessing}:$TAG  identity $SA  schedule '$CRON' UTC"
+echo "project $P  region $R  images $REGISTRY/{ingestion,preprocessing,trends}:$TAG  identity $SA  schedule '$CRON' UTC"
 
 # 1) APIs (no-op when already enabled)
 gcloud services enable run.googleapis.com workflows.googleapis.com cloudscheduler.googleapis.com \
   secretmanager.googleapis.com --project="$P"
 
 # 2) IAM for TRAINER_SA (idempotent). Bucket read/write + Vertex AI User were granted when trainer-sa was created.
-#    run.developer: the workflow starts the two jobs and polls their executions (run.jobs.run + run.executions.get);
+#    run.developer: the workflow starts the jobs and polls their executions (run.jobs.run + run.executions.get);
 #    workflows.invoker: the scheduler call starts the workflow; logging.logWriter: workflow / job logs;
 #    secretAccessor on the salt only (not project-wide).
 for role in roles/run.developer roles/workflows.invoker roles/logging.logWriter; do
@@ -79,8 +81,15 @@ gcloud run jobs deploy researchpulse-preprocessing --project="$P" --region="$R" 
   --image="$REGISTRY/preprocessing:$TAG" --service-account="$SA" --args="-m,preprocessing.main" \
   --tasks=1 --max-retries=0 --task-timeout=2h --cpu=2 --memory=8Gi \
   --set-env-vars="${ENV},REQUIRE_SECRETS=1" --set-secrets="AUTHOR_HASH_SALT=${SALT_SECRET}:latest"
+# trends image, same ENTRYPOINT convention. No training here: it only scores the fresh feed against the topics of
+# the served trends snapshot (trends/<sid>/hot_model.npz), about a minute. No secrets: authors are hashed in memory
+# for the per-author limit and never written.
+gcloud run jobs deploy researchpulse-hot --project="$P" --region="$R" \
+  --image="$REGISTRY/trends:$TAG" --service-account="$SA" --args="-m,trends.hot_fresh" \
+  --tasks=1 --max-retries=0 --task-timeout=30m --cpu=1 --memory=2Gi \
+  --set-env-vars="${ENV}"
 
-# 4) Workflow: ingestion, then preprocessing only if ingestion succeeded
+# 4) Workflow: ingestion, then preprocessing only if ingestion succeeded, then the hot list (failure only logged)
 gcloud workflows deploy "$NAME" --project="$P" --location="$R" \
   --source=scripts/nightly/workflow.yaml --service-account="$SA"
 

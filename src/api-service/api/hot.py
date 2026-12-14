@@ -1,15 +1,21 @@
 """Discussion hot list endpoints (the lists on the right of the two list screens, components/HotRail.jsx).
 
-    GET /api/hot              hot topics of the last 7 days: trends/<sid>/hot.json, written by the trends stage
-                              (trends/hot.py: HN + Hugging Face articles, clustered on their own, ranked by heat)
+    GET /api/hot              hot topics of the last 7 days (trends/hot.py: HN + Hugging Face articles, clustered
+                              on their own, ranked by heat). Two files can hold it, the newer one is served:
+                                hot/<id>/hot.json        the daily list on fresh posts (trends/hot_fresh.py, nightly)
+                                trends/<sid>/hot.json    the list of the trends snapshot (written at each retrain)
     GET /api/hot/hf-trending  Hugging Face's own "Trending" list of community articles (the sidebar of
                               huggingface.co/blog), fetched from huggingface.co and cached in memory
 
 Both describe what is being discussed now; neither is a prediction (that is /api/trends).
 
-/api/hot is batch data like every other pipeline output: read once per trends snapshot. A snapshot made before
-the hot list existed has no hot.json; the endpoint then answers 200 with `available: false` and an empty list, so
-the list shows its empty state instead of an error.
+/api/hot is batch data like every other pipeline output. The snapshot's file is read once per trends snapshot. The
+daily file is looked for every FRESH_EVERY seconds (hot/LATEST is the one object that changes) and used only when
+it was scored against the trends snapshot being served (`trends_snapshot`) and is not older than the snapshot's own
+list; anything else (no daily file yet, a file left from the previous model, a broken or unreachable file) falls
+back to the snapshot's list without an error. The response says which one it is: `fresh: true` + `generated_at`.
+A snapshot made before the hot list existed has no hot.json; the endpoint then answers 200 with
+`available: false` and an empty list, so the list shows its empty state instead of an error.
 
 /api/hot/hf-trending is the one place where the api reads an external site at request time. The ranking is
 Hugging Face's, not ours, and changes during the day, so it is not a pipeline output. To keep the page fast and
@@ -34,12 +40,15 @@ from fastapi import APIRouter, Query
 router = APIRouter()
 
 HF_BLOG_API = "https://huggingface.co/api/blog"
+FRESH_EVERY = 300  # seconds between two looks at hot/LATEST (the daily list changes once a night)
 _HOT: dict = {"sid": None, "payload": None, "checked": 0.0}
+_FRESH: dict = {"id": None, "payload": None, "checked": 0.0}
 _HF: dict = {"at": 0.0, "items": None, "fetched_at": None}
 
 
 def reset_caches() -> None:
     _HOT.update(sid=None, payload=None, checked=0.0)
+    _FRESH.update(id=None, payload=None, checked=0.0)
     _HF.update(at=0.0, items=None, fetched_at=None)
 
 
@@ -64,12 +73,42 @@ def hot_payload(sid: str) -> dict | None:
     return payload
 
 
+def fresh_payload(sid: str) -> dict | None:
+    """The daily list (hot/LATEST -> hot/<id>/hot.json) if it was scored against trends snapshot `sid`, else None.
+
+    Never raises: this list is an extra on top of the snapshot's own, so any problem means "no daily list for now".
+    """
+    from api import main as m
+
+    if time.time() - _FRESH["checked"] >= FRESH_EVERY:
+        _FRESH["checked"] = time.time()
+        try:
+            m.remote.pull("hot/LATEST")
+            pointer = m.DATA_ROOT / "hot" / "LATEST"
+            fid = pointer.read_text().strip() if pointer.exists() else None
+            if fid and fid != _FRESH["id"]:
+                rel = f"hot/{fid}/hot.json"
+                m.remote.pull(rel)
+                payload = json.loads((m.DATA_ROOT / rel).read_text())
+                if not isinstance(payload, dict) or not isinstance(payload.get("topics"), list):
+                    raise ValueError("not a hot list")
+                _FRESH.update(id=fid, payload=payload)
+        except Exception as e:  # noqa: BLE001 - keep the list already in memory (or none)
+            m.log.warning("could not read the daily hot list (%s)", e)
+    payload = _FRESH["payload"]
+    return payload if payload is not None and payload.get("trends_snapshot") == sid else None
+
+
 @router.get("/api/hot")
 def hot_topics(limit: int = Query(10, ge=1, le=50)):
     from api import main as m
 
     sid = m.latest("trends")
-    payload = hot_payload(sid)
+    payload, fresh = hot_payload(sid), fresh_payload(sid)
+    # ISO dates compare as text. A daily list older than the snapshot's own can only be a leftover (the night
+    # before a retrain that already saw newer data), so the snapshot's list wins then.
+    if fresh is not None and (payload is None or str(fresh.get("asof") or "") >= str(payload.get("asof") or "")):
+        payload = fresh
     if payload is None:
         return {"available": False, "snapshot_id": sid, "topics": [],
                 "note": "this trends snapshot has no hot list (hot.json): rerun the trends stage"}

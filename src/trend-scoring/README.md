@@ -78,6 +78,37 @@ Results and caveats: [`docs/experiments.md`](../../docs/experiments.md).
 | `backtest.json` | `primary_model`, as-of dates, train/test split, precision@5 per scorer, logreg coefficients, LSTM training info (windows, loss per epoch) or why it was skipped |
 | `manifest.json` | params, metrics, model version `trends-lstm-v0.5`, `ranked_by`, lineage |
 | `hot.json` | discussion hot list (`trends/hot.py`, served by `GET /api/hot`): the hottest discussion topics of the last 7 days, at most 30, each with at least 3 counted posts (a single viral story is a post, not a topic). HN stories + Hugging Face articles are clustered on their own (k-means on the topic model's MiniLM embeddings), heat = sum of HN points percentiles of notable stories + 2 × sum of Hugging Face upvote percentiles, with a burst limit of 2 articles per author, day and topic for `hf/community`. A description of the present, not a forecast: no label, no model, no backtest; a failure only logs a WARNING and never stops the ranking or the gate. Settings: `pipeline.yaml` → `trends.hot`. |
+| `hot_model.npz` | the topics of `hot.json` for the daily list: `centroids` (one row per cluster) and `usual` (each cluster's usual weekly heat, the denominator of "×N vs usual") |
+
+### The hot list, once a day
+
+`hot.json` above is as old as the warehouse allows: a post enters the warehouse 7 days after it was written (the
+forecast needs settled counts), and the file is only rebuilt at a retrain, so the list was 7 to 14 days behind.
+The discussion of this week needs no settled counts, so there is a second, daily path:
+
+```
+ingestion run (nightly)   ingestion/fresh.py   last 8 days of HN stories + HF articles, today's points
+                                               -> fresh/<id>/posts.jsonl, embeddings.npy, fresh/LATEST
+python -m trends.hot_fresh (trends image)      fresh/LATEST + trends/<sid>/hot_model.npz of trends/LATEST
+                                               -> hot/<id>/hot.json, manifest.json, hot/LATEST
+api (GET /api/hot)                             serves hot/LATEST if it belongs to the served trends snapshot
+                                               and is not older than trends/<sid>/hot.json
+```
+
+It is the same code (`build_hot`), with two inputs fixed instead of fitted: each fresh post joins the nearest
+centroid of the last retrain, and "vs usual" compares with the weekly heat measured at that retrain. So a subject
+that did not exist at the last retrain shows up inside the closest older topic until the next one; labels are made
+from this week's titles and follow the news. Points are today's, not settled: a story of this morning counts less
+than it will tomorrow, which is what "right now" means here.
+
+`trends.hot_fresh` never fails the night. It logs a WARNING and exits 0 when there is nothing to score: no fresh
+feed, a trends snapshot from before `hot_model.npz` (any snapshot trained before 2026-12-13; the next retrain
+writes it), or a feed embedded with another model than the topics. Statuses in the log and in
+`hot/<id>/manifest.json`: `written`, `no_input`, `no_model`, `model_mismatch`, `disabled`.
+
+By hand, both steps: `just hot-fresh` (with `DATA_BUCKET` set it writes `fresh/` and `hot/` in the bucket, the site
+shows the list within 5 minutes). Nightly: third step of the Cloud Workflow, Cloud Run Job `researchpulse-hot`
+(`scripts/deploy_nightly.sh`). Tests: `tests/test_hot_fresh.py`.
 
 Each run also appends to `data/experiments/trends.jsonl`.
 

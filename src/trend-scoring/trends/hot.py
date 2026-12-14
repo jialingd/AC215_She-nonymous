@@ -33,7 +33,7 @@ of at least `reading_min_similarity` (0.7) with the topic centroid. Below that n
 is "somewhat similar" (0.5-0.65) to every topic.
 
 The functions take plain frames / arrays (docs + their embeddings), not the warehouse: the same code can rank a
-fresher feed (last days re-fetched every night) once there is one; fit the centroids on the history and pass the
+fresher feed (trends/hot_fresh.py, every night since 2026-12-13); fit the centroids on the history and pass the
 fresh posts through assign().
 """
 
@@ -46,6 +46,7 @@ import numpy as np
 import pandas as pd
 
 HOT_VERSION = "hot-v1"
+MODEL_FILE = "hot_model.npz"   # written next to hot.json: the topic centroids and each topic's usual weekly heat
 DISCUSSION_PLATFORMS = ("hn", "hf_article")
 DEFAULTS = {
     "enabled": True,
@@ -152,17 +153,22 @@ def _card(r) -> dict:
 
 
 def build_hot(docs: pd.DataFrame, emb: np.ndarray, asof: pd.Timestamp, cfg: dict | None = None,
-              centroids: np.ndarray | None = None) -> dict:
+              centroids: np.ndarray | None = None, usual: np.ndarray | None = None,
+              model: dict | None = None) -> dict:
     """hot.json payload. `docs` = the discussion posts (columns NEEDED), `emb` = their embeddings, row-aligned.
-    `centroids` (unit length) skips the clustering, e.g. to score fresh posts against topics fitted earlier."""
+    `centroids` (unit length) skips the clustering, to score fresh posts against topics fitted earlier; `usual`
+    (one value per topic) is then each topic's usual weekly heat, which a week of fresh posts cannot tell.
+    `model` (a dict) receives what such a later run needs: {"centroids", "usual"} of this run."""
     c = settings(cfg)
     asof = pd.Timestamp(asof)
     asof = (asof.tz_localize("UTC") if asof.tzinfo is None else asof.tz_convert("UTC")).normalize()
     base = {"version": HOT_VERSION, "asof": str(asof.date()), "window_days": int(c["window_days"]),
             "params": {k: c[k] for k in ("n_topics", "min_items", "hf_weight", "max_per_author_day_topic",
                                          "reading_min_similarity", "reading_days")}}
-    if len(docs) < 2 * int(c["min_docs_per_topic"]):
+    if centroids is None and len(docs) < 2 * int(c["min_docs_per_topic"]):
         return {**base, "topics": [], "note": f"only {len(docs)} discussion posts: not enough for a hot list"}
+    if not len(docs):
+        return {**base, "topics": [], "note": "no discussion posts in the feed"}
     e = normalize(emb)
     if centroids is None:
         k = int(max(2, min(int(c["n_topics"]), len(docs) // int(c["min_docs_per_topic"]))))
@@ -173,8 +179,14 @@ def build_hot(docs: pd.DataFrame, emb: np.ndarray, asof: pd.Timestamp, cfg: dict
     d = item_heat(docs[NEEDED], topic, c)
     wd = int(c["window_days"])
     heat = weekly_heat(d, asof, wd)
-    past = [weekly_heat(d, asof - pd.Timedelta(days=wd * i), wd) for i in range(1, int(c["baseline_weeks"]) + 1)]
-    usual = pd.concat(past, axis=1).reindex(range(k)).fillna(0).mean(axis=1) if past else pd.Series(0.0, index=range(k))
+    if usual is not None:
+        usual = pd.Series(np.asarray(usual, dtype=float), index=range(k))
+    else:
+        past = [weekly_heat(d, asof - pd.Timedelta(days=wd * i), wd) for i in range(1, int(c["baseline_weeks"]) + 1)]
+        usual = (pd.concat(past, axis=1).reindex(range(k)).fillna(0).mean(axis=1) if past
+                 else pd.Series(0.0, index=range(k)))
+    if model is not None:
+        model.update(centroids=np.asarray(centroids, dtype=np.float32), usual=usual.to_numpy(dtype=np.float32))
     win = d[(d["day"] > asof - pd.Timedelta(days=wd)) & (d["day"] <= asof)]
     hf_rows = np.flatnonzero((d["src"] == "hf").to_numpy())
     recent_hf = hf_rows[((d["day"].iloc[hf_rows] > asof - pd.Timedelta(days=int(c["reading_days"])))
@@ -233,8 +245,11 @@ def write_hot_file(out_dir: Path, posts: pd.DataFrame, doc_post_ids: np.ndarray,
     for col in NEEDED:
         if col not in docs:
             docs[col] = None
-    payload = build_hot(docs, np.asarray(emb[row.loc[docs["post_id"]].to_numpy()]), asof, c)
+    model: dict = {}
+    payload = build_hot(docs, np.asarray(emb[row.loc[docs["post_id"]].to_numpy()]), asof, c, model=model)
     (out_dir / "hot.json").write_text(json.dumps(payload, indent=2))
+    if model:  # the topics of this list, for the nightly fresh list (trends/hot_fresh.py): centroids + usual heat
+        np.savez_compressed(out_dir / MODEL_FILE, centroids=model["centroids"], usual=model["usual"])
     log.info("hot.json: %d hot topics of %s (as of %s; %s)", len(payload["topics"]), payload.get("n_topics"),
              payload["asof"], payload.get("counts") or payload.get("note"))
     return payload

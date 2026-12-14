@@ -6,6 +6,8 @@ Output: data/trends/<snapshot_id>/
                                 platforms
           trends.json           ranked topics at the latest date with features, scores, sparkline
           backtest.json         precision@K of each scorer over historical as-of dates
+          hot_model.npz         the hot list's topics (centroids, usual weekly heat): trends/hot_fresh.py scores the
+                                nightly fresh feed against them
           hot.json              discussion hot list: what Hacker News + Hugging Face articles talked about in the
                                 last 7 days (trends/hot.py; a description, not a forecast; GET /api/hot)
           manifest.json
@@ -506,6 +508,8 @@ def main() -> None:
         m.add_file(out_dir / "related.json", rows=len(related["topics"]))
     if hot is not None:
         m.add_file(out_dir / "hot.json", rows=len(hot["topics"]))
+        if (out_dir / "hot_model.npz").exists():  # topics of the hot list, for the nightly fresh list
+            m.add_file(out_dir / "hot_model.npz")
     if seq is not None:
         m.add_file(out_dir / "lstm.npz")
     m.metrics = {"asof": str(t.date()), "n_ranked_topics": len(ranked), "ranked_by": ranked_by, "backtest": bt}

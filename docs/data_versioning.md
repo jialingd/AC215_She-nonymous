@@ -13,7 +13,9 @@ writes, see `src/shared/rp_common/remote.py`):
 ├── processed/<sid>/{posts,rejected}.parquet + manifest                           ← preprocessing
 ├── warehouse/posts.parquet               ← cumulative, deduplicated across snapshots
 ├── topics/<sid>/{doc_topics.parquet,topics.json,embeddings.npy} + manifest
-├── trends/<sid>/{topic_daily.parquet,trends.json,backtest.json} + manifest       ← LSTM ranking + backtest
+├── trends/<sid>/{topic_daily.parquet,trends.json,backtest.json,hot.json,hot_model.npz} + manifest       ← LSTM ranking + backtest
+├── fresh/<id>/{posts.jsonl,embeddings.npy} + manifest    ← last 8 days of HN + HF articles with today's points (end of each ingestion run)
+├── hot/<id>/hot.json + manifest          ← the daily "Hot right now" list (trends.hot_fresh on fresh/LATEST + trends/<sid>/hot_model.npz)
 ├── rag/<sid>/{papers.parquet,chunks.parquet,retrieval_examples.json} + manifest (+ ChromaDB collection)
 ├── kb/raw/                               ← paper files for the RAG knowledge base (committed to git, copied to the bucket by rag)
 ├── state/{hackernews,arxiv}_days.json    ← days already collected per source (incremental nightly runs)

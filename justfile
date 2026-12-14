@@ -267,10 +267,19 @@ deploy-nightly *tag:
 nightly-run:
     set -a; . ./.env; set +a; gcloud workflows run researchpulse-nightly --project="$GCP_PROJECT" --location="$GCP_REGION"
 
-# last runs of the nightly workflow and of both jobs (logs: Cloud Console -> Cloud Run -> Jobs -> <job> -> Logs)
+# today's "Hot right now" list by hand (the nightly workflow does both steps): 1) fetch the last days of Hacker News
+# stories and Hugging Face articles with today's points -> fresh/<id>/; 2) score them against the topics of the
+# current trends snapshot -> hot/<id>/hot.json + hot/LATEST, which the api picks up within 5 minutes.
+# --no-deps: only these two containers run (without it compose would run the whole pipeline first).
+hot-fresh: setup
+    {{compose}} build ingestion trends
+    {{compose}} run --rm --no-deps ingestion python -m ingestion.fresh
+    {{compose}} run --rm --no-deps trends -m trends.hot_fresh
+
+# last runs of the nightly workflow and of the jobs (logs: Cloud Console -> Cloud Run -> Jobs -> <job> -> Logs)
 nightly-status:
     set -a; . ./.env; set +a; gcloud workflows executions list researchpulse-nightly --project="$GCP_PROJECT" --location="$GCP_REGION" --limit=5
-    set -a; . ./.env; set +a; for j in researchpulse-ingestion researchpulse-preprocessing; do gcloud run jobs executions list --job=$j --project="$GCP_PROJECT" --region="$GCP_REGION" --limit=3; done
+    set -a; . ./.env; set +a; for j in researchpulse-ingestion researchpulse-preprocessing researchpulse-hot; do gcloud run jobs executions list --job=$j --project="$GCP_PROJECT" --region="$GCP_REGION" --limit=3; done
 
 # create the GCS bucket if needed and upload the local data/ to DATA_BUCKET (seeds the shared store once)
 gcs-push:

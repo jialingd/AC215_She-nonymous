@@ -148,6 +148,26 @@ community 2,339).
    be read gives an empty `text` and the article is kept with its title; 10 failures in a row stop the run before
    any day is marked done. The text used downstream is title + body + tags + url.
 
+## Fresh feed for "Hot right now" (`ingestion/fresh.py`)
+
+Everything above is collected 7 days after it was written, because the forecast needs counts that no longer
+change. The "Hot right now" list needs the opposite, so at the end of every run ingestion also writes a small
+second feed, which never reaches `raw/` or the warehouse:
+
+- **Hacker News**: the stories of the last 8 days (`ingestion.fresh.days`: the list's 7-day window + today), fetched
+  now with the points they have now, through the collector's own code (`hackernews.recent_records`: same AI/ML
+  filter, same day-relative tiers) but without its state, so a day is fetched again every night until it leaves
+  the window.
+- **Hugging Face articles**: the newest pages of the blog and community lists (title, author, upvotes; no article
+  pages).
+- Output: `fresh/<id>/posts.jsonl` (warehouse column names, no body text), `embeddings.npy` (the topic model's
+  encoder, one row per post), `manifest.json`, `fresh/LATEST`. `trends/hot_fresh.py` turns it into
+  `hot/<id>/hot.json` ([trend-scoring README](../trend-scoring/README.md#the-hot-list-once-a-day)).
+- A failure here only logs a WARNING: the raw snapshot of the run is already written and pushed. If Hacker News
+  fails no feed is written (the site keeps yesterday's list); if Hugging Face fails the feed has no articles.
+- Alone: `docker compose run --rm --no-deps ingestion python -m ingestion.fresh`, or both steps: `just hot-fresh`.
+  Switch off: `ingestion.fresh.enabled: false` in `configs/pipeline.yaml`.
+
 ## Modes (`INGESTION_MODE` or `ingestion.mode`)
 
 - `auto` (default): run every enabled source; a source that is not implemented yet or fails is logged and skipped.
@@ -161,7 +181,8 @@ collected; there is no offline sample.
 
 | File | Role |
 |---|---|
-| `ingestion/main.py` | `collect_real()` runs the enabled sources, `write_jsonl()` dedups and writes, `main()` creates the snapshot ID, writes the manifest, updates `raw/LATEST` |
+| `ingestion/main.py` | `collect_real()` runs the enabled sources, `write_jsonl()` dedups and writes, `main()` creates the snapshot ID, writes the manifest, updates `raw/LATEST`, then calls `fresh.run()` |
+| `ingestion/fresh.py` | the fresh feed of the hot list: last 8 days of HN stories + HF articles with today's numbers, embedded → `fresh/<id>/` |
 | `ingestion/sources/__init__.py` | `SOURCES` registry (output name → module) |
 | `ingestion/sources/hackernews.py` | Algolia search with retries, lagged window, tiers, AI/ML filter (implemented) |
 | `ingestion/sources/arxiv.py` | arXiv API client with rate limit + retries, day-by-day lagged window, consistency checks (implemented) |
@@ -183,6 +204,8 @@ keyword matching, the AI/ML rules, day-relative tiers and deterministic sampling
 `test_arxiv.py`: lagged window, feed parsing and checks, paging, the nightly run (needs the imported history,
 marks only complete days, retries a failed day), and the history import (snapshot, manifest, state, validation
 before writing, no second import). No network needed: the API client is faked.
+`test_fresh.py`: the fresh feed (which days, record shape of both sources, HN failure writes nothing, HF failure
+keeps the HN posts, files and manifest, switched off by config). No network, the encoder is a stand-in.
 `test_hf_articles.py`: record shape, lagged window and day state, paging stop, incremental runs, the filters
 (partnerships, minimum upvotes, one post in both sections), the optional per-author day limit (off by default), the body text
 (extraction from a page, one failed page, an outage), a failed run marks nothing,
