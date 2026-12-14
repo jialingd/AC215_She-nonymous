@@ -203,8 +203,13 @@ svg.chart text { font-size: 10px; fill: var(--muted); }
 .chat-typing span:nth-child(2) { animation-delay: .2s; } .chat-typing span:nth-child(3) { animation-delay: .4s; }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 @media (max-width: 600px) {
-  .chat-panel { right: 8px; left: 8px; bottom: 84px; width: auto; max-width: none; height: calc(100vh - 100px); }
+  /* phone: the panel fills the screen above its button. Pinned by top + bottom, not by a height in vh: on iOS 100vh
+     is the screen without the browser's bars, so a vh height put the title and the close button under the address bar */
+  .chat-panel { right: 8px; left: 8px; top: 8px; bottom: 84px; width: auto; max-width: none; height: auto; }
   .chat-toggle { right: 12px; bottom: 12px; }
+  /* iOS zooms the whole page when a field with text under 16px gets the focus (the panel then no longer fits the
+     screen, its right edge and Send are cut off) and does not zoom back: fields are 16px on a phone */
+  select, input[type=text], textarea { font-size: 16px; }
 }
 
 /* ---- motion ----
