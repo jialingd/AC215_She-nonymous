@@ -188,8 +188,8 @@ curl -s https://<service-url>/health
 ```
 
 Prerequisites (once, by whoever owns the GCP project): a runtime service account that can read the bucket and call
-Vertex AI (`roles/storage.objectViewer` + `roles/aiplatform.user` + `roles/serviceusage.serviceUsageConsumer`, or
-`roles/editor` as the team's data service account has); the deploying account needs `roles/iam.serviceAccountUser`
+Vertex AI (`roles/storage.objectViewer` + `roles/aiplatform.user` + `roles/serviceusage.serviceUsageConsumer`; the
+MS3 service runs as the team's data service account, the GKE deployment as `researchpulse-api-gke`); the deploying account needs `roles/iam.serviceAccountUser`
 on it to attach it. Memory: the api holds the whole warehouse, the Chroma
 index and the two MiniLM models (base for post search, fine-tuned for rag), and on Cloud Run the filesystem counts as memory, so `API_MEMORY=4Gi` is the default;
 check `docker stats` locally after `/api/trends`, `/api/topics/<id>` and `/explain` before lowering it.

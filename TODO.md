@@ -1,4 +1,15 @@
-# TODO
+# TODO (archived planning notes)
+
+> **Archived: this file is the team's working plan from MS2–MS3 (last broad update 2026-10-27) and is no longer
+> maintained.** Many unchecked items below were done later in MS4/MS5 in a different form, were decided against,
+> or are obsolete. The current state of the project is in the [README](README.md): [Milestone 5](README.md#milestone-5),
+> including [known issues and limitations](README.md#ms5-known-issues-and-limitations), which is the list of what is
+> still open.
+>
+> Future work that is still relevant: a custom domain for the HTTPS app; gating the topic model as well as the
+> trend model; separate rankings for paper growth and discussion growth; precision@5 reported per source mix;
+> unit tests for the batch entry points of the pipeline containers (preprocessing, topic_model, trends);
+> a least-privilege runtime account for the MS3 Cloud Run api (the GKE api already has one).
 
 Plan for MS3 (due 2026-11-12, 10 PM ET, branch `milestone3`), agreed split into four blocks A-D of about 5.5 days each,
 plus what is left for later. Updated 2026-10-27. Items marked **(team)** change what a "trend" means or how the shared

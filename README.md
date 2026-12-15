@@ -24,6 +24,50 @@ gate decides whether a new model is served ([Milestone 5](#milestone-5)).
 
 On Cloud Run, both services scale to zero: the first request after idle takes 10–60 s (the api downloads the latest snapshot; see [docs/cold_start.md](docs/cold_start.md)), later ones a few milliseconds.
 
+Architecture (MS5, current). The GKE deployment is the production app; the Cloud Run services from MS3 stay up as a
+second deployment of the same images. The MS3 diagram (Cloud Run only) is kept below for reference.
+
+```mermaid
+flowchart LR
+  subgraph gh["GitHub Actions"]
+    CI["CI: lint → build → unit / integration / e2e tests"]
+    CD["CD (main): promote → deploy → smoke → rollback"]
+    RT["Retrain: new data · ML code change · by hand"]
+  end
+  subgraph nightly["Nightly data run (Cloud Scheduler → Workflows → Cloud Run Jobs)"]
+    ING["ingestion"] --> PRE["preprocessing"]
+  end
+  subgraph vertex["Vertex AI"]
+    PIPE["Pipelines (KFP):<br/>preprocessing → topic_model → trends → <b>validate</b>"]
+  end
+  subgraph gke["GKE Autopilot (production, MS5)"]
+    INGR["HTTPS Ingress"] --> FE["frontend pods (HPA)"] --> API["api pods (HPA)<br/>Workload Identity"]
+  end
+  RUNS["Cloud Run (MS3)<br/>frontend + api"]
+  GCS[("GCS bucket<br/>versioned snapshots<br/>+ LATEST pointers")]
+  AR[("Artifact Registry<br/>container images")]
+  WB["Weights & Biases"]
+  GEM["Gemini on Vertex AI"]
+  LOG["Cloud Logging + alerts"]
+  U(("users"))
+
+  CI --> CD -->|kubectl apply by digest| gke
+  CD --> AR
+  RT --> PIPE
+  AR --> PIPE & gke & RUNS
+  PRE --> GCS
+  GCS <--> PIPE
+  PIPE -->|"trends/LATEST moves<br/>only if the gate passes"| GCS
+  PIPE --> WB
+  GCS --> API & RUNS
+  API & RUNS --> GEM
+  gke & RUNS --> LOG
+  U --> INGR
+  U -.-> RUNS
+```
+
+<details><summary>MS3 architecture (Cloud Run only, before GKE)</summary>
+
 ```mermaid
 flowchart LR
   subgraph nightly["Nightly data run (Cloud Scheduler → Workflows → Cloud Run Jobs)"]
@@ -53,9 +97,12 @@ flowchart LR
   FE -->|/api| RUN
 ```
 
+</details>
+
 Every component reads and writes the same GCS bucket, and every stage writes a versioned snapshot
 `<stage>/<snapshot_id>/` with a `manifest.json` (§10). That bucket ties the pieces together: the nightly jobs write
-new data, Vertex AI trains on a pinned snapshot, and Cloud Run serves the latest one without a restart.
+new data, Vertex AI trains on a pinned snapshot and promotes it only through the validation gate, and the api (on GKE
+and on Cloud Run) serves the latest promoted snapshot without a restart.
 
 ---
 
@@ -220,7 +267,7 @@ Vertex AI pipeline:  resolve-snapshot → preprocessing → topic-model → tren
 **Metric.** All checks use the backtest of the trends stage. It measures **precision@5** on held-out as-of dates:
 the share of the 5 top-ranked topics that grew ≥ 1.3× in the following 7 days. The split is by time, with a 7-day
 embargo. The checks and thresholds are in `configs/pipeline.yaml` → `trends.validation`. The last column shows the
-values of the first model the gate promoted (2026-12-08): snapshot `20261208T033023Z-d46614` ([Retrain #2](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48208983457)); the model served now came from Retrain #14 (see "Runs so far"). It replaced `20261201T033143Z-8e337e` (precision@5 0.681):
+values of the first model the gate promoted (2026-12-08): snapshot `20261208T033023Z-d46614` ([Retrain #2](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48208983457)); the model served now came from Retrain #19 (see "Runs so far"). It replaced `20261201T033143Z-8e337e` (precision@5 0.681):
 
 | Check | Passes when | Threshold | Retrain #2 |
 |---|---|---|---|
@@ -265,10 +312,20 @@ Runs so far (Actions → Retrain; the decision line and `validation.json` are on
   started by CI after the merge of #23 ("ML code changed": `src/ml-workflow/pipeline.py`, `src/shared/rp_common/rerun.py`).
   The nightly run had brought new data (raw `20261211T033011Z-497cce`, served `20261210T033016Z-79aeb6`), so it trained
   `20261211T033011Z-497cce` (precision@5 0.703, lift 3.36, +0.091 over logreg 0.612, no_regression −0.003, 466 test
-  dates); all six checks passed and the live app serves it (data until 2026-12-04).
-- **Skipped:** Retrain #5–#7 and #13, started by CI runs on main that changed only docs, evidence or deployment files
-  (decision: "no ML code change"). Retrain #11 and #12 did not start the job: the CI run they followed had failed,
-  and Retrain runs only after a green CI run.
+  dates); all six checks passed and the live app served it (data until 2026-12-04) until Retrain #16.
+- **Passed and promoted, code change and new data:** [Retrain #16](https://github.com/jialingd/AC215_She-nonymous/actions/runs/49029377927),
+  started by CI after the merge of #25 ("ML code changed": `configs/pipeline.yaml`, preprocessing, topic_model,
+  trends). It trained `20261212T033017Z-ae6a3e` (precision@5 0.697, lift 3.31, +0.121 over logreg 0.576,
+  no_regression +0.006 vs. 0.703 of the served model, 466 test dates); all six checks passed and `trends/LATEST` moved to it.
+- **Passed and promoted, code change (served now):** [Retrain #19](https://github.com/jialingd/AC215_She-nonymous/actions/runs/49199774730),
+  started by CI after the merge of #27 ("ML code changed": `trends/hot.py`, `trends/hot_fresh.py`, `trends/main.py`,
+  `configs/pipeline.yaml`). The served model was then `20261213T065504Z-9b9fdd` (precision@5 0.712); the run re-trained
+  on the same raw data under the fresh id `20261213T065504Z-9b9fdd-r20261214024153` (precision@5 0.704, lift 3.39,
+  +0.101 over logreg 0.603, no_regression +0.008, 466 test dates). All six checks passed and the live app serves this
+  snapshot (data until 2026-12-06; check with `curl https://136-82-142-208.sslip.io/health` → `trends_snapshot`).
+- **Skipped:** Retrain #5–#7, #13, #15, #17, #20 and #21, started by CI runs on main that changed only docs,
+  evidence, frontend or deployment files (decision: "no ML code change"). Retrain #11, #12 and #18 did not start the
+  job (Retrain runs only after a green CI run on main).
 
 Locally (`just run`), the trends stage runs the same gate before it moves `LATEST`. A failure there logs an ERROR
 and keeps the old ranking, but the stack still starts.
@@ -347,6 +404,16 @@ curl -s "$APP/api/search?q=diffusion+language+models&k=3"
 
 ### MS5 known issues and limitations
 
+- **Earlier feedback on the API's service account and configuration: fixed on GKE, not on Cloud Run.** The feedback
+  was that the public API ran as a service account with broad rights, and that production settings came from the
+  deployer's local `.env` (a redeploy on 2026-11-11 broke Gemini that way). The MS5 production deployment on GKE
+  addresses both: the api runs as its own least-privilege account `researchpulse-api-gke` through Workload Identity
+  (bucket read, Vertex AI, Service Usage; `src/deployment/__main__.py`), and its settings come from the k8s manifests
+  and the repository's Actions variables. The MS3 Cloud Run deployment is still up and was not migrated: its api runs
+  as `data-service-account` (shared with the data pipeline), and `just deploy-api` still reads its settings from the
+  deployer's local `.env`. A dedicated Cloud Run account (`api-sa`) exists but was never switched on. The Cloud Run
+  api is public on purpose (`allUsers` → `run.invoker`): it is the read-only API the MS3 frontend calls, and the
+  watchlist write endpoint is off (`WATCHLIST_WRITE` unset).
 - **No custom domain.** The plain-HTTP address is a bare IP, and HTTPS uses an `sslip.io` name with a managed
   certificate. A new global IP needs a new certificate, which takes 15–60 min.
 - **Slow scale-up.** A new api pod downloads the latest snapshot before it is ready (10–60 s). Scaling up is not
