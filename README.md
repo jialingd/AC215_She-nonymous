@@ -404,11 +404,13 @@ curl -s "$APP/api/search?q=diffusion+language+models&k=3"
 
 ### MS5 known issues and limitations
 
-- **The Cloud Run deployment (MS3) still runs as the team's data service account.** The GKE app, which is the
-  production deployment, runs as its own least-privilege account `researchpulse-api-gke` through Workload Identity
+- **Earlier feedback on the API's service account and configuration: fixed on GKE, not on Cloud Run.** The feedback
+  was that the public API ran as a service account with broad rights, and that production settings came from the
+  deployer's local `.env` (a redeploy on 2026-11-11 broke Gemini that way). The MS5 production deployment on GKE
+  addresses both: the api runs as its own least-privilege account `researchpulse-api-gke` through Workload Identity
   (bucket read, Vertex AI, Service Usage; `src/deployment/__main__.py`), and its settings come from the k8s manifests
-  and the repository's Actions variables. The Cloud Run api from MS3 is still up and still uses
-  `data-service-account` (shared with the data pipeline), and `just deploy-api` still reads its settings from the
+  and the repository's Actions variables. The MS3 Cloud Run deployment is still up and was not migrated: its api runs
+  as `data-service-account` (shared with the data pipeline), and `just deploy-api` still reads its settings from the
   deployer's local `.env`. A dedicated Cloud Run account (`api-sa`) exists but was never switched on. The Cloud Run
   api is public on purpose (`allUsers` → `run.invoker`): it is the read-only API the MS3 frontend calls, and the
   watchlist write endpoint is off (`WATCHLIST_WRITE` unset).
