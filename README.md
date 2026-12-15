@@ -267,7 +267,7 @@ Vertex AI pipeline:  resolve-snapshot → preprocessing → topic-model → tren
 **Metric.** All checks use the backtest of the trends stage. It measures **precision@5** on held-out as-of dates:
 the share of the 5 top-ranked topics that grew ≥ 1.3× in the following 7 days. The split is by time, with a 7-day
 embargo. The checks and thresholds are in `configs/pipeline.yaml` → `trends.validation`. The last column shows the
-values of the first model the gate promoted (2026-12-08): snapshot `20261208T033023Z-d46614` ([Retrain #2](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48208983457)); the model served now came from Retrain #19 (see "Runs so far"). It replaced `20261201T033143Z-8e337e` (precision@5 0.681):
+values of the first model the gate promoted (2026-12-08): snapshot `20261208T033023Z-d46614` ([Retrain #2](https://github.com/jialingd/AC215_She-nonymous/actions/runs/48208983457)); the model served now came from Retrain #23 (see "Runs so far"). It replaced `20261201T033143Z-8e337e` (precision@5 0.681):
 
 | Check | Passes when | Threshold | Retrain #2 |
 |---|---|---|---|
@@ -317,13 +317,19 @@ Runs so far (Actions → Retrain; the decision line and `validation.json` are on
   started by CI after the merge of #25 ("ML code changed": `configs/pipeline.yaml`, preprocessing, topic_model,
   trends). It trained `20261212T033017Z-ae6a3e` (precision@5 0.697, lift 3.31, +0.121 over logreg 0.576,
   no_regression +0.006 vs. 0.703 of the served model, 466 test dates); all six checks passed and `trends/LATEST` moved to it.
-- **Passed and promoted, code change (served now):** [Retrain #19](https://github.com/jialingd/AC215_She-nonymous/actions/runs/49199774730),
+- **Passed and promoted, code change:** [Retrain #19](https://github.com/jialingd/AC215_She-nonymous/actions/runs/49199774730),
   started by CI after the merge of #27 ("ML code changed": `trends/hot.py`, `trends/hot_fresh.py`, `trends/main.py`,
   `configs/pipeline.yaml`). The served model was then `20261213T065504Z-9b9fdd` (precision@5 0.712); the run re-trained
   on the same raw data under the fresh id `20261213T065504Z-9b9fdd-r20261214024153` (precision@5 0.704, lift 3.39,
-  +0.101 over logreg 0.603, no_regression +0.008, 466 test dates). All six checks passed and the live app serves this
-  snapshot (data until 2026-12-06; check with `curl https://136-82-142-208.sslip.io/health` → `trends_snapshot`).
-- **Skipped:** Retrain #5–#7, #13, #15, #17, #20 and #21, started by CI runs on main that changed only docs,
+  +0.101 over logreg 0.603, no_regression +0.008, 466 test dates). All six checks passed and the live app served this
+  snapshot (data until 2026-12-06) until Retrain #23.
+- **Passed and promoted, weekly schedule, new data (served now):** [Retrain #23](https://github.com/jialingd/AC215_She-nonymous/actions/runs/49480735592),
+  started by the weekly schedule, with nobody involved: "new data: raw `20261215T033015Z-3c0ed2`, served
+  `20261213T065504Z-9b9fdd-r20261214024153`". It trained `20261215T033015Z-3c0ed2` (precision@5 0.681, lift 3.27,
+  +0.086 over logreg 0.595, no_regression +0.023 vs. 0.704 of the served model, 467 test dates); all six checks passed
+  and the live app serves this snapshot (data until 2026-12-08; check with
+  `curl https://136-82-142-208.sslip.io/health` → `trends_snapshot`).
+- **Skipped:** Retrain #5–#7, #13, #15, #17, #20–#22 and #24, started by CI runs on main that changed only docs,
   evidence, frontend or deployment files (decision: "no ML code change"). Retrain #11, #12 and #18 did not start the
   job (Retrain runs only after a green CI run on main).
 
@@ -418,7 +424,8 @@ curl -s "$APP/api/search?q=diffusion+language+models&k=3"
   as `data-service-account` (shared with the data pipeline), and `just deploy-api` still reads its settings from the
   deployer's local `.env`. A dedicated Cloud Run account (`api-sa`) exists but was never switched on. The Cloud Run
   api is public on purpose (`allUsers` → `run.invoker`): it is the read-only API the MS3 frontend calls, and the
-  watchlist write endpoint is off (`WATCHLIST_WRITE` unset).
+  watchlist write endpoint is off (`WATCHLIST_WRITE` unset). It also runs an older image than GKE: features added
+  since, such as the hot lists (`/api/hot` answers 404 there), exist only in the GKE app.
 - **No custom domain.** The plain-HTTP address is a bare IP, and HTTPS uses an `sslip.io` name with a managed
   certificate. A new global IP needs a new certificate, which takes 15–60 min.
 - **Slow scale-up.** A new api pod downloads the latest snapshot before it is ready (10–60 s). Scaling up is not
@@ -451,6 +458,12 @@ curl -s "$APP/api/search?q=diffusion+language+models&k=3"
   snapshot, the first click on "why is it rising" for each topic calls Gemini live (6–8 s instead of well under a
   second). (2) The daily hot list is scored against the topics of one model, so after a promotion the app shows the
   new snapshot's own list (a week old) until the next nightly run, or until `just nightly-run` / `just hot-fresh`.
+  It happened after Retrain #23 on 2026-12-15. A by-hand run on the same night's feed is not enough on its own: the
+  daily list is stored under the feed's id, and the api reads `hot/LATEST` again only when that id changes
+  (`api/hot.py`, `fresh_payload`), so the api pods keep the list scored against the old model. After such a run,
+  restart them: `kubectl -n researchpulse rollout restart deployment/api` (rolling, no downtime). Fix for later: the
+  api should also re-read the list when the cached one belongs to another trends snapshot, and Retrain should run the
+  `researchpulse-hot` job after a promotion.
 - **The daily hot list uses the topics of the last retrain.** A subject that appeared since then is listed inside
   the closest older topic until the next retrain. Its labels come from one week of titles and are rougher than the
   forecast's labels ("trying / kyc / calls"); the two stories under each topic say what it is about.
