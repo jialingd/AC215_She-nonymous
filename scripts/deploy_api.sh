@@ -8,9 +8,11 @@
 # Optional:         API_IMAGE     full image ref; default <region>-docker.pkg.dev/<project>/<repo>/api:<tag>
 #                                (set DOCKERHUB_ORG instead to use docker.io/<org>/researchpulse-api:<tag>)
 #                   API_SA        runtime service account email; default: the client_email of the key file in
-#                                 GOOGLE_APPLICATION_CREDENTIALS (the team's data service account, Editor on the
-#                                 project). The key file itself is NOT uploaded: on Cloud Run the account is
-#                                 *attached* to the service and ADC uses it directly.
+#                                 GOOGLE_APPLICATION_CREDENTIALS (the team's data service account, shared with the
+#                                 data pipeline; the live MS3 service still runs as it). The key file itself is NOT
+#                                 uploaded: on Cloud Run the account is *attached* to the service and ADC uses it
+#                                 directly. The GKE deployment uses its own account instead (researchpulse-api-gke,
+#                                 src/deployment/__main__.py).
 #                   API_MEMORY    default 4Gi (the api loads the whole warehouse + the Chroma index + MiniLM)
 #                   API_PUBLIC    "true" (default) = anyone can call it; "false" = only principals with run.invoker
 #
