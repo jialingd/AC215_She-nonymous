@@ -404,6 +404,14 @@ curl -s "$APP/api/search?q=diffusion+language+models&k=3"
 
 ### MS5 known issues and limitations
 
+- **The Cloud Run deployment (MS3) still runs as the team's data service account.** The GKE app, which is the
+  production deployment, runs as its own least-privilege account `researchpulse-api-gke` through Workload Identity
+  (bucket read, Vertex AI, Service Usage; `src/deployment/__main__.py`), and its settings come from the k8s manifests
+  and the repository's Actions variables. The Cloud Run api from MS3 is still up and still uses
+  `data-service-account` (shared with the data pipeline), and `just deploy-api` still reads its settings from the
+  deployer's local `.env`. A dedicated Cloud Run account (`api-sa`) exists but was never switched on. The Cloud Run
+  api is public on purpose (`allUsers` → `run.invoker`): it is the read-only API the MS3 frontend calls, and the
+  watchlist write endpoint is off (`WATCHLIST_WRITE` unset).
 - **No custom domain.** The plain-HTTP address is a bare IP, and HTTPS uses an `sslip.io` name with a managed
   certificate. A new global IP needs a new certificate, which takes 15–60 min.
 - **Slow scale-up.** A new api pod downloads the latest snapshot before it is ready (10–60 s). Scaling up is not
