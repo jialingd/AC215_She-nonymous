@@ -35,7 +35,7 @@ flowchart LR
     RT["Retrain: new data · ML code change · by hand"]
   end
   subgraph nightly["Nightly data run (Cloud Scheduler → Workflows → Cloud Run Jobs)"]
-    ING["ingestion"] --> PRE["preprocessing"]
+    ING["ingestion"] --> PRE["preprocessing"] --> HOT["daily hot list"]
   end
   subgraph vertex["Vertex AI"]
     PIPE["Pipelines (KFP):<br/>preprocessing → topic_model → trends → <b>validate</b>"]
@@ -382,6 +382,11 @@ One-time setup for the Retrain workflow: run `pulumi up` again. It gives the dep
   `ingestion/fresh.py`) and scores them against the topics of the served model (`python -m trends.hot_fresh` →
   `hot/<id>/hot.json`); the api serves that list when it is newer. By hand: `just hot-fresh`. Details:
   [src/trend-scoring/README.md](src/trend-scoring/README.md#the-hot-list-once-a-day).
+  **In production since 2026-12-14:** the nightly workflow runs three Cloud Run Jobs (ingestion → preprocessing →
+  `researchpulse-hot`, images `9ef7cad`). Its first run (04:17 UTC) scored 506 Hacker News stories and 27 Hugging
+  Face articles of the last 7 days into 30 topics, and the app showed the list within 5 minutes. The list's
+  subtitle says how fresh it is ("Most discussed on Hacker News in the last 7 days. Updated 3 hours ago."). The
+  same nightly image also runs the Hugging Face articles collector (`hf_articles`).
 - **2026-12-13, colour and motion.** On the topic page two colours carry a meaning: orange is discussion (Hacker
   News, Hugging Face), blue is papers (growth curve, sources, communities, paper titles, citations); keywords are
   small boxed tags. The data draws itself: a card's curve is drawn and its forecast counts up when it scrolls into
@@ -441,6 +446,27 @@ curl -s "$APP/api/search?q=diffusion+language+models&k=3"
   ([docs/coverage.md](docs/coverage.md)).
 - **Data and service limits.** Data lags 7 days, and engagement is final only after 30 days. Without Gemini quota,
   explanations and the assistant fall back to template answers. The public watchlist is read-only.
+- **Two steps are still by hand after a new model is promoted.** (1) The explanations of the top 50 topics are
+  precomputed per trends snapshot (`just precompute-explanations`, about 6 min). Until that runs for the new
+  snapshot, the first click on "why is it rising" for each topic calls Gemini live (6–8 s instead of well under a
+  second). (2) The daily hot list is scored against the topics of one model, so after a promotion the app shows the
+  new snapshot's own list (a week old) until the next nightly run, or until `just nightly-run` / `just hot-fresh`.
+- **The daily hot list uses the topics of the last retrain.** A subject that appeared since then is listed inside
+  the closest older topic until the next retrain. Its labels come from one week of titles and are rougher than the
+  forecast's labels ("trying / kyc / calls"); the two stories under each topic say what it is about.
+- **A deploy needs room for one more pod.** The rollout starts the new pod before it stops the old one. On
+  2026-12-14 the cluster's node was full and the autoscaler could not add one ("GCE quota exceeded" in us-east1),
+  so the Deploy job of CI #110 timed out after 10 min and rolled back by itself. The app stayed up on the previous
+  version, and a re-run of the job passed.
+- **`docker compose up <service>` also runs that service's dependencies.** `frontend` depends on `api`, which
+  depends on the pipeline stages. With `DATA_BUCKET` set in `.env`, starting the frontend therefore runs the whole
+  pipeline against the shared bucket and can move `LATEST`. It happened twice from a laptop, on 2026-12-12 and
+  2026-12-13: both runs passed the trends stage's own six checks and were served in turn, which is how
+  `20261213T065504Z-9b9fdd` became the served model before Retrain #19. For a local preview of the app only, use
+  `docker compose up -d --build --no-deps api frontend`.
+- **Redeploying the nightly jobs needs project Owner.** `just deploy-nightly` grants IAM roles to the jobs' service
+  account, which needs `setIamPolicy`; an account with `roles/editor` + `roles/run.admin` stops at that step before
+  anything is deployed.
 
 ## Milestone 4
 
@@ -791,9 +817,10 @@ and the secrets stay in `GCP_PROJECT`. Details: [src/ml-workflow/README.md](src/
 **Data collection** is not part of the training pipeline. It runs every night as Cloud Run Jobs:
 
 ```bash
-just deploy-nightly      # Cloud Scheduler → Workflows → Cloud Run Jobs: ingestion, then preprocessing
+just deploy-nightly      # Cloud Scheduler → Workflows → Cloud Run Jobs: ingestion, preprocessing, daily hot list
 just nightly-run         # run it once now
-just nightly-status      # last executions of the workflow and both jobs
+just nightly-status      # last executions of the workflow and its three jobs
+just hot-fresh           # only the daily hot list, from a laptop: fetch the last 8 days, score, push
 ```
 
 Exactly one nightly scheduler may write the bucket. The MS2 VM cron (`just schedule`) is legacy and must stay off.
@@ -1103,6 +1130,8 @@ gs://unique-voice-511517-b8-researchpulse-data/data/
 ├── processed/<sid>/ · warehouse/posts.parquet      ← preprocessing (nightly Cloud Run job / Vertex pipeline)
 ├── topics/<sid>/                                   ← topic_model (Vertex pipeline / custom job)
 ├── trends/<sid>/ (incl. lstm.npz)                  ← trends (Vertex pipeline / custom job)
+├── fresh/<id>/ · hot/<id>/ · hot/LATEST            ← daily hot list (nightly: ingestion writes fresh/, the trends image scores it)
+├── explanations/<trends sid>/                      ← precomputed explanations (just precompute-explanations)
 ├── rag/<sid>/ (incl. chroma/) · kb/raw/            ← rag
 └── experiments/*.jsonl                             ← experiment logs (W&B is the richer view)
 ```
