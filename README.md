@@ -371,6 +371,8 @@ One-time setup for the Retrain workflow: run `pulumi up` again. It gives the dep
 
 ### MS5 usage
 
+- **In Claude (MCP):** add `https://136-82-142-208.sslip.io/mcp` as a custom connector (Settings → Connectors), then ask
+  "What is rising in ML this week?" in your own chat. Six read-only tools, the same data as the app: [docs/mcp.md](docs/mcp.md).
 - **App:** the GKE deployment is at `http://34.75.247.35`, and over HTTPS at `https://136-82-142-208.sslip.io`
   (see `kubectl -n researchpulse get ingress frontend`). The Cloud Run deployment from MS3 stays up at the URLs at
   the top of this README. The app has five screens: a dashboard of emerging topics, a topic page with a

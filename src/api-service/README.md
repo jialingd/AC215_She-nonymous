@@ -20,6 +20,7 @@ picked up automatically. This is the "model deploy" step of our pipeline.
 | GET | `/api/warmup` | monitoring (MS4) | progress of the cold-start warm-up |
 | GET | `/api/hot` | "Hot right now" (Emerging trends) | discussion hot list: top topics of the last 7 days on Hacker News + Hugging Face articles, from the daily list `hot/<id>/hot.json` when it is newer, else `trends/<sid>/hot.json` (a description, not a forecast) |
 | GET | `/api/hot/hf-trending` | "Hot articles" (For you) | Hugging Face's own trending community articles, fetched from huggingface.co and cached for 1 h |
+| POST | `/mcp` | Claude and other MCP clients | remote MCP server (Streamable HTTP, stateless, JSON): the read-only tools `get_trends`, `get_hot`, `get_topic`, `explain_topic`, `search_posts`, `search_papers`; see [docs/mcp.md](../../docs/mcp.md) |
 
 Interactive docs: http://localhost:8000/docs (also proxied by the frontend at `:8080/docs`).
 If the pipeline has not finished yet, data endpoints return `503 No '<stage>' data yet`.

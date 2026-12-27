@@ -34,5 +34,12 @@ fi
 check "api search (rag)"      "$API_URL/api/search?q=diffusion+models&k=3" "'results' in j"
 check "frontend page"         "$APP_URL/"                          ""
 check "frontend -> api proxy" "$APP_URL/api/trends?limit=1"        "len(j['topics']) == 1"
+# remote MCP server through the frontend proxy (what Claude connects to): tools/list over Streamable HTTP
+mcp=$(curl -sS -m "$TIMEOUT" -X POST "$APP_URL/mcp" -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' -H 'mcp-protocol-version: 2025-06-18' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' 2>&1)
+if printf '%s' "$mcp" | python3 -c "import json,sys; t={x['name'] for x in json.load(sys.stdin)['result']['tools']}; sys.exit(0 if 'get_trends' in t else 1)" 2>/dev/null; then
+  echo "ok   mcp tools/list (via frontend)"
+else echo "FAIL mcp tools/list: $APP_URL/mcp"; fail=1; fi
 
 [ $fail -eq 0 ] && echo "smoke test passed" || { echo "smoke test FAILED (see: just logs api)"; exit 1; }
