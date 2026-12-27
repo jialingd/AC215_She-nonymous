@@ -39,6 +39,16 @@ server {
     # Swagger UI and the OpenAPI schema it loads, reachable through the same port (http://<host>:8080/docs)
     location /docs { proxy_pass ${API_UPSTREAM}; proxy_ssl_server_name on; }
     location /openapi.json { proxy_pass ${API_UPSTREAM}; proxy_ssl_server_name on; }
+    # remote MCP server (api/mcp_server.py): Claude and other MCP clients connect to https://<app>/mcp. Same
+    # timeouts as /api (explain_topic may wait on Gemini, a cold api on the warm-up); the api answers in plain
+    # JSON (stateless, json_response), buffering off only so a client that asks for a stream is not held up.
+    location = /mcp {
+        proxy_pass ${API_UPSTREAM};
+        proxy_ssl_server_name on;
+        proxy_read_timeout 120s;
+        proxy_connect_timeout 60s;
+        proxy_buffering off;
+    }
 
     # ---- everything else: the static page ----
     # Serve the file if it exists; otherwise fall back to index.html instead of a 404. app.js routes with

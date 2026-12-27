@@ -11,6 +11,7 @@ Serves the pipeline outputs to the frontend:
   GET/POST/DELETE /api/watchlist     Screen 3: researcher watchlist (in-memory; writes are off on the public URL)
   GET  /api/hot?limit=10             "Hot right now" (Emerging trends): discussion topics of the last 7 days (trends/<sid>/hot.json)
   GET  /api/hot/hf-trending?limit=5  "Hot articles" (For you screen): Hugging Face's own trending articles (cached 1 h; api/hot.py)
+  POST /mcp                          remote MCP server (Streamable HTTP) with the same read-only tools (api/mcp_server.py)
 
 Design points the code below explains in place:
   * Predictions are batch: the pipeline writes trends.json, the api only serves it. Nothing is trained or scored
@@ -680,6 +681,14 @@ app.include_router(hot_router)  # GET /api/hot, /api/hot/hf-trending: the lists 
 app.include_router(warmup.router)  # GET /api/warmup: warm-up progress
 # the first request starts the warm-up; requests wait for the data they need instead of loading it twice
 app.middleware("http")(warmup.wait_until_ready)
+
+# POST /mcp: the same read-only tools as a remote MCP server for Claude and other MCP clients (api/mcp_server.py).
+# Its route is added to this app (not mounted under a prefix, which would redirect /mcp to /mcp/), and its session
+# manager runs in the app's lifespan.
+from api import mcp_server  # noqa: E402
+
+app.router.routes.extend(mcp_server.http_app.routes)
+app.router.lifespan_context = mcp_server.lifespan
 
 
 def main() -> None:

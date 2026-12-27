@@ -6,7 +6,7 @@
 name = "rp-api"
 version = "0.2.0"
 description = "ResearchPulse api container"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 # FastAPI + uvicorn serve the REST API; chromadb + fastembed query the RAG index; httpx calls the optional
 # Gemini API (key only from the GEMINI_API_KEY env var, never in code).
 dependencies = [
@@ -19,6 +19,7 @@ dependencies = [
     "fastembed>=0.6",
     "scikit-learn>=1.5",
     "httpx>=0.27",
+    "mcp>=2.4,<3",  # remote MCP server at /mcp (api/mcp_server.py): the same read-only tools for Claude and other MCP clients
 ]
 
 # Console script = the Dockerfile's CMD (rp-api -> api.main:main).
